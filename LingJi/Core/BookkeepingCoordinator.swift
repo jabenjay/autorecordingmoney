@@ -12,6 +12,11 @@ struct RecordingResult {
 
 @MainActor
 enum BookkeepingCoordinator {
+    static func isCNY(_ code: String) -> Bool {
+        let up = code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        return up.isEmpty || up == "CNY" || up == "RMB"
+    }
+
     static func processCGImage(_ cgImage: CGImage, context: ModelContext) async throws -> RecordingResult {
         let ocrText = try await OCRService.recognizeText(from: cgImage)
         return try await processText(ocrText, preferredSource: .bill, context: context)
@@ -146,6 +151,12 @@ enum BookkeepingCoordinator {
         let enrichedNote = BillDetailEnricher.bestOrderNote(rawText: candidate.rawText, merchant: enrichedMerchant, learnedRuleName: learnedRuleName)
         let parsedDate = BillDetailEnricher.bestPaymentDate(rawText: candidate.rawText, timeRaw: candidate.timeRaw) ?? Date()
 
+        let detectedCurrency = ExchangeRateService.detectCurrency(in: candidate.rawText)
+        let resolvedRate = ExchangeRateService.shared.rateToCNY(for: detectedCurrency)
+        let resolvedSettlement = isCNY(detectedCurrency)
+            ? candidate.amount
+            : ((candidate.amount * resolvedRate) * 100).rounded() / 100
+
         let bill = BillRecord(
             date: parsedDate,
             direction: candidate.direction,
@@ -159,7 +170,12 @@ enum BookkeepingCoordinator {
             platform: candidate.platform,
             orderNo: candidate.orderNo,
             note: enrichedNote,
-            rawText: candidate.rawText
+            rawText: candidate.rawText,
+            currency: detectedCurrency,
+            settlementAmount: resolvedSettlement,
+            settlementCurrency: "CNY",
+            exchangeRate: resolvedRate,
+            isSettlementManual: false
         )
 
         context.insert(bill)
@@ -167,7 +183,7 @@ enum BookkeepingCoordinator {
             if let explicitBalance = candidate.balanceAfter {
                 acc.balance = (explicitBalance * 100).rounded() / 100
             } else {
-                acc.balance = ((acc.balance + bill.signedAmount) * 100).rounded() / 100
+                acc.balance = ((acc.balance + bill.signedCNYAmount) * 100).rounded() / 100
             }
         }
 
@@ -198,12 +214,33 @@ enum BookkeepingCoordinator {
         account: Account?,
         note: String,
         date: Date,
+        currency: String = "CNY",
+        settlementAmount: Double? = nil,
+        exchangeRate: Double? = nil,
+        isSettlementManual: Bool = false,
+        tagsCSV: String = "",
         context: ModelContext
     ) {
+        let roundedAmount = (amount * 100).rounded() / 100
+        let finalRate: Double
+        let finalSettlement: Double
+        if isCNY(currency) {
+            finalRate = 1.0
+            finalSettlement = roundedAmount
+        } else {
+            let rate = exchangeRate ?? ExchangeRateService.shared.rateToCNY(for: currency)
+            finalRate = rate > 0 ? rate : ExchangeRateService.shared.rateToCNY(for: currency)
+            if let settlementAmount, settlementAmount > 0 {
+                finalSettlement = (settlementAmount * 100).rounded() / 100
+            } else {
+                finalSettlement = ((roundedAmount * finalRate) * 100).rounded() / 100
+            }
+        }
+
         let bill = BillRecord(
             date: date,
             direction: direction,
-            amount: (amount * 100).rounded() / 100,
+            amount: roundedAmount,
             category: category,
             merchant: merchant.isEmpty ? category : merchant,
             accountId: account?.id,
@@ -211,11 +248,17 @@ enum BookkeepingCoordinator {
             cardTail: account?.tail ?? "",
             source: .manual,
             platform: "手动",
-            note: note
+            note: note,
+            currency: currency,
+            settlementAmount: finalSettlement,
+            settlementCurrency: "CNY",
+            exchangeRate: finalRate,
+            isSettlementManual: isCNY(currency) ? false : isSettlementManual,
+            tagsCSV: tagsCSV
         )
         context.insert(bill)
         if let account {
-            account.balance = ((account.balance + bill.signedAmount) * 100).rounded() / 100
+            account.balance = ((account.balance + bill.signedCNYAmount) * 100).rounded() / 100
         }
         try? context.save()
     }
@@ -229,15 +272,45 @@ enum BookkeepingCoordinator {
         newAccount: Account?,
         newNote: String,
         newDate: Date,
+        newCurrency: String? = nil,
+        newSettlementAmount: Double? = nil,
+        newExchangeRate: Double? = nil,
+        newIsSettlementManual: Bool? = nil,
+        newTagsCSV: String? = nil,
         context: ModelContext
     ) {
         let accounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
+        // Rollback BEFORE mutating any currency/settlement/amount fields
         if let oldId = bill.accountId, let oldAcc = accounts.first(where: { $0.id == oldId }) {
-            oldAcc.balance = ((oldAcc.balance - bill.signedAmount) * 100).rounded() / 100
+            oldAcc.balance = ((oldAcc.balance - bill.signedCNYAmount) * 100).rounded() / 100
         }
 
+        let resolvedCurrency = newCurrency ?? bill.currency
+        let roundedAmount = (newAmount * 100).rounded() / 100
+
         bill.direction = newDirection
-        bill.amount = (newAmount * 100).rounded() / 100
+        bill.amount = roundedAmount
+        bill.currency = resolvedCurrency
+        if isCNY(resolvedCurrency) {
+            bill.exchangeRate = 1.0
+            bill.settlementAmount = roundedAmount
+            bill.settlementCurrency = "CNY"
+            bill.isSettlementManual = false
+        } else {
+            let rate = newExchangeRate ?? ExchangeRateService.shared.rateToCNY(for: resolvedCurrency)
+            bill.exchangeRate = rate > 0 ? rate : ExchangeRateService.shared.rateToCNY(for: resolvedCurrency)
+            if let newSettlementAmount, newSettlementAmount > 0 {
+                bill.settlementAmount = (newSettlementAmount * 100).rounded() / 100
+            } else {
+                bill.settlementAmount = ((roundedAmount * bill.exchangeRate) * 100).rounded() / 100
+            }
+            bill.settlementCurrency = "CNY"
+            bill.isSettlementManual = newIsSettlementManual ?? bill.isSettlementManual
+        }
+        if let newTagsCSV {
+            bill.tagsCSV = newTagsCSV
+        }
+
         bill.category = newCategory
         bill.merchant = newMerchant.isEmpty ? newCategory : newMerchant
         bill.accountId = newAccount?.id
@@ -247,7 +320,7 @@ enum BookkeepingCoordinator {
         bill.date = newDate
 
         if let newAccount {
-            newAccount.balance = ((newAccount.balance + bill.signedAmount) * 100).rounded() / 100
+            newAccount.balance = ((newAccount.balance + bill.signedCNYAmount) * 100).rounded() / 100
         }
 
         // Learn merchant -> category preference for future auto-bookkeeping
@@ -268,7 +341,7 @@ enum BookkeepingCoordinator {
     static func deleteBill(_ bill: BillRecord, context: ModelContext) {
         let accounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
         if let oldId = bill.accountId, let oldAcc = accounts.first(where: { $0.id == oldId }) {
-            oldAcc.balance = ((oldAcc.balance - bill.signedAmount) * 100).rounded() / 100
+            oldAcc.balance = ((oldAcc.balance - bill.signedCNYAmount) * 100).rounded() / 100
         }
         context.delete(bill)
         try? context.save()

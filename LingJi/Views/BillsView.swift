@@ -16,6 +16,7 @@ private enum BillEditorTarget: Identifiable {
 }
 
 struct BillsView: View {
+    @Binding var pendingOpenBillId: UUID?
     @Environment(\.modelContext) private var context
     @Query(sort: \BillRecord.date, order: .reverse) private var bills: [BillRecord]
     @Query(sort: \Account.createdAt) private var accounts: [Account]
@@ -45,11 +46,15 @@ struct BillsView: View {
     }
 
     private var monthExpense: Double {
-        monthBills.filter { $0.direction == .expense }.reduce(0) { $0 + $1.amount }
+        monthBills.filter { $0.direction == .expense }.reduce(0) { $0 + $1.effectiveCNYAmount }
     }
 
     private var monthIncome: Double {
-        monthBills.filter { $0.direction == .income }.reduce(0) { $0 + $1.amount }
+        monthBills.filter { $0.direction == .income }.reduce(0) { $0 + $1.effectiveCNYAmount }
+    }
+
+    private var foreignCurrencyCount: Int {
+        monthBills.filter { $0.isForeignCurrency }.count
     }
 
     private var groupedDays: [(Date, [BillRecord])] {
@@ -178,13 +183,12 @@ struct BillsView: View {
             .onAppear {
                 suggestionStore.load()
                 suggestionStore.pruneExisting(accounts: accounts)
+                consumePendingOpenBill()
             }
-            .onReceive(NotificationCenter.default.publisher(for: .lingjiOpenBill)) { note in
-                guard let billId = note.object as? UUID,
-                      let target = bills.first(where: { $0.id == billId }) else { return }
-                selectedMonth = target.date
-                editorTarget = .edit(target)
+            .onChange(of: pendingOpenBillId) { _, _ in
+                consumePendingOpenBill()
             }
+
         }
     }
 
@@ -230,9 +234,20 @@ struct BillsView: View {
                     .foregroundStyle(.white.opacity(0.85))
             }
 
-            Text("¥\(monthExpense, specifier: "%.2f")")
-                .font(.system(size: 32, weight: .bold, design: .rounded))
-                .foregroundStyle(.white)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("¥\(monthExpense, specifier: "%.2f")")
+                    .font(.system(size: 32, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                if foreignCurrencyCount > 0 {
+                    Text("含 \(foreignCurrencyCount) 笔外币折算")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Color.white.opacity(0.18))
+                        .clipShape(Capsule())
+                }
+            }
 
             if monthlyTotalBudget > 0 {
                 let ratio = min(1.0, monthExpense / monthlyTotalBudget)
@@ -273,8 +288,8 @@ struct BillsView: View {
     }
 
     private func daySection(day: Date, items: [BillRecord]) -> some View {
-        let dayExp = items.filter { $0.direction == .expense }.reduce(0) { $0 + $1.amount }
-        let dayInc = items.filter { $0.direction == .income }.reduce(0) { $0 + $1.amount }
+        let dayExp = items.filter { $0.direction == .expense }.reduce(0) { $0 + $1.effectiveCNYAmount }
+        let dayInc = items.filter { $0.direction == .income }.reduce(0) { $0 + $1.effectiveCNYAmount }
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(day.formatted(.dateTime.month().day().weekday(.abbreviated)))
@@ -336,6 +351,19 @@ struct BillsView: View {
                             .clipShape(Capsule())
                     }
                 }
+                if !bill.tags.isEmpty {
+                    HStack(spacing: 4) {
+                        ForEach(bill.tags.prefix(3), id: \.self) { tag in
+                            Text("#\(tag)")
+                                .font(.system(size: 9, weight: .medium))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1.5)
+                                .background(Color.accentColor.opacity(0.12))
+                                .foregroundStyle(Color.accentColor)
+                                .clipShape(Capsule())
+                        }
+                    }
+                }
                 if !bill.note.isEmpty && !bill.note.contains("账单详情(") && !bill.note.contains("支付成功页") && !bill.note.contains("通知") {
                     Text(bill.note)
                         .font(.caption2)
@@ -350,9 +378,18 @@ struct BillsView: View {
 
             Spacer()
 
-            Text("\(bill.direction == .income ? "+" : "-")¥\(bill.amount, specifier: "%.2f")")
-                .font(.subheadline.bold())
-                .foregroundStyle(bill.direction == .income ? Color.green : Color.primary)
+            VStack(alignment: .trailing, spacing: 2) {
+                Text("\(bill.direction == .income ? "+" : "-")\(bill.currencySymbol)\(bill.amount, specifier: "%.2f")")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(bill.direction == .income ? Color.green : Color.primary)
+                if bill.isForeignCurrency {
+                    Text(bill.isSettlementManual
+                         ? String(format: "¥%.2f 结算", bill.effectiveCNYAmount)
+                         : String(format: "≈ ¥%.2f", bill.effectiveCNYAmount))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
@@ -421,6 +458,13 @@ struct BillsView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) {
             if statusBanner == msg { statusBanner = "" }
         }
+    }
+    private func consumePendingOpenBill() {
+        guard let billId = pendingOpenBillId,
+              let target = bills.first(where: { $0.id == billId }) else { return }
+        selectedMonth = target.date
+        editorTarget = .edit(target)
+        pendingOpenBillId = nil
     }
 }
 

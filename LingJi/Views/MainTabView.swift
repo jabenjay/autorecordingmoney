@@ -29,6 +29,7 @@ enum AppTab: Int, CaseIterable, Identifiable {
 
 struct MainTabView: View {
     @State private var selectedTab: AppTab = .bills
+    @State private var pendingOpenBillId: UUID? = nil
     @Namespace private var tabNamespace
     @Environment(\.colorScheme) private var colorScheme
 
@@ -37,7 +38,7 @@ struct MainTabView: View {
             Group {
                 switch selectedTab {
                 case .bills:
-                    BillsView()
+                    BillsView(pendingOpenBillId: $pendingOpenBillId)
                 case .stats:
                     StatsView()
                 case .accounts:
@@ -53,7 +54,10 @@ struct MainTabView: View {
                 .padding(.bottom, 8)
         }
         .ignoresSafeArea(.keyboard, edges: .bottom)
-        .onReceive(NotificationCenter.default.publisher(for: .lingjiOpenBill)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: .lingjiOpenBill)) { note in
+            if let billId = note.object as? UUID {
+                pendingOpenBillId = billId
+            }
             withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
                 selectedTab = .bills
             }

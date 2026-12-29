@@ -17,6 +17,12 @@ final class BillRecord {
     var orderNo: String = ""
     var note: String = ""
     var rawText: String = ""
+    var currency: String = "CNY"
+    var settlementAmount: Double = 0.0
+    var settlementCurrency: String = "CNY"
+    var exchangeRate: Double = 1.0
+    var isSettlementManual: Bool = false
+    var tagsCSV: String = ""
     var createdAt: Date = Date()
 
     init(
@@ -34,6 +40,12 @@ final class BillRecord {
         orderNo: String = "",
         note: String = "",
         rawText: String = "",
+        currency: String = "CNY",
+        settlementAmount: Double = 0.0,
+        settlementCurrency: String = "CNY",
+        exchangeRate: Double = 1.0,
+        isSettlementManual: Bool = false,
+        tagsCSV: String = "",
         createdAt: Date = Date()
     ) {
         self.id = id
@@ -50,6 +62,12 @@ final class BillRecord {
         self.orderNo = orderNo
         self.note = note
         self.rawText = rawText
+        self.currency = currency
+        self.settlementAmount = settlementAmount
+        self.settlementCurrency = settlementCurrency
+        self.exchangeRate = exchangeRate
+        self.isSettlementManual = isSettlementManual
+        self.tagsCSV = tagsCSV
         self.createdAt = createdAt
     }
 
@@ -63,7 +81,44 @@ final class BillRecord {
         set { sourceRaw = newValue.rawValue }
     }
 
+    var isForeignCurrency: Bool {
+        !BookkeepingCoordinator.isCNY(currency)
+    }
+
+    /// Original currency signed amount.
     var signedAmount: Double {
         direction == .income ? amount : -amount
+    }
+
+    /// Final CNY settlement amount used for account balances, monthly totals, and statistics.
+    @MainActor
+    var effectiveCNYAmount: Double {
+        if !isForeignCurrency {
+            return amount
+        }
+        if settlementAmount > 0 {
+            return settlementAmount
+        }
+        if exchangeRate > 0 && exchangeRate != 1.0 {
+            return ((amount * exchangeRate) * 100).rounded() / 100
+        }
+        return ExchangeRateService.shared.convertToCNY(amount: amount, from: currency)
+    }
+
+    /// Signed CNY settlement amount for credit-card/account balance updates.
+    @MainActor
+    var signedCNYAmount: Double {
+        direction == .income ? effectiveCNYAmount : -effectiveCNYAmount
+    }
+
+    var tags: [String] {
+        tagsCSV
+            .split(whereSeparator: { $0 == "," || $0 == "，" || $0 == ";" || $0 == "、" })
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+
+    var currencySymbol: String {
+        CurrencyCatalog.symbol(for: currency)
     }
 }

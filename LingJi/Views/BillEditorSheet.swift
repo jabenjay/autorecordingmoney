@@ -5,6 +5,7 @@ struct BillEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @Query(sort: \CustomCategory.createdAt) private var customCategories: [CustomCategory]
+    @StateObject private var fx = ExchangeRateService.shared
 
     let existingBill: BillRecord?
     let accounts: [Account]
@@ -16,6 +17,18 @@ struct BillEditorSheet: View {
     @State private var selectedAccountId: UUID?
     @State private var date: Date = Date()
     @State private var note: String = ""
+    @State private var currency: String = "CNY"
+    @State private var tagsText: String = ""
+
+    // Foreign-currency CNY settlement state
+    @State private var settlementText: String = ""
+    @State private var currentRate: Double = 1.0
+    @State private var isSettlementManual: Bool = false
+    @State private var isSuppressingSettlementEdit: Bool = false
+
+    private var isForeign: Bool {
+        !BookkeepingCoordinator.isCNY(currency)
+    }
 
     var body: some View {
         NavigationStack {
@@ -28,16 +41,102 @@ struct BillEditorSheet: View {
                     }
                     .pickerStyle(.segmented)
                     .onChange(of: direction) { _, newDir in
-                        if !CategoryMeta.list(for: newDir).contains(where: { $0.name == category }) {
+                        if !CategoryMeta.list(for: newDir).contains(where: { $0.name == category }) && !customCategories.contains(where: { $0.direction == newDir && $0.name == category }) {
                             category = CategoryMeta.list(for: newDir).first?.name ?? "未分类"
                         }
                     }
 
                     HStack {
-                        Text("¥").font(.title2.bold())
+                        Picker("币种", selection: $currency) {
+                            ForEach(CurrencyCatalog.all) { info in
+                                Text(info.displayLabel).tag(info.code)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .onChange(of: currency) { _, newCode in
+                            if BookkeepingCoordinator.isCNY(newCode) {
+                                currentRate = 1.0
+                                isSettlementManual = false
+                                updateSettlementFromRate()
+                            } else {
+                                currentRate = fx.rateToCNY(for: newCode)
+                                isSettlementManual = false
+                                updateSettlementFromRate()
+                            }
+                        }
+
                         TextField("0.00", text: $amountText)
                             .keyboardType(.decimalPad)
                             .font(.title2.bold())
+                            .onChange(of: amountText) { _, _ in
+                                if isForeign && !isSettlementManual {
+                                    updateSettlementFromRate()
+                                }
+                            }
+                    }
+                }
+
+                if isForeign {
+                    Section {
+                        HStack(spacing: 8) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("1 \(currency) ≈ \(fxRateDisplay) CNY")
+                                    .font(.subheadline.weight(.medium))
+                                Text(isSettlementManual ? "已按你输入的账单金额手动结算" : fx.lastUpdatedText)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button {
+                                Task {
+                                    await fx.refreshNow()
+                                    currentRate = fx.rateToCNY(for: currency)
+                                    isSettlementManual = false
+                                    updateSettlementFromRate()
+                                }
+                            } label: {
+                                if fx.isRefreshing {
+                                    ProgressView().controlSize(.small)
+                                } else {
+                                    Label("刷新汇率", systemImage: "arrow.clockwise")
+                                        .font(.caption.weight(.medium))
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
+                        }
+
+                        HStack {
+                            Text("结算人民币 ¥")
+                                .font(.subheadline)
+                            Spacer()
+                            TextField("0.00", text: $settlementText)
+                                .keyboardType(.decimalPad)
+                                .multilineTextAlignment(.trailing)
+                                .font(.headline.bold())
+                                .foregroundStyle(Color.accentColor)
+                                .onChange(of: settlementText) { _, newVal in
+                                    guard !isSuppressingSettlementEdit else { return }
+                                    if let settled = TextNormalizer.parseAmount(newVal), settled > 0 {
+                                        isSettlementManual = true
+                                        if let orig = TextNormalizer.parseAmount(amountText), orig > 0 {
+                                            currentRate = settled / orig
+                                        }
+                                    }
+                                }
+                        }
+
+                        if isSettlementManual {
+                            Button("按当前实时汇率重新计算") {
+                                currentRate = fx.rateToCNY(for: currency)
+                                isSettlementManual = false
+                                updateSettlementFromRate()
+                            }
+                            .font(.caption)
+                        }
+                    } header: {
+                        Text("人民币结算（多币种自动折算）")
                     }
                 }
 
@@ -78,6 +177,7 @@ struct BillEditorSheet: View {
                     }
                     DatePicker("时间", selection: $date)
                     TextField("备注（选填）", text: $note)
+                    TextField("标签（用逗号分隔，选填）", text: $tagsText)
                 }
 
                 if let existingBill {
@@ -104,6 +204,7 @@ struct BillEditorSheet: View {
             }
             .onAppear {
                 if let b = existingBill {
+                    isSuppressingSettlementEdit = true
                     direction = b.direction
                     amountText = String(format: "%.2f", b.amount)
                     merchant = b.merchant
@@ -111,16 +212,68 @@ struct BillEditorSheet: View {
                     selectedAccountId = b.accountId
                     date = b.date
                     note = b.note
-                } else {
-                    selectedAccountId = accounts.first(where: { $0.isDefault })?.id ?? accounts.first?.id
+                    currency = b.currency
+                    tagsText = b.tagsCSV
+                    isSettlementManual = b.isSettlementManual
+                    if b.isForeignCurrency {
+                        currentRate = (b.exchangeRate > 0 && b.exchangeRate != 1.0) ? b.exchangeRate : fx.rateToCNY(for: b.currency)
+                        settlementText = String(format: "%.2f", b.effectiveCNYAmount)
+                    } else {
+                        currentRate = 1.0
+                        settlementText = ""
+                    }
+                    DispatchQueue.main.async {
+                        isSuppressingSettlementEdit = false
+                    }
                 }
             }
         }
     }
 
+    private var fxRateDisplay: String {
+        if currentRate >= 0.1 {
+            return String(format: "%.4f", currentRate)
+        } else if currentRate >= 0.001 {
+            return String(format: "%.5f", currentRate)
+        } else {
+            return String(format: "%.6f", currentRate)
+        }
+    }
+
+    private func updateSettlementFromRate() {
+        isSuppressingSettlementEdit = true
+        defer {
+            DispatchQueue.main.async {
+                isSuppressingSettlementEdit = false
+            }
+        }
+        guard isForeign, let orig = TextNormalizer.parseAmount(amountText), orig > 0 else {
+            settlementText = ""
+            return
+        }
+        let settled = ((orig * currentRate) * 100).rounded() / 100
+        settlementText = String(format: "%.2f", settled)
+    }
+
     private func save() {
         guard let amount = TextNormalizer.parseAmount(amountText) else { return }
         let matchedAccount = accounts.first(where: { $0.id == selectedAccountId })
+        let cleanedTags = tagsText.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let settledValue: Double?
+        let rateValue: Double?
+        if isForeign {
+            rateValue = currentRate > 0 ? currentRate : fx.rateToCNY(for: currency)
+            if let parsedSettled = TextNormalizer.parseAmount(settlementText), parsedSettled > 0 {
+                settledValue = parsedSettled
+            } else {
+                settledValue = ((amount * (rateValue ?? 1.0)) * 100).rounded() / 100
+            }
+        } else {
+            rateValue = 1.0
+            settledValue = amount
+        }
+
         if let existingBill {
             BookkeepingCoordinator.updateBill(
                 existingBill,
@@ -131,6 +284,11 @@ struct BillEditorSheet: View {
                 newAccount: matchedAccount,
                 newNote: note,
                 newDate: date,
+                newCurrency: currency,
+                newSettlementAmount: settledValue,
+                newExchangeRate: rateValue,
+                newIsSettlementManual: isForeign ? isSettlementManual : false,
+                newTagsCSV: cleanedTags,
                 context: context
             )
         } else {
@@ -142,6 +300,11 @@ struct BillEditorSheet: View {
                 account: matchedAccount,
                 note: note,
                 date: date,
+                currency: currency,
+                settlementAmount: settledValue,
+                exchangeRate: rateValue,
+                isSettlementManual: isForeign ? isSettlementManual : false,
+                tagsCSV: cleanedTags,
                 context: context
             )
         }

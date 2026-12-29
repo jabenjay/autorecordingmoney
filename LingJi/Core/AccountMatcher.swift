@@ -14,7 +14,7 @@ enum AccountMatcher {
         let raw = candidate.rawText.lowercased()
 
         if !tail.isEmpty {
-            let tailMatches = accounts.filter { !$0.tail.isEmpty && $0.tail == tail }
+            let tailMatches = accounts.filter { $0.matchesTail(tail) }
             if tailMatches.count == 1 {
                 return tailMatches.first
             }
@@ -56,7 +56,7 @@ enum AccountMatcher {
 
         // Case 1: Bill explicitly extracted a 4-digit card tail
         if tail.count == 4 {
-            let existsByTail = accounts.contains { !$0.tail.isEmpty && $0.tail == tail }
+            let existsByTail = accounts.contains { $0.matchesTail(tail) }
             guard !existsByTail else { return nil }
 
             let baseName = matchedSpec?.name ?? {

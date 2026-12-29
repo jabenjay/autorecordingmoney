@@ -41,7 +41,7 @@ enum SharedContainer {
                 context.insert(rule)
             } else if patchedKeys.contains(rule.ruleKey),
                       let existing = existingRules.first(where: { $0.ruleKey == rule.ruleKey }) {
-                existing.excludeKeywords = rule.excludeKeywords
+                existing.excludeKeywordsCSV = rule.excludeKeywordsCSV
                 existing.pattern = rule.pattern
             }
         }

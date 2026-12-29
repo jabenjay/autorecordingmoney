@@ -70,6 +70,9 @@ struct LingJiApp: App {
             MainTabView()
                 .onAppear {
                     SharedContainer.seedIfNeeded(context: SharedContainer.shared.mainContext)
+                    Task {
+                        await ExchangeRateService.shared.refreshIfNeeded()
+                    }
                 }
                 .onOpenURL { url in
                     guard url.scheme == "lingji", url.host == "import",

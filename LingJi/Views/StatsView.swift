@@ -15,13 +15,17 @@ struct StatsView: View {
         }
     }
 
+    private var foreignCount: Int {
+        monthBills.filter { $0.isForeignCurrency }.count
+    }
+
     private var total: Double {
-        monthBills.reduce(0) { $0 + $1.amount }
+        monthBills.reduce(0) { $0 + $1.effectiveCNYAmount }
     }
 
     private var categoryRows: [(category: String, amount: Double)] {
         Dictionary(grouping: monthBills, by: { $0.category })
-            .map { ($0.key, $0.value.reduce(0) { $0 + $1.amount }) }
+            .map { ($0.key, $0.value.reduce(0) { $0 + $1.effectiveCNYAmount }) }
             .sorted { $0.amount > $1.amount }
     }
 
@@ -50,9 +54,17 @@ struct StatsView: View {
                     .pickerStyle(.segmented)
 
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("本月总\(selectedDirection.shortName)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        HStack {
+                            Text("本月总\(selectedDirection.shortName)（CNY）")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            if foreignCount > 0 {
+                                Text("含 \(foreignCount) 笔外币折算")
+                                    .font(.caption2)
+                                    .foregroundStyle(.orange)
+                            }
+                        }
                         Text("¥\(total, specifier: "%.2f")")
                             .font(.title.bold())
 

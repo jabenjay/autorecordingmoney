@@ -119,6 +119,8 @@ enum PlatformIconCatalog {
         .init(id: "klb", name: "昆仑银行", shortText: "昆", keywords: ["昆仑银行", "klb"], colorHex: "#C8102E", imageName: "logo_klb", kind: .bank),
         .init(id: "ncbank", name: "宁波通商", shortText: "通", keywords: ["宁波通商", "ncbank"], colorHex: "#003B73", imageName: "logo_ncbank", kind: .bank),
         .init(id: "ncbchina", name: "南洋商业", shortText: "南", keywords: ["南洋商业", "ncbchina"], colorHex: "#C8102E", imageName: "logo_ncbchina", kind: .bank),
+        .init(id: "webank", name: "微众银行", shortText: "微", keywords: ["微众银行", "微众", "webank"], colorHex: "#007AFF", kind: .bank),
+        .init(id: "mybank", name: "网商银行", shortText: "网", keywords: ["网商银行", "网商", "mybank"], colorHex: "#1677FF", kind: .bank),
         .init(id: "zbank", name: "众邦银行", shortText: "众", keywords: ["众邦银行", "zbank"], colorHex: "#0066B3", imageName: "logo_zbank", kind: .bank),
         .init(id: "bjrcb", name: "北京农商", shortText: "农", keywords: ["北京农商", "bjrcb"], colorHex: "#C8102E", imageName: "logo_bjrcb", kind: .bank),
         .init(id: "shrcb", name: "上海农商", shortText: "农", keywords: ["上海农商", "shrcb", "srcb"], colorHex: "#005BAC", imageName: "logo_shrcb", kind: .bank),

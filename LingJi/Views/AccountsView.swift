@@ -327,8 +327,20 @@ struct AccountEditorSheet: View {
                         }
                     }
                     .pickerStyle(.segmented)
-                    TextField("卡尾号 4 位（选填，用于短信/通知自动关联）", text: $tail)
-                        .keyboardType(.numberPad)
+                    VStack(alignment: .leading, spacing: 6) {
+                        TextField("卡尾号（多卡共享额度可填 6315和1115/7160）", text: $tail)
+                            .keyboardType(.default)
+                        let parsedTails = Account.parseTails(from: tail)
+                        if parsedTails.count > 1 {
+                            Text("已识别 \(parsedTails.count) 张共享额度卡尾号：\(parsedTails.joined(separator: " · "))")
+                                .font(.caption2)
+                                .foregroundStyle(Color.accentColor)
+                        } else if parsedTails.count == 1 && !tail.trimmingCharacters(in: .whitespacesAndNewlines).allSatisfy({ $0.isNumber }) {
+                            Text("已识别尾号：\(parsedTails[0])")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                     TextField("银行/平台关键字（如 招商银行 / 微信 / 支付宝）", text: $bankKeyword)
                 }
 
@@ -443,7 +455,7 @@ struct AccountEditorSheet: View {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty else { return }
 
-        let cleanedTail = String(tail.filter { $0.isNumber }.prefix(4))
+        let cleanedTail = Account.normalizeTailStorage(tail)
         let kw = bankKeyword.trimmingCharacters(in: .whitespacesAndNewlines)
         let bal = Double(balanceText.trimmingCharacters(in: .whitespaces)) ?? 0
         let limit = Double(creditLimitText.trimmingCharacters(in: .whitespaces)) ?? 0
@@ -455,25 +467,54 @@ struct AccountEditorSheet: View {
         }
 
         if let existing {
+            let finalKw = kw.isEmpty ? trimmedName : kw
             existing.name = trimmedName
             existing.tail = cleanedTail
-            existing.bankKeyword = kw.isEmpty ? trimmedName : kw
+            existing.bankKeyword = finalKw
             existing.type = type
             existing.balance = (bal * 100).rounded() / 100
             existing.creditLimit = type == .credit ? max(0, limit) : 0
             existing.colorHex = colorHex
             existing.isDefault = isDefault
+            // Closed-loop: if user added more card tails to an existing shared-limit account, backfill matching unlinked bills
+            if !cleanedTail.isEmpty {
+                let unlinkedBills = ((try? context.fetch(FetchDescriptor<BillRecord>())) ?? []).filter { $0.accountId == nil }
+                for bill in unlinkedBills where existing.matchesTail(bill.cardTail) {
+                    bill.accountId = existing.id
+                    bill.accountNameSnapshot = existing.name
+                    existing.balance = ((existing.balance + bill.signedCNYAmount) * 100).rounded() / 100
+                }
+            }
         } else {
-            context.insert(Account(
+            let finalKw = kw.isEmpty ? trimmedName : kw
+            let newAcc = Account(
                 name: trimmedName,
                 tail: cleanedTail,
-                bankKeyword: kw.isEmpty ? trimmedName : kw,
+                bankKeyword: finalKw,
                 type: type,
                 balance: (bal * 100).rounded() / 100,
                 creditLimit: type == .credit ? max(0, limit) : 0,
                 colorHex: colorHex,
                 isDefault: isDefault
-            ))
+            )
+            context.insert(newAcc)
+            // Closed-loop: backfill unlinked ("待选账户") bills matching this newly added account
+            let unlinkedBills = ((try? context.fetch(FetchDescriptor<BillRecord>())) ?? []).filter { $0.accountId == nil }
+            let lowerKw = finalKw.lowercased()
+            for bill in unlinkedBills {
+                let tailHit = !cleanedTail.isEmpty && newAcc.matchesTail(bill.cardTail)
+                let kwHit = cleanedTail.isEmpty && !lowerKw.isEmpty && (
+                    bill.platform.lowercased().contains(lowerKw) ||
+                    bill.accountNameSnapshot.lowercased().contains(lowerKw) ||
+                    bill.rawText.lowercased().contains(lowerKw)
+                )
+                if tailHit || kwHit {
+                    bill.accountId = newAcc.id
+                    bill.accountNameSnapshot = newAcc.name
+                    if bill.cardTail.isEmpty { bill.cardTail = newAcc.tail }
+                    newAcc.balance = ((newAcc.balance + bill.signedCNYAmount) * 100).rounded() / 100
+                }
+            }
         }
         try? context.save()
         let savedKw = kw.isEmpty ? trimmedName : kw

@@ -19,6 +19,8 @@ struct SettingsHomeView: View {
     @State private var testStatusOK = false
     @State private var showingCSVImporter = false
     @State private var csvImportMessage = ""
+    @StateObject private var fx = ExchangeRateService.shared
+    @State private var fxStatusMessage = ""
 
     private var autoBillsCount: Int {
         bills.filter { $0.source != .manual }.count
@@ -194,6 +196,36 @@ struct SettingsHomeView: View {
                     }
                 }
 
+                Section("实时汇率与多币种结算") {
+                    LabeledContent("当前状态", value: fx.lastUpdatedText)
+                    Button {
+                        Task {
+                            let res = await fx.refreshNow()
+                            fxStatusMessage = res.message
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            if fx.isRefreshing {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Image(systemName: "arrow.triangle.2.circlepath")
+                            }
+                            Text(fx.isRefreshing ? "正在更新汇率..." : "立即更新实时汇率")
+                        }
+                    }
+                    .disabled(fx.isRefreshing)
+
+                    if !fxStatusMessage.isEmpty {
+                        Text(fxStatusMessage)
+                            .font(.caption)
+                            .foregroundStyle(fx.isLiveRate ? .green : .orange)
+                    }
+
+                    Text("多币种信用卡消费将自动按最新汇率折算为人民币计入余额与统计，也可在账单详情中手动修正为银行实际入账金额。")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+
                 Section("自动化状态") {
                     LabeledContent("操作按钮 (AI 键)", value: "调用「用编码截图记账」")
                     LabeledContent("银行短信自动化", value: "调用「解析账单文本记账」")
@@ -207,7 +239,7 @@ struct SettingsHomeView: View {
             .fileImporter(isPresented: $showingCSVImporter, allowedContentTypes: [.commaSeparatedText, .tabSeparatedText, .plainText, UTType(filenameExtension: "xlsx") ?? .data]) { result in
                 if case .success(let url) = result {
                     let summary = CSVImportService.importFile(from: url, context: context)
-                    csvImportMessage = "\(summary.detectedPlatform)：新增 \(summary.insertedCount) 笔，去重跳过 \(summary.skippedDuplicateCount) 笔"
+                    csvImportMessage = summary.displayMessage
                 }
             }
         }

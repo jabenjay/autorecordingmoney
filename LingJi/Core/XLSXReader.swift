@@ -5,6 +5,33 @@ import Foundation
 /// Parses the ZIP central directory, decompresses Deflate entries via Apple Compression,
 /// and reads `xl/sharedStrings.xml` + the first worksheet XML via `XMLParser`.
 enum XLSXReader {
+    static func readAllSheets(from data: Data) -> [(name: String, rows: [[String]])] {
+        let entries = extractZipEntries(from: data)
+        guard !entries.isEmpty else { return [] }
+
+        let sharedStrings: [String]
+        if let ssData = entries["xl/sharedStrings.xml"] {
+            sharedStrings = parseSharedStrings(ssData)
+        } else {
+            sharedStrings = []
+        }
+
+        let sheetKeys = entries.keys
+            .filter { $0.hasPrefix("xl/worksheets/sheet") && $0.hasSuffix(".xml") }
+            .sorted()
+
+        var out: [(name: String, rows: [[String]])] = []
+        for key in sheetKeys {
+            guard let sheetData = entries[key] else { continue }
+            let rows = parseWorksheet(sheetData, sharedStrings: sharedStrings)
+            if !rows.isEmpty {
+                let sheetName = (key as NSString).lastPathComponent
+                out.append((name: sheetName, rows: rows))
+            }
+        }
+        return out
+    }
+
     static func readFirstSheetRows(from data: Data) -> [[String]]? {
         let entries = extractZipEntries(from: data)
         guard !entries.isEmpty else { return nil }
@@ -94,7 +121,7 @@ enum XLSXReader {
     }
 
     private static func inflateRaw(_ data: Data, expectedSize: Int) -> Data? {
-        var dstCapacity = max(expectedSize, data.count * 4, 4096)
+        var dstCapacity = max(expectedSize + 1024, data.count * 4, 4096)
         for _ in 0..<6 {
             var dst = Data(count: dstCapacity)
             let decodedSize = data.withUnsafeBytes { srcBuf -> Int in

@@ -69,6 +69,7 @@ struct CategoryMeta: Identifiable, Hashable {
         .init(name: "外卖", sfSymbol: "takeoutbag.and.cup.and.straw.fill", colorHex: "#F97316"),
         .init(name: "买菜生鲜", sfSymbol: "carrot.fill", colorHex: "#16A34A"),
         .init(name: "零食水果", sfSymbol: "leaf.fill", colorHex: "#22C55E"),
+        .init(name: "烟酒", sfSymbol: "wineglass.fill", colorHex: "#9F1239"),
         .init(name: "购物", sfSymbol: "bag.fill", colorHex: "#F59E0B"),
         .init(name: "服饰鞋包", sfSymbol: "tshirt.fill", colorHex: "#E11D48"),
         .init(name: "美妆护肤", sfSymbol: "sparkles", colorHex: "#EC4899"),
@@ -125,5 +126,78 @@ struct CategoryMeta: Identifiable, Hashable {
             return fuzzy
         }
         return .init(name: name, sfSymbol: "tag.fill", colorHex: "#6B7280")
+    }
+}
+
+
+struct CurrencyInfo: Identifiable, Hashable {
+    let code: String
+    let name: String
+    let symbol: String
+    let flag: String
+    var id: String { code }
+    var displayLabel: String { "\(flag) \(code) \(name)" }
+}
+
+enum CurrencyCatalog {
+    static let all: [CurrencyInfo] = [
+        // 常用 / 东亚与大中华区
+        .init(code: "CNY", name: "人民币", symbol: "¥", flag: "🇨🇳"),
+        .init(code: "HKD", name: "港元", symbol: "HK$", flag: "🇭🇰"),
+        .init(code: "MOP", name: "澳门元", symbol: "MOP$", flag: "🇲🇴"),
+        .init(code: "TWD", name: "新台币", symbol: "NT$", flag: "🇹🇼"),
+        .init(code: "JPY", name: "日元", symbol: "JP¥", flag: "🇯🇵"),
+        .init(code: "KRW", name: "韩元", symbol: "₩", flag: "🇰🇷"),
+
+        // 欧美与大洋洲主流
+        .init(code: "USD", name: "美元", symbol: "$", flag: "🇺🇸"),
+        .init(code: "EUR", name: "欧元", symbol: "€", flag: "🇪🇺"),
+        .init(code: "GBP", name: "英镑", symbol: "£", flag: "🇬🇧"),
+        .init(code: "AUD", name: "澳元", symbol: "A$", flag: "🇦🇺"),
+        .init(code: "CAD", name: "加元", symbol: "C$", flag: "🇨🇦"),
+        .init(code: "NZD", name: "新西兰元", symbol: "NZ$", flag: "🇳🇿"),
+        .init(code: "CHF", name: "瑞士法郎", symbol: "CHF ", flag: "🇨🇭"),
+        .init(code: "SEK", name: "瑞典克朗", symbol: "kr", flag: "🇸🇪"),
+        .init(code: "NOK", name: "挪威克朗", symbol: "kr", flag: "🇳🇴"),
+        .init(code: "DKK", name: "丹麦克朗", symbol: "kr", flag: "🇩🇰"),
+        .init(code: "PLN", name: "波兰兹罗提", symbol: "zł", flag: "🇵🇱"),
+        .init(code: "CZK", name: "捷克克朗", symbol: "Kč", flag: "🇨🇿"),
+        .init(code: "HUF", name: "匈牙利福林", symbol: "Ft", flag: "🇭🇺"),
+        .init(code: "RUB", name: "俄罗斯卢布", symbol: "₽", flag: "🇷🇺"),
+
+        // 东南亚 / 南亚 / 旅游热门
+        .init(code: "SGD", name: "新加坡元", symbol: "S$", flag: "🇸🇬"),
+        .init(code: "THB", name: "泰铢", symbol: "฿", flag: "🇹🇭"),
+        .init(code: "MYR", name: "马来西亚林吉特", symbol: "RM", flag: "🇲🇾"),
+        .init(code: "VND", name: "越南盾", symbol: "₫", flag: "🇻🇳"),
+        .init(code: "PHP", name: "菲律宾比索", symbol: "₱", flag: "🇵🇭"),
+        .init(code: "IDR", name: "印尼盾", symbol: "Rp", flag: "🇮🇩"),
+        .init(code: "INR", name: "印度卢比", symbol: "₹", flag: "🇮🇳"),
+        .init(code: "LKR", name: "斯里兰卡卢比", symbol: "Rs", flag: "🇱🇰"),
+        .init(code: "NPR", name: "尼泊尔卢比", symbol: "Rs", flag: "🇳🇵"),
+        .init(code: "KHR", name: "柬埔寨瑞尔", symbol: "៛", flag: "🇰🇭"),
+        .init(code: "LAK", name: "老挝基普", symbol: "₭", flag: "🇱🇦"),
+        .init(code: "MNT", name: "蒙古图格里克", symbol: "₮", flag: "🇲🇳"),
+
+        // 中东 / 中亚 / 拉美 / 非洲
+        .init(code: "TRY", name: "土耳其里拉", symbol: "₺", flag: "🇹🇷"),
+        .init(code: "AED", name: "阿联酋迪拉姆", symbol: "AED ", flag: "🇦🇪"),
+        .init(code: "SAR", name: "沙特里亚尔", symbol: "SAR ", flag: "🇸🇦"),
+        .init(code: "ILS", name: "以色列新谢克尔", symbol: "₪", flag: "🇮🇱"),
+        .init(code: "EGP", name: "埃及镑", symbol: "E£", flag: "🇪🇬"),
+        .init(code: "KZT", name: "哈萨克斯坦坚戈", symbol: "₸", flag: "🇰🇿"),
+        .init(code: "KGS", name: "吉尔吉斯斯坦索姆", symbol: "KGS ", flag: "🇰🇬"),
+        .init(code: "UZS", name: "乌兹别克斯坦苏姆", symbol: "UZS ", flag: "🇺🇿"),
+        .init(code: "BRL", name: "巴西雷亚尔", symbol: "R$", flag: "🇧🇷"),
+        .init(code: "MXN", name: "墨西哥比索", symbol: "MX$", flag: "🇲🇽"),
+        .init(code: "CLP", name: "智利比索", symbol: "CLP$", flag: "🇨🇱"),
+        .init(code: "ARS", name: "阿根廷比索", symbol: "ARS$", flag: "🇦🇷"),
+        .init(code: "ZAR", name: "南非兰特", symbol: "R", flag: "🇿🇦")
+    ]
+
+    static func symbol(for code: String) -> String {
+        let up = code.uppercased()
+        if up == "RMB" { return "¥" }
+        return all.first(where: { $0.code == up })?.symbol ?? "\(up) "
     }
 }

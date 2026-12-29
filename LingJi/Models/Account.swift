@@ -52,10 +52,49 @@ final class Account {
         return max(0, creditLimit - usedCredit)
     }
 
+    /// Parses one or more 4-digit card tails from formats like:
+    /// "6315", "6315和1115和7160", "6315/1115/7160", "6315-1115-7160", "6315, 1115, 7160", "6315 1115".
+    static func parseTails(from raw: String) -> [String] {
+        guard !raw.isEmpty else { return [] }
+        let pattern = #"(?<!\d)(\d{4})(?!\d)"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        let ns = raw as NSString
+        let matches = regex.matches(in: raw, range: NSRange(location: 0, length: ns.length))
+        var seen = Set<String>()
+        var result: [String] = []
+        for match in matches {
+            let code = ns.substring(with: match.range(at: 1))
+            if seen.insert(code).inserted {
+                result.append(code)
+            }
+        }
+        return result
+    }
+
+    /// Normalizes raw tail input into canonical display/storage text:
+    /// single -> "1115", multiple -> "6315 / 1115 / 7160", none -> "".
+    static func normalizeTailStorage(_ raw: String) -> String {
+        let list = parseTails(from: raw)
+        return list.joined(separator: " / ")
+    }
+
+    var tails: [String] {
+        Self.parseTails(from: tail)
+    }
+
+    func matchesTail(_ candidateTail: String) -> Bool {
+        let incoming = Self.parseTails(from: candidateTail)
+        guard !incoming.isEmpty else { return false }
+        let owned = Set(tails)
+        guard !owned.isEmpty else { return false }
+        return incoming.contains { owned.contains($0) }
+    }
+
     var displaySubtitle: String {
         var parts: [String] = [type.displayName]
-        if !tail.isEmpty {
-            parts.append("尾号 \(tail)")
+        let parsed = tails
+        if !parsed.isEmpty {
+            parts.append("尾号 \(parsed.joined(separator: " / "))")
         }
         return parts.joined(separator: " · ")
     }

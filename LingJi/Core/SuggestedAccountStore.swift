@@ -85,8 +85,9 @@ final class SuggestedAccountStore: ObservableObject {
     func removeMatching(name: String, tail: String, bankKeyword: String) {
         let lowerKw = bankKeyword.lowercased()
         let lowerName = name.lowercased()
+        let tailSet = Set(Account.parseTails(from: tail))
         items.removeAll { item in
-            if !tail.isEmpty && !item.tail.isEmpty && item.tail == tail {
+            if !tailSet.isEmpty && !item.tail.isEmpty && tailSet.contains(where: { item.tail == $0 }) {
                 return true
             }
             let itemKw = item.bankKeyword.lowercased()
@@ -104,7 +105,7 @@ final class SuggestedAccountStore: ObservableObject {
         let before = items.count
         items.removeAll { item in
             if !item.tail.isEmpty {
-                return accounts.contains(where: { !$0.tail.isEmpty && $0.tail == item.tail })
+                return accounts.contains(where: { $0.matchesTail(item.tail) })
             }
             let itemKw = item.bankKeyword.lowercased()
             guard !itemKw.isEmpty else { return false }
