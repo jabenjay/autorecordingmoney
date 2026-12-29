@@ -172,7 +172,7 @@ struct RulesLibraryView: View {
     private func runTest() {
         if let hit = RuleEngine.match(text: testInput, rules: rules, preferredSource: selectedFilter) {
             let sign = hit.direction == .income ? "+" : "-"
-            testResultMessage = "命中「\(hit.matchedRuleName)」(\(.init(hit.source.displayName)))\n金额: \(sign)¥\(String(format: "%.2f", hit.amount)) | 商户: \(hit.merchant) | 分类: \(hit.category)\(hit.cardTail.isEmpty ? "" : " | 尾号: \(hit.cardTail)")"
+            testResultMessage = "命中「\(hit.matchedRuleName)」(\(hit.source.displayName))\n金额: \(sign)¥\(String(format: "%.2f", hit.amount)) | 商户: \(hit.merchant) | 分类: \(hit.category)\(hit.cardTail.isEmpty ? "" : " | 尾号: \(hit.cardTail)")"
             return
         }
 
