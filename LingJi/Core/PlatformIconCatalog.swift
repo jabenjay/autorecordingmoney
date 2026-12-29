@@ -101,7 +101,7 @@ enum PlatformIconCatalog {
         .init(id: "xacbank", name: "西安银行", shortText: "西", keywords: ["西安银行", "xacbank", "xa"], colorHex: "#004EA2", imageName: "logo_xacbank", kind: .bank),
         .init(id: "lzbank", name: "兰州银行", shortText: "兰", keywords: ["兰州银行", "lzbank", "lz"], colorHex: "#0066B3", imageName: "logo_lzbank", kind: .bank),
         .init(id: "jxbank", name: "江西银行", shortText: "赣", keywords: ["江西银行", "jxbank", "jx"], colorHex: "#007A33", imageName: "logo_jxbank", kind: .bank),
-        .init(id: "jjccb", name: "九江银行", shortText: "九", keywords: ["九江银行", "jjccb", "jj"], colorHex: "#C8102E", imageName: "logo_jjccb", kind: .bank),
+        .init(id: "jjccb", name: "九江银行", shortText: "九", keywords: ["九江银行", "九江", "jjccb"], colorHex: "#C8102E", imageName: "logo_jjccb", kind: .bank),
         .init(id: "bankgy", name: "贵阳银行", shortText: "贵", keywords: ["贵阳银行", "bankgy", "gy"], colorHex: "#004EA2", imageName: "logo_bankgy", kind: .bank),
         .init(id: "bgz", name: "贵州银行", shortText: "黔", keywords: ["贵州银行", "bgz", "gz"], colorHex: "#C8102E", imageName: "logo_bgz", kind: .bank),
         .init(id: "bankofdl", name: "大连银行", shortText: "连", keywords: ["大连银行", "bankofdl", "dl"], colorHex: "#D7000F", imageName: "logo_bankofdl", kind: .bank),
@@ -119,8 +119,8 @@ enum PlatformIconCatalog {
         .init(id: "klb", name: "昆仑银行", shortText: "昆", keywords: ["昆仑银行", "klb"], colorHex: "#C8102E", imageName: "logo_klb", kind: .bank),
         .init(id: "ncbank", name: "宁波通商", shortText: "通", keywords: ["宁波通商", "ncbank"], colorHex: "#003B73", imageName: "logo_ncbank", kind: .bank),
         .init(id: "ncbchina", name: "南洋商业", shortText: "南", keywords: ["南洋商业", "ncbchina"], colorHex: "#C8102E", imageName: "logo_ncbchina", kind: .bank),
-        .init(id: "webank", name: "微众银行", shortText: "微", keywords: ["微众银行", "微众", "webank"], colorHex: "#007AFF", kind: .bank),
-        .init(id: "mybank", name: "网商银行", shortText: "网", keywords: ["网商银行", "网商", "mybank"], colorHex: "#1677FF", kind: .bank),
+        .init(id: "webank", name: "微众银行", shortText: "微", keywords: ["微众银行", "微众", "webank"], colorHex: "#007AFF", imageName: "logo_webank", kind: .bank),
+        .init(id: "mybank", name: "网商银行", shortText: "网", keywords: ["网商银行", "网商", "mybank"], colorHex: "#1677FF", imageName: "logo_mybank", kind: .bank),
         .init(id: "zbank", name: "众邦银行", shortText: "众", keywords: ["众邦银行", "zbank"], colorHex: "#0066B3", imageName: "logo_zbank", kind: .bank),
         .init(id: "bjrcb", name: "北京农商", shortText: "农", keywords: ["北京农商", "bjrcb"], colorHex: "#C8102E", imageName: "logo_bjrcb", kind: .bank),
         .init(id: "shrcb", name: "上海农商", shortText: "农", keywords: ["上海农商", "shrcb", "srcb"], colorHex: "#005BAC", imageName: "logo_shrcb", kind: .bank),
@@ -135,11 +135,11 @@ enum PlatformIconCatalog {
         .init(id: "citi", name: "花旗银行", shortText: "花", keywords: ["花旗银行", "花旗", "citi"], colorHex: "#003B70", imageName: "logo_citi", kind: .bank),
 
         // 常见消费 / 订单平台（供辅助匹配）
-        .init(id: "meituan", name: "美团", shortText: "美", keywords: ["美团", "大众点评"], colorHex: "#FFC300", textColorHex: "#111827", kind: .consumer),
-        .init(id: "eleme", name: "饿了么", shortText: "饿", keywords: ["饿了么"], colorHex: "#0089FF", kind: .consumer),
-        .init(id: "taobao", name: "淘宝/天猫", shortText: "淘", keywords: ["淘宝", "天猫"], colorHex: "#FF5000", kind: .consumer),
-        .init(id: "jd", name: "京东", shortText: "京", keywords: ["京东", "jd"], colorHex: "#E1251B", kind: .consumer),
-        .init(id: "pdd", name: "拼多多", shortText: "拼", keywords: ["拼多多", "pdd"], colorHex: "#E02E24", kind: .consumer),
+        .init(id: "meituan", name: "美团", shortText: "美", keywords: ["美团", "大众点评"], colorHex: "#FFC300", textColorHex: "#111827", imageName: "logo_meituan", kind: .consumer),
+        .init(id: "eleme", name: "饿了么", shortText: "饿", keywords: ["饿了么"], colorHex: "#0089FF", imageName: "logo_eleme", kind: .consumer),
+        .init(id: "taobao", name: "淘宝/天猫", shortText: "淘", keywords: ["淘宝", "天猫"], colorHex: "#FF5000", imageName: "logo_taobao", kind: .consumer),
+        .init(id: "jd", name: "京东", shortText: "京", keywords: ["京东", "jd"], colorHex: "#E1251B", imageName: "logo_jd", kind: .consumer),
+        .init(id: "pdd", name: "拼多多", shortText: "拼", keywords: ["拼多多", "pdd"], colorHex: "#E02E24", imageName: "logo_pdd", kind: .consumer),
         .init(id: "didi", name: "滴滴出行", shortText: "滴", keywords: ["滴滴", "高德", "打车"], colorHex: "#FF7F00", kind: .consumer),
         .init(id: "train12306", name: "12306", shortText: "铁", keywords: ["12306", "铁路", "火车"], colorHex: "#1D4ED8", kind: .consumer),
         .init(id: "luckin", name: "瑞幸咖啡", shortText: "瑞", keywords: ["瑞幸", "luckin"], colorHex: "#1E3A8A", kind: .consumer),
@@ -163,9 +163,18 @@ enum PlatformIconCatalog {
     static func match(in text: String) -> PlatformIconSpec? {
         let lower = text.lowercased()
         guard !lower.isEmpty else { return nil }
-        let ordered = all.filter { $0.kind == .wallet } + all.filter { $0.kind == .bank } + all.filter { $0.kind == .consumer }
+        // Always prioritize concrete .bank over payment channels (.wallet) and .consumer merchants,
+        // and ignore 2-letter ASCII tokens (like "gs", "pa", "js", "sh", "zs") during free-text matching
+        // to prevent false collisions with URLs, order IDs, or English words.
+        let ordered = all.filter { $0.kind == .bank } + all.filter { $0.kind == .wallet } + all.filter { $0.kind == .consumer }
         return ordered.first { spec in
-            spec.keywords.contains { lower.contains($0.lowercased()) }
+            spec.keywords.contains { kw in
+                let k = kw.lowercased()
+                if k.allSatisfy({ $0.isASCII }) && k.count <= 2 {
+                    return false
+                }
+                return lower.contains(k)
+            }
         }
     }
 }

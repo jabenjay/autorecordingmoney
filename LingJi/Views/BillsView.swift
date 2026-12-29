@@ -29,7 +29,6 @@ struct BillsView: View {
     @State private var isProcessingQuickImport = false
     @StateObject private var suggestionStore = SuggestedAccountStore.shared
     @State private var pendingAccountPrefill: SuggestedAccount? = nil
-    @State private var showingSuggestedAccountSheet = false
     @AppStorage("monthly_total_budget") private var monthlyTotalBudget: Double = 0.0
 
     private var monthBills: [BillRecord] {
@@ -80,7 +79,6 @@ struct BillsView: View {
                                 items: suggestionStore.items,
                                 onAdd: { item in
                                     pendingAccountPrefill = item
-                                    showingSuggestedAccountSheet = true
                                 },
                                 onDismiss: { item in
                                     suggestionStore.dismiss(item)
@@ -177,8 +175,8 @@ struct BillsView: View {
                     BillEditorSheet(existingBill: bill, accounts: accounts)
                 }
             }
-            .sheet(isPresented: $showingSuggestedAccountSheet, onDismiss: { pendingAccountPrefill = nil }) {
-                AccountEditorSheet(existing: nil, allAccounts: accounts, prefill: pendingAccountPrefill)
+            .sheet(item: $pendingAccountPrefill) { prefill in
+                AccountEditorSheet(existing: nil, allAccounts: accounts, prefill: prefill)
             }
             .onAppear {
                 suggestionStore.load()

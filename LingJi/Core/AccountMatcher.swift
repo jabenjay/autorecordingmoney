@@ -46,11 +46,40 @@ enum AccountMatcher {
         let combined = "\(candidate.platform) \(candidate.rawText)"
         let lower = combined.lowercased()
 
-        // Only match asset platforms (banks / wallets), never consumer merchants like Meituan/JD
+        // Only match asset platforms (banks / wallets), never consumer merchants like Meituan/JD.
+        // CRITICAL: Check lines containing the card tail FIRST, and ALWAYS prefer .bank over .wallet
+        // so an Alipay/WeChat bill paid via a bank card (e.g. 九江银行信用卡 8025) never gets misclassified as "支付宝信用卡(8025)".
         let assetSpecs = PlatformIconCatalog.assetPresets.filter { $0.id != "fund_account" }
-        let matchedSpec = assetSpecs.first { spec in
-            spec.keywords.contains { lower.contains($0.lowercased()) }
+        let bankSpecs = assetSpecs.filter { $0.kind == .bank }
+        let walletSpecs = assetSpecs.filter { $0.kind == .wallet }
+
+        let tailContextLower: String = {
+            guard tail.count == 4 else { return "" }
+            return candidate.rawText
+                .components(separatedBy: .newlines)
+                .filter { $0.contains(tail) || $0.contains("付款方式") || $0.contains("支付方式") }
+                .joined(separator: " ")
+                .lowercased()
+        }()
+
+        func findSpec(in text: String, within specs: [PlatformIconSpec]) -> PlatformIconSpec? {
+            guard !text.isEmpty else { return nil }
+            return specs.first { spec in
+                spec.keywords.contains { kw in
+                    let k = kw.lowercased()
+                    if k.allSatisfy({ $0.isASCII }) && k.count <= 2 {
+                        return false
+                    }
+                    return k.count >= 2 && text.contains(k)
+                }
+            }
         }
+
+        let matchedSpec =
+            findSpec(in: tailContextLower, within: bankSpecs)
+            ?? findSpec(in: lower, within: bankSpecs)
+            ?? findSpec(in: tailContextLower, within: walletSpecs)
+            ?? findSpec(in: lower, within: walletSpecs)
 
         let isCreditHint = lower.contains("信用卡") || lower.contains("贷记卡") || lower.contains("花呗") || lower.contains("白条")
 

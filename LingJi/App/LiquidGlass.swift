@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// Cohesive Liquid Glass design system compatible with iOS 17+ / Xcode 16.4+.
-/// Provides ambient light-field backdrops, multi-layer frosted refraction cards,
-/// specular diagonal rim strokes, floating glass capsules, and tactile press feedback.
+/// Native Liquid Glass design helpers.
+/// When compiled with Xcode 26+ (iOS 26 SDK), uses Apple's genuine system `.glassEffect(...)`
+/// API with real optical lensing, dynamic refraction, and touch-reactive fluidity.
+/// Gracefully falls back to `.ultraThinMaterial` on older SDKs / iOS 17–18.
 struct LiquidAmbientBackground: View {
     @Environment(\.colorScheme) private var colorScheme
 
@@ -11,59 +12,45 @@ struct LiquidAmbientBackground: View {
             if colorScheme == .dark {
                 LinearGradient(
                     colors: [
-                        Color(red: 0.03, green: 0.05, blue: 0.11),
-                        Color(red: 0.05, green: 0.08, blue: 0.17),
-                        Color(red: 0.04, green: 0.05, blue: 0.12)
+                        Color(red: 0.04, green: 0.06, blue: 0.13),
+                        Color(red: 0.05, green: 0.08, blue: 0.16),
+                        Color(red: 0.03, green: 0.05, blue: 0.10)
                     ],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
 
                 Circle()
-                    .fill(Color(hex: "#0A84FF").opacity(0.28))
-                    .frame(width: 340, height: 340)
-                    .blur(radius: 90)
-                    .offset(x: -110, y: -270)
-
-                Circle()
-                    .fill(Color(hex: "#5E5CE6").opacity(0.24))
-                    .frame(width: 300, height: 300)
-                    .blur(radius: 95)
-                    .offset(x: 130, y: -120)
-
-                Circle()
-                    .fill(Color(hex: "#32ADE6").opacity(0.20))
-                    .frame(width: 320, height: 320)
+                    .fill(Color(hex: "#0A84FF").opacity(0.24))
+                    .frame(width: 360, height: 360)
                     .blur(radius: 100)
+                    .offset(x: -110, y: -260)
+
+                Circle()
+                    .fill(Color(hex: "#5E5CE6").opacity(0.20))
+                    .frame(width: 320, height: 320)
+                    .blur(radius: 105)
+                    .offset(x: 130, y: -110)
+
+                Circle()
+                    .fill(Color(hex: "#32ADE6").opacity(0.16))
+                    .frame(width: 320, height: 320)
+                    .blur(radius: 105)
                     .offset(x: -60, y: 260)
             } else {
-                LinearGradient(
-                    colors: [
-                        Color(red: 0.90, green: 0.94, blue: 1.00),
-                        Color(red: 0.94, green: 0.96, blue: 0.99),
-                        Color(red: 0.89, green: 0.93, blue: 0.99)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
+                Color(.systemGroupedBackground)
 
                 Circle()
-                    .fill(Color(hex: "#38BDF8").opacity(0.26))
-                    .frame(width: 340, height: 340)
-                    .blur(radius: 90)
+                    .fill(Color(hex: "#38BDF8").opacity(0.18))
+                    .frame(width: 360, height: 360)
+                    .blur(radius: 100)
                     .offset(x: -120, y: -260)
 
                 Circle()
-                    .fill(Color(hex: "#818CF8").opacity(0.18))
-                    .frame(width: 300, height: 300)
-                    .blur(radius: 95)
+                    .fill(Color(hex: "#818CF8").opacity(0.12))
+                    .frame(width: 320, height: 320)
+                    .blur(radius: 105)
                     .offset(x: 130, y: -90)
-
-                Circle()
-                    .fill(Color(hex: "#60A5FA").opacity(0.20))
-                    .frame(width: 300, height: 300)
-                    .blur(radius: 95)
-                    .offset(x: -40, y: 280)
             }
         }
         .ignoresSafeArea()
@@ -78,6 +65,25 @@ struct LiquidGlassCardModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            if let tint {
+                content
+                    .glassEffect(.regular.tint(tint.opacity(0.18)), in: shape)
+            } else {
+                content
+                    .glassEffect(.regular, in: shape)
+            }
+        } else {
+            legacyCard(content: content, shape: shape)
+        }
+        #else
+        legacyCard(content: content, shape: shape)
+        #endif
+    }
+
+    @ViewBuilder
+    private func legacyCard(content: Content, shape: RoundedRectangle) -> some View {
         content
             .background {
                 ZStack {
@@ -101,20 +107,20 @@ struct LiquidGlassCardModifier: ViewModifier {
                 shape.strokeBorder(
                     LinearGradient(
                         colors: colorScheme == .dark
-                            ? [Color.white.opacity(0.32), Color.white.opacity(0.10), Color.white.opacity(0.05), Color.white.opacity(0.18)]
-                            : [Color.white.opacity(0.92), Color.white.opacity(0.45), Color.white.opacity(0.18), Color.white.opacity(0.55)],
+                            ? [Color.white.opacity(0.28), Color.white.opacity(0.08)]
+                            : [Color.white.opacity(0.88), Color.white.opacity(0.32)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
-                    lineWidth: 0.9
+                    lineWidth: 0.8
                 )
             }
             .clipShape(shape)
             .shadow(
-                color: colorScheme == .dark ? Color.black.opacity(0.34) : Color(hex: "#1E3A8A").opacity(0.09),
-                radius: showShadow ? 14 : 0,
+                color: colorScheme == .dark ? Color.black.opacity(0.30) : Color(hex: "#1E3A8A").opacity(0.08),
+                radius: showShadow ? 12 : 0,
                 x: 0,
-                y: showShadow ? 6 : 0
+                y: showShadow ? 5 : 0
             )
     }
 }
@@ -131,34 +137,32 @@ struct LiquidGlassHeroModifier: ViewModifier {
                     shape.fill(
                         LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
                     )
-                    // Liquid glass specular top sheen
                     shape.fill(
                         LinearGradient(
-                            colors: [Color.white.opacity(0.34), Color.white.opacity(0.08), Color.clear],
+                            colors: [Color.white.opacity(0.28), Color.white.opacity(0.05), Color.clear],
                             startPoint: .topLeading,
                             endPoint: .center
                         )
                     )
-                    // Subtle refracted orb inside card
                     Circle()
-                        .fill(Color.white.opacity(0.18))
+                        .fill(Color.white.opacity(0.16))
                         .frame(width: 170, height: 170)
-                        .blur(radius: 36)
+                        .blur(radius: 38)
                         .offset(x: 110, y: -55)
                 }
             }
             .overlay {
                 shape.strokeBorder(
                     LinearGradient(
-                        colors: [Color.white.opacity(0.68), Color.white.opacity(0.20), Color.white.opacity(0.08), Color.white.opacity(0.32)],
+                        colors: [Color.white.opacity(0.58), Color.white.opacity(0.15), Color.white.opacity(0.28)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
-                    lineWidth: 1.1
+                    lineWidth: 0.9
                 )
             }
             .clipShape(shape)
-            .shadow(color: (colors.first ?? .blue).opacity(0.36), radius: 18, x: 0, y: 10)
+            .shadow(color: (colors.first ?? .blue).opacity(0.32), radius: 16, x: 0, y: 8)
     }
 }
 
@@ -167,43 +171,46 @@ struct LiquidGlassCapsuleModifier: ViewModifier {
     var tint: Color? = nil
 
     func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            if let tint {
+                content
+                    .glassEffect(.regular.tint(tint.opacity(0.22)).interactive(), in: Capsule())
+            } else {
+                content
+                    .glassEffect(.regular.interactive(), in: Capsule())
+            }
+        } else {
+            legacyCapsule(content: content)
+        }
+        #else
+        legacyCapsule(content: content)
+        #endif
+    }
+
+    @ViewBuilder
+    private func legacyCapsule(content: Content) -> some View {
         content
             .background {
                 ZStack {
                     Capsule().fill(.ultraThinMaterial)
                     if let tint {
                         Capsule().fill(tint.opacity(colorScheme == .dark ? 0.20 : 0.14))
-                    } else {
-                        Capsule().fill(
-                            LinearGradient(
-                                colors: colorScheme == .dark
-                                    ? [Color.white.opacity(0.12), Color.white.opacity(0.04)]
-                                    : [Color.white.opacity(0.68), Color.white.opacity(0.34)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
                     }
                 }
             }
             .overlay {
                 Capsule().strokeBorder(
-                    LinearGradient(
-                        colors: colorScheme == .dark
-                            ? [Color.white.opacity(0.38), Color.white.opacity(0.08), Color.white.opacity(0.20)]
-                            : [Color.white.opacity(0.95), Color.white.opacity(0.35), Color.white.opacity(0.60)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 0.9
+                    Color.white.opacity(colorScheme == .dark ? 0.28 : 0.78),
+                    lineWidth: 0.8
                 )
             }
             .clipShape(Capsule())
             .shadow(
-                color: colorScheme == .dark ? Color.black.opacity(0.35) : Color(hex: "#1E3A8A").opacity(0.10),
-                radius: 12,
+                color: colorScheme == .dark ? Color.black.opacity(0.32) : Color(hex: "#1E3A8A").opacity(0.10),
+                radius: 10,
                 x: 0,
-                y: 5
+                y: 4
             )
     }
 }
@@ -212,14 +219,7 @@ struct LiquidGlassListRowBackground: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        ZStack {
-            Rectangle().fill(.ultraThinMaterial)
-            Rectangle().fill(
-                colorScheme == .dark
-                    ? Color.white.opacity(0.05)
-                    : Color.white.opacity(0.45)
-            )
-        }
+        Rectangle().fill(colorScheme == .dark ? Color(.secondarySystemGroupedBackground) : Color(.secondarySystemGroupedBackground))
     }
 }
 

@@ -6,9 +6,21 @@ struct AccountsView: View {
     @Query(sort: \Account.createdAt) private var accounts: [Account]
 
     @StateObject private var suggestionStore = SuggestedAccountStore.shared
-    @State private var showingEditor = false
-    @State private var editingAccount: Account? = nil
-    @State private var prefillSuggestion: SuggestedAccount? = nil
+    private enum AccountEditorTarget: Identifiable {
+        case create
+        case edit(Account)
+        case suggested(SuggestedAccount)
+
+        var id: String {
+            switch self {
+            case .create: return "create"
+            case .edit(let acc): return "edit_\(acc.id.uuidString)"
+            case .suggested(let sug): return "sug_\(sug.id)"
+            }
+        }
+    }
+
+    @State private var editorTarget: AccountEditorTarget? = nil
     @AppStorage("accounts_hide_balances") private var hideBalances = false
 
     private var totalAssets: Double {
@@ -43,9 +55,7 @@ struct AccountsView: View {
                         SuggestedAccountsBannerView(
                             items: suggestionStore.items,
                             onAdd: { item in
-                                editingAccount = nil
-                                prefillSuggestion = item
-                                showingEditor = true
+                                editorTarget = .suggested(item)
                             },
                             onDismiss: { item in
                                 suggestionStore.dismiss(item)
@@ -60,9 +70,7 @@ struct AccountsView: View {
                             Text("添加储蓄卡、信用卡或微信/支付宝账户后，自动记账会按卡尾号和平台自动关联并更新余额。")
                         } actions: {
                             Button {
-                                editingAccount = nil
-                                prefillSuggestion = nil
-                                showingEditor = true
+                                editorTarget = .create
                             } label: {
                                 Text("添加第一个账户")
                                     .fontWeight(.semibold)
@@ -90,17 +98,22 @@ struct AccountsView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        editingAccount = nil
-                        prefillSuggestion = nil
-                        showingEditor = true
+                        editorTarget = .create
                     } label: {
                         Image(systemName: "plus.circle.fill")
                             .font(.title3)
                     }
                 }
             }
-            .sheet(isPresented: $showingEditor, onDismiss: { prefillSuggestion = nil }) {
-                AccountEditorSheet(existing: editingAccount, allAccounts: accounts, prefill: prefillSuggestion)
+            .sheet(item: $editorTarget) { target in
+                switch target {
+                case .create:
+                    AccountEditorSheet(existing: nil, allAccounts: accounts, prefill: nil)
+                case .edit(let acc):
+                    AccountEditorSheet(existing: acc, allAccounts: accounts, prefill: nil)
+                case .suggested(let sug):
+                    AccountEditorSheet(existing: nil, allAccounts: accounts, prefill: sug)
+                }
             }
             .onAppear {
                 suggestionStore.load()
@@ -181,8 +194,7 @@ struct AccountsView: View {
             VStack(spacing: 0) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { idx, acc in
                     Button {
-                        editingAccount = acc
-                        showingEditor = true
+                        editorTarget = .edit(acc)
                     } label: {
                         accountRow(acc)
                     }
@@ -264,16 +276,50 @@ struct AccountEditorSheet: View {
     let allAccounts: [Account]
     var prefill: SuggestedAccount? = nil
 
-    @State private var name = ""
-    @State private var tail = ""
-    @State private var bankKeyword = ""
-    @State private var type: AccountType = .bank
-    @State private var balanceText = ""
-    @State private var creditLimitText = ""
-    @State private var colorHex = "#007AFF"
-    @State private var isDefault = false
+    @State private var name: String
+    @State private var tail: String
+    @State private var bankKeyword: String
+    @State private var type: AccountType
+    @State private var balanceText: String
+    @State private var creditLimitText: String
+    @State private var colorHex: String
+    @State private var isDefault: Bool
     @State private var showingDeleteConfirm = false
     @State private var showingPlatformPicker = false
+
+    init(existing: Account?, allAccounts: [Account], prefill: SuggestedAccount? = nil) {
+        self.existing = existing
+        self.allAccounts = allAccounts
+        self.prefill = prefill
+        if let existing {
+            _name = State(initialValue: existing.name)
+            _tail = State(initialValue: existing.tail)
+            _bankKeyword = State(initialValue: existing.bankKeyword)
+            _type = State(initialValue: existing.type)
+            _balanceText = State(initialValue: String(format: "%.2f", existing.balance))
+            _creditLimitText = State(initialValue: existing.creditLimit > 0 ? String(format: "%.2f", existing.creditLimit) : "")
+            _colorHex = State(initialValue: existing.colorHex)
+            _isDefault = State(initialValue: existing.isDefault)
+        } else if let prefill {
+            _name = State(initialValue: prefill.name)
+            _tail = State(initialValue: prefill.tail)
+            _bankKeyword = State(initialValue: prefill.bankKeyword)
+            _type = State(initialValue: prefill.type)
+            _balanceText = State(initialValue: "")
+            _creditLimitText = State(initialValue: "")
+            _colorHex = State(initialValue: prefill.colorHex)
+            _isDefault = State(initialValue: allAccounts.isEmpty)
+        } else {
+            _name = State(initialValue: "")
+            _tail = State(initialValue: "")
+            _bankKeyword = State(initialValue: "")
+            _type = State(initialValue: .bank)
+            _balanceText = State(initialValue: "")
+            _creditLimitText = State(initialValue: "")
+            _colorHex = State(initialValue: "#007AFF")
+            _isDefault = State(initialValue: allAccounts.isEmpty)
+        }
+    }
 
     private let colorPalette = [
         "#007AFF", "#EF4444", "#10B981", "#F59E0B",
@@ -625,8 +671,6 @@ struct PlatformPickerSheet: View {
                     }
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(LiquidAmbientBackground())
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索银行或钱包（如 华夏、江苏、js）")
             .navigationTitle("选择银行 / 电子钱包")
             .navigationBarTitleDisplayMode(.inline)
@@ -658,6 +702,5 @@ struct PlatformPickerSheet: View {
             .padding(.vertical, 2)
         }
         .buttonStyle(.plain)
-        .liquidGlassRow()
     }
 }

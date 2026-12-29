@@ -63,8 +63,6 @@ struct AddRuleSheet: View {
                     }
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(LiquidAmbientBackground())
             .navigationTitle("新增正则规则")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

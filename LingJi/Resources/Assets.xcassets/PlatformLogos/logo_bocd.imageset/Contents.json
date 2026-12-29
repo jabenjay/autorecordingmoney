@@ -1,15 +1,12 @@
 {
   "images": [
     {
-      "filename": "logo_bocd.svg",
+      "filename": "logo_bocd.png",
       "idiom": "universal"
     }
   ],
   "info": {
     "author": "xcode",
     "version": 1
-  },
-  "properties": {
-    "preserves-vector-representation": true
   }
 }

@@ -144,27 +144,35 @@ struct BillEditorSheet: View {
                     let mergedCats: [CategoryMeta] = CategoryMeta.list(for: direction) + customCategories.filter { $0.direction == direction }.map {
                         CategoryMeta(name: $0.name, sfSymbol: $0.sfSymbol, colorHex: $0.colorHex)
                     }
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 72))], spacing: 10) {
-                        ForEach(mergedCats) { meta in
-                            Button {
-                                category = meta.name
-                            } label: {
-                                VStack(spacing: 4) {
-                                    Image(systemName: meta.sfSymbol)
-                                        .font(.system(size: 16))
-                                    Text(meta.name)
-                                        .font(.caption2)
+                    ScrollView(.vertical, showsIndicators: true) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 72))], spacing: 10) {
+                            ForEach(mergedCats) { meta in
+                                Button {
+                                    category = meta.name
+                                } label: {
+                                    VStack(spacing: 4) {
+                                        Image(systemName: meta.sfSymbol)
+                                            .font(.system(size: 16))
+                                        Text(meta.name)
+                                            .font(.caption2)
+                                            .lineLimit(1)
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 8)
+                                    .foregroundStyle(category == meta.name ? Color.accentColor : Color.primary)
+                                    .liquidGlassCard(
+                                        cornerRadius: 14,
+                                        tint: category == meta.name ? Color.accentColor : nil,
+                                        showShadow: false
+                                    )
                                 }
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 8)
-                                .background(category == meta.name ? Color.accentColor.opacity(0.16) : Color(.tertiarySystemFill))
-                                .foregroundStyle(category == meta.name ? Color.accentColor : Color.primary)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                         }
+                        .padding(.vertical, 4)
+                        .padding(.horizontal, 2)
                     }
-                    .padding(.vertical, 4)
+                    .frame(height: 186)
                 }
 
                 Section("关联资产与详情") {
@@ -189,8 +197,6 @@ struct BillEditorSheet: View {
                     }
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(LiquidAmbientBackground())
             .navigationTitle(existingBill == nil ? "记一笔" : "编辑账单")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

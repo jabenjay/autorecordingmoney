@@ -7,12 +7,13 @@ on:
         description: 选择 GitHub Mac 构建机器
         required: true
         type: choice
-        default: macos-15
+        default: macos-26
         options:
+          - macos-26
+          - macos-26-intel
           - macos-15
           - macos-15-intel
           - macos-14
-          - macos-13
           - macos-latest
       version:
         description: 版本号（留空则自动读取最新 Release 并 +0.0.1）

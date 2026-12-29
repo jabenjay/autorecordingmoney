@@ -139,7 +139,8 @@ enum BookkeepingCoordinator {
             $0.createdAt >= fiveMinsAgo &&
             abs($0.amount - candidate.amount) < 0.001 &&
             $0.direction == candidate.direction &&
-            $0.accountId == matchedAccount?.id
+            $0.accountId == matchedAccount?.id &&
+            ($0.cardTail == candidate.cardTail || $0.merchant == candidate.merchant)
         }) {
             if fuzzyDup.orderNo.isEmpty && !candidate.orderNo.isEmpty { fuzzyDup.orderNo = candidate.orderNo }
             if fuzzyDup.category == "未分类" && candidate.category != "未分类" { fuzzyDup.category = candidate.category }

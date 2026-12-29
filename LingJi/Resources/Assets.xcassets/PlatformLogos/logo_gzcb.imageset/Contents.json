@@ -1,15 +1,12 @@
 {
   "images": [
     {
-      "filename": "logo_gzcb.svg",
+      "filename": "logo_gzcb.png",
       "idiom": "universal"
     }
   ],
   "info": {
     "author": "xcode",
     "version": 1
-  },
-  "properties": {
-    "preserves-vector-representation": true
   }
 }

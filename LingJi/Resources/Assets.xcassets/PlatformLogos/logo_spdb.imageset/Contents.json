@@ -1,15 +1,12 @@
 {
   "images": [
     {
-      "filename": "logo_spdb.svg",
+      "filename": "logo_spdb.png",
       "idiom": "universal"
     }
   ],
   "info": {
     "author": "xcode",
     "version": 1
-  },
-  "properties": {
-    "preserves-vector-representation": true
   }
 }

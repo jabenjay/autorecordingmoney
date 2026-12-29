@@ -1,15 +1,12 @@
 {
   "images": [
     {
-      "filename": "logo_citic.svg",
+      "filename": "logo_citic.png",
       "idiom": "universal"
     }
   ],
   "info": {
     "author": "xcode",
     "version": 1
-  },
-  "properties": {
-    "preserves-vector-representation": true
   }
 }

@@ -1,15 +1,12 @@
 {
   "images": [
     {
-      "filename": "logo_ceb.svg",
+      "filename": "logo_ceb.png",
       "idiom": "universal"
     }
   ],
   "info": {
     "author": "xcode",
     "version": 1
-  },
-  "properties": {
-    "preserves-vector-representation": true
   }
 }

@@ -232,9 +232,6 @@ struct SettingsHomeView: View {
                     LabeledContent("数据同步", value: "iCloud (SwiftData + CloudKit)")
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(LiquidAmbientBackground())
-            .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 82) }
             .navigationTitle("规则与设置")
             .fileImporter(isPresented: $showingCSVImporter, allowedContentTypes: [.commaSeparatedText, .tabSeparatedText, .plainText, UTType(filenameExtension: "xlsx") ?? .data]) { result in
                 if case .success(let url) = result {

@@ -1,15 +1,12 @@
 {
   "images": [
     {
-      "filename": "logo_shrcb.svg",
+      "filename": "logo_shrcb.png",
       "idiom": "universal"
     }
   ],
   "info": {
     "author": "xcode",
     "version": 1
-  },
-  "properties": {
-    "preserves-vector-representation": true
   }
 }

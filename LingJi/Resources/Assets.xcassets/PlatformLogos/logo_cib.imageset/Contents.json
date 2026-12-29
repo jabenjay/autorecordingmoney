@@ -1,15 +1,12 @@
 {
   "images": [
     {
-      "filename": "logo_cib.svg",
+      "filename": "logo_cib.png",
       "idiom": "universal"
     }
   ],
   "info": {
     "author": "xcode",
     "version": 1
-  },
-  "properties": {
-    "preserves-vector-representation": true
   }
 }

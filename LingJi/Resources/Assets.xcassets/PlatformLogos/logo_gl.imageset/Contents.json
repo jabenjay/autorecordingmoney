@@ -1,15 +1,12 @@
 {
   "images": [
     {
-      "filename": "logo_gl.svg",
+      "filename": "logo_gl.png",
       "idiom": "universal"
     }
   ],
   "info": {
     "author": "xcode",
     "version": 1
-  },
-  "properties": {
-    "preserves-vector-representation": true
   }
 }
