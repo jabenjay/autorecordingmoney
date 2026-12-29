@@ -12,7 +12,7 @@ struct RecordingResult {
 
 @MainActor
 enum BookkeepingCoordinator {
-    static func isCNY(_ code: String) -> Bool {
+    nonisolated static func isCNY(_ code: String) -> Bool {
         let up = code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         return up.isEmpty || up == "CNY" || up == "RMB"
     }
