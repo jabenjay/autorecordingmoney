@@ -4,6 +4,7 @@ import SwiftData
 struct BillEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
+    @Query(sort: \CustomCategory.createdAt) private var customCategories: [CustomCategory]
 
     let existingBill: BillRecord?
     let accounts: [Account]
@@ -41,8 +42,11 @@ struct BillEditorSheet: View {
                 }
 
                 Section("分类") {
+                    let mergedCats: [CategoryMeta] = CategoryMeta.list(for: direction) + customCategories.filter { $0.direction == direction }.map {
+                        CategoryMeta(name: $0.name, sfSymbol: $0.sfSymbol, colorHex: $0.colorHex)
+                    }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 72))], spacing: 10) {
-                        ForEach(CategoryMeta.list(for: direction)) { meta in
+                        ForEach(mergedCats) { meta in
                             Button {
                                 category = meta.name
                             } label: {

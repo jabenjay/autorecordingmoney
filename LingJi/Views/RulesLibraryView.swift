@@ -22,6 +22,23 @@ struct RulesLibraryView: View {
         List {
             Section {
                 Button {
+                    SharedContainer.seedIfNeeded(context: context)
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .foregroundStyle(.green)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("一键补全内置默认规则")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                            Text("按 ruleKey 增量导入缺失的银行/微信/支付宝/抖音/云闪付规则")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
+                Button {
                     showingSpec = true
                 } label: {
                     HStack(spacing: 10) {
@@ -52,7 +69,10 @@ struct RulesLibraryView: View {
                 }
 
                 ForEach(filteredRules) { rule in
-                    HStack {
+                    HStack(spacing: 10) {
+                        if let plat = PlatformIconCatalog.match(in: "\(rule.platform) \(rule.name)") {
+                            PlatformBadgeView(spec: plat, size: 32)
+                        }
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(spacing: 6) {
                                 Text(rule.name).font(.subheadline.weight(.semibold))

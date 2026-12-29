@@ -9,6 +9,7 @@ final class Account {
     var bankKeyword: String = ""
     var typeRaw: String = AccountType.bank.rawValue
     var balance: Double = 0.0
+    var creditLimit: Double = 0.0
     var colorHex: String = "#007AFF"
     var isDefault: Bool = false
     var createdAt: Date = Date()
@@ -20,6 +21,7 @@ final class Account {
         bankKeyword: String = "",
         type: AccountType = .bank,
         balance: Double = 0.0,
+        creditLimit: Double = 0.0,
         colorHex: String = "#007AFF",
         isDefault: Bool = false,
         createdAt: Date = Date()
@@ -30,6 +32,7 @@ final class Account {
         self.bankKeyword = bankKeyword
         self.typeRaw = type.rawValue
         self.balance = balance
+        self.creditLimit = creditLimit
         self.colorHex = colorHex
         self.isDefault = isDefault
         self.createdAt = createdAt
@@ -40,10 +43,20 @@ final class Account {
         set { typeRaw = newValue.rawValue }
     }
 
+    var usedCredit: Double {
+        type == .credit ? max(0, -balance) : 0
+    }
+
+    var availableCredit: Double {
+        guard type == .credit, creditLimit > 0 else { return 0 }
+        return max(0, creditLimit - usedCredit)
+    }
+
     var displaySubtitle: String {
+        var parts: [String] = [type.displayName]
         if !tail.isEmpty {
-            return "自动匹配尾号 \(tail)"
+            parts.append("尾号 \(tail)")
         }
-        return type.displayName
+        return parts.joined(separator: " · ")
     }
 }

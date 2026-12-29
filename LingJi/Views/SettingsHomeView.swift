@@ -1,8 +1,12 @@
+import UniformTypeIdentifiers
 import SwiftUI
 import SwiftData
 
 struct SettingsHomeView: View {
+    @Environment(\.modelContext) private var context
     @Query private var rules: [RegexRule]
+    @Query private var bills: [BillRecord]
+    @Query private var merchantRules: [MerchantRule]
 
     @State private var aiEnabled = AISettings.isEnabled
     @State private var baseURL = AISettings.baseURL
@@ -13,6 +17,26 @@ struct SettingsHomeView: View {
     @State private var isTesting = false
     @State private var testStatusMessage = ""
     @State private var testStatusOK = false
+    @State private var showingCSVImporter = false
+    @State private var csvImportMessage = ""
+
+    private var autoBillsCount: Int {
+        bills.filter { $0.source != .manual }.count
+    }
+
+    private var aiBillsCount: Int {
+        bills.filter { $0.source == .ai }.count
+    }
+
+    private var aiLearnedRulesCount: Int {
+        rules.filter { $0.ruleKey.hasPrefix("ai_auto_") }.count
+    }
+
+    private var regexHitRateText: String {
+        guard autoBillsCount > 0 else { return "—" }
+        let hit = autoBillsCount - aiBillsCount
+        return "\(Int((Double(hit) / Double(autoBillsCount) * 100).rounded()))%"
+    }
 
     private var enabledCount: Int {
         rules.filter { $0.enabled }.count
@@ -140,6 +164,36 @@ struct SettingsHomeView: View {
                     Text("AI 识别配置")
                 }
 
+                Section("识别效果与数据导出") {
+                    LabeledContent("自动识别总笔数", value: "\(autoBillsCount) 笔")
+                    LabeledContent("本地正则命中率", value: regexHitRateText)
+                    LabeledContent("AI 自动学习规则", value: "\(aiLearnedRulesCount) 条")
+                    LabeledContent("商户分类记忆", value: "\(merchantRules.count) 条")
+                    NavigationLink {
+                        CategoriesBudgetView()
+                    } label: {
+                        Label("自定义分类与月度预算", systemImage: "folder.badge.plus")
+                    }
+
+                    Button {
+                        showingCSVImporter = true
+                    } label: {
+                        Label("导入微信 / 支付宝 CSV 账单", systemImage: "square.and.arrow.down")
+                    }
+
+                    if !csvImportMessage.isEmpty {
+                        Text(csvImportMessage)
+                            .font(.caption)
+                            .foregroundStyle(.green)
+                    }
+
+                    if let csvURL = ExportService.makeCSVURL(from: bills) {
+                        ShareLink(item: csvURL) {
+                            Label("导出全部账单为 CSV", systemImage: "square.and.arrow.up")
+                        }
+                    }
+                }
+
                 Section("自动化状态") {
                     LabeledContent("操作按钮 (AI 键)", value: "调用「用编码截图记账」")
                     LabeledContent("银行短信自动化", value: "调用「解析账单文本记账」")
@@ -147,6 +201,12 @@ struct SettingsHomeView: View {
                 }
             }
             .navigationTitle("规则与设置")
+            .fileImporter(isPresented: $showingCSVImporter, allowedContentTypes: [.commaSeparatedText, .plainText]) { result in
+                if case .success(let url) = result {
+                    let summary = CSVImportService.importCSV(from: url, context: context)
+                    csvImportMessage = "\(summary.detectedPlatform)：新增 \(summary.insertedCount) 笔，去重跳过 \(summary.skippedDuplicateCount) 笔"
+                }
+            }
         }
     }
 

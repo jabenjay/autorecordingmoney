@@ -1,18 +1,33 @@
 import SwiftUI
 import SwiftData
+import PhotosUI
+import UIKit
 
 struct BillsView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \BillRecord.date, order: .reverse) private var bills: [BillRecord]
     @Query(sort: \Account.createdAt) private var accounts: [Account]
 
+    @State private var selectedMonth: Date = Date()
+    @State private var searchText: String = ""
     @State private var showingEditor = false
     @State private var editingBill: BillRecord?
+    @State private var pickedPhoto: PhotosPickerItem? = nil
+    @State private var statusBanner: String = ""
+    @State private var isProcessingQuickImport = false
+    @AppStorage("monthly_total_budget") private var monthlyTotalBudget: Double = 0.0
 
     private var monthBills: [BillRecord] {
         let cal = Calendar.current
-        let now = Date()
-        return bills.filter { cal.isDate($0.date, equalTo: now, toGranularity: .month) }
+        return bills.filter { bill in
+            guard cal.isDate(bill.date, equalTo: selectedMonth, toGranularity: .month) else { return false }
+            let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+            if q.isEmpty { return true }
+            return bill.merchant.localizedCaseInsensitiveContains(q)
+                || bill.category.localizedCaseInsensitiveContains(q)
+                || bill.accountNameSnapshot.localizedCaseInsensitiveContains(q)
+                || bill.note.localizedCaseInsensitiveContains(q)
+        }
     }
 
     private var monthExpense: Double {
@@ -29,16 +44,41 @@ struct BillsView: View {
         return dict.sorted { $0.key > $1.key }
     }
 
+    private var monthTitle: String {
+        selectedMonth.formatted(.dateTime.year().month(.wide))
+    }
+
     var body: some View {
         NavigationStack {
             ZStack(alignment: .bottomTrailing) {
                 ScrollView {
                     VStack(spacing: 14) {
+                        monthSwitcher
                         summaryCard
 
+                        if !statusBanner.isEmpty {
+                            HStack(spacing: 8) {
+                                if isProcessingQuickImport {
+                                    ProgressView().controlSize(.small)
+                                }
+                                Text(statusBanner)
+                                    .font(.caption)
+                                    .foregroundStyle(.primary)
+                                Spacer()
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(Color(.secondarySystemGroupedBackground))
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+
                         if groupedDays.isEmpty {
-                            ContentUnavailableView("本月暂无账单", systemImage: "tray", description: Text("点击右下角 + 手动记账，或按 AI 键触发快捷指令自动记账。"))
-                                .padding(.top, 40)
+                            ContentUnavailableView(
+                                searchText.isEmpty ? "本月暂无账单" : "没有匹配的账单",
+                                systemImage: searchText.isEmpty ? "tray" : "magnifyingglass",
+                                description: Text(searchText.isEmpty ? "点击右下角 + 手动记账，右上角可粘贴文本或选图识账，或按 AI 键触发快捷指令。" : "换个关键词试试")
+                            )
+                            .padding(.top, 36)
                         } else {
                             ForEach(groupedDays, id: \.0) { day, items in
                                 daySection(day: day, items: items)
@@ -66,16 +106,68 @@ struct BillsView: View {
                 .padding(.bottom, 18)
             }
             .navigationTitle("账单明细")
+            .searchable(text: $searchText, prompt: "搜索商户、分类、账户或备注")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    HStack(spacing: 12) {
+                        Button {
+                            pasteAndRecognize()
+                        } label: {
+                            Image(systemName: "doc.on.clipboard")
+                        }
+                        .accessibilityLabel("粘贴文本识别")
+
+                        PhotosPicker(selection: $pickedPhoto, matching: .images) {
+                            Image(systemName: "photo.badge.plus")
+                        }
+                        .accessibilityLabel("相册截图识账")
+                    }
+                }
+            }
+            .onChange(of: pickedPhoto) { _, item in
+                guard let item else { return }
+                recognizePickedPhoto(item)
+            }
             .sheet(isPresented: $showingEditor) {
                 BillEditorSheet(existingBill: editingBill, accounts: accounts)
             }
         }
     }
 
+    private var monthSwitcher: some View {
+        HStack {
+            Button {
+                selectedMonth = Calendar.current.date(byAdding: .month, value: -1, to: selectedMonth) ?? selectedMonth
+            } label: {
+                Image(systemName: "chevron.left")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(width: 32, height: 32)
+            }
+
+            Spacer()
+
+            Text(monthTitle)
+                .font(.subheadline.weight(.semibold))
+
+            Spacer()
+
+            Button {
+                selectedMonth = Calendar.current.date(byAdding: .month, value: 1, to: selectedMonth) ?? selectedMonth
+            } label: {
+                Image(systemName: "chevron.right")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(width: 32, height: 32)
+            }
+        }
+        .padding(.horizontal, 6)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
     private var summaryCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("本月支出")
+                Text("\(monthTitle) 支出")
                     .font(.caption)
                     .foregroundStyle(.white.opacity(0.85))
                 Spacer()
@@ -85,6 +177,16 @@ struct BillsView: View {
             }
 
             Text("¥\(monthExpense, specifier: "%.2f")")
+            if monthlyTotalBudget > 0 {
+                let ratio = min(1.0, monthExpense / monthlyTotalBudget)
+                VStack(alignment: .leading, spacing: 4) {
+                    ProgressView(value: ratio)
+                        .tint(ratio >= 1 ? .red : (ratio >= 0.8 ? .yellow : .green))
+                    Text("月预算 ¥\(monthlyTotalBudget, specifier: "%.0f") · 已用 \(Int((monthExpense / monthlyTotalBudget * 100).rounded()))%")
+                        .font(.caption2)
+                        .foregroundStyle(.white.opacity(0.85))
+                }
+            }
                 .font(.system(size: 32, weight: .bold, design: .rounded))
                 .foregroundStyle(.white)
 
@@ -156,12 +258,16 @@ struct BillsView: View {
     private func billRow(_ bill: BillRecord) -> some View {
         let meta = CategoryMeta.meta(for: bill.category, direction: bill.direction)
         return HStack(spacing: 12) {
-            Image(systemName: meta.sfSymbol)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Color(hex: meta.colorHex))
-                .frame(width: 38, height: 38)
-                .background(Color(hex: meta.colorHex).opacity(0.14))
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            if let plat = PlatformIconCatalog.match(in: "\(bill.merchant) \(bill.platform)") {
+                PlatformBadgeView(spec: plat, size: 38)
+            } else {
+                Image(systemName: meta.sfSymbol)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Color(hex: meta.colorHex))
+                    .frame(width: 38, height: 38)
+                    .background(Color(hex: meta.colorHex).opacity(0.14))
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
@@ -189,5 +295,70 @@ struct BillsView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
+    }
+
+    private func pasteAndRecognize() {
+        guard let text = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
+            showTempBanner("剪贴板里没有可识别的文字")
+            return
+        }
+        isProcessingQuickImport = true
+        statusBanner = "正在识别剪贴板文本..."
+        Task {
+            do {
+                let res = try await BookkeepingCoordinator.processText(text, preferredSource: nil, context: context)
+                await MainActor.run {
+                    let sign = res.bill.direction == .income ? "+" : "-"
+                    let note = res.learnedRuleName.map { " · 已学习「\($0)」" } ?? ""
+                    isProcessingQuickImport = false
+                    showTempBanner("已记账：\(res.bill.merchant) \(sign)¥\(String(format: "%.2f", res.bill.amount))\(note)")
+                }
+            } catch {
+                await MainActor.run {
+                    isProcessingQuickImport = false
+                    showTempBanner("识别失败：\(error.localizedDescription)")
+                }
+            }
+        }
+    }
+
+    private func recognizePickedPhoto(_ item: PhotosPickerItem) {
+        isProcessingQuickImport = true
+        statusBanner = "正在本地 OCR 识别截图..."
+        Task {
+            defer {
+                Task { @MainActor in pickedPhoto = nil }
+            }
+            do {
+                guard let data = try await item.loadTransferable(type: Data.self),
+                      let uiImage = UIImage(data: data),
+                      let cgImage = uiImage.cgImage else {
+                    await MainActor.run {
+                        isProcessingQuickImport = false
+                        showTempBanner("无法读取所选图片")
+                    }
+                    return
+                }
+                let res = try await BookkeepingCoordinator.processCGImage(cgImage, context: context)
+                await MainActor.run {
+                    let sign = res.bill.direction == .income ? "+" : "-"
+                    let note = res.learnedRuleName.map { " · 已学习「\($0)」" } ?? ""
+                    isProcessingQuickImport = false
+                    showTempBanner("已识图记账：\(res.bill.merchant) \(sign)¥\(String(format: "%.2f", res.bill.amount))\(note)")
+                }
+            } catch {
+                await MainActor.run {
+                    isProcessingQuickImport = false
+                    showTempBanner("识图失败：\(error.localizedDescription)")
+                }
+            }
+        }
+    }
+
+    private func showTempBanner(_ msg: String) {
+        statusBanner = msg
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) {
+            if statusBanner == msg { statusBanner = "" }
+        }
     }
 }

@@ -5,11 +5,12 @@ import Charts
 struct StatsView: View {
     @Query(sort: \BillRecord.date, order: .reverse) private var bills: [BillRecord]
     @State private var selectedDirection: BillDirection = .expense
+    @State private var selectedMonth: Date = Date()
 
     private var monthBills: [BillRecord] {
         let cal = Calendar.current
         return bills.filter {
-            cal.isDate($0.date, equalTo: Date(), toGranularity: .month) &&
+            cal.isDate($0.date, equalTo: selectedMonth, toGranularity: .month) &&
             $0.direction == selectedDirection
         }
     }
@@ -28,6 +29,21 @@ struct StatsView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
+                    HStack {
+                        Button {
+                            selectedMonth = Calendar.current.date(byAdding: .month, value: -1, to: selectedMonth) ?? selectedMonth
+                        } label: { Image(systemName: "chevron.left").frame(width: 30, height: 30) }
+                        Spacer()
+                        Text(selectedMonth.formatted(.dateTime.year().month(.wide))).font(.subheadline.weight(.semibold))
+                        Spacer()
+                        Button {
+                            selectedMonth = Calendar.current.date(byAdding: .month, value: 1, to: selectedMonth) ?? selectedMonth
+                        } label: { Image(systemName: "chevron.right").frame(width: 30, height: 30) }
+                    }
+                    .padding(.horizontal, 6)
+                    .background(Color(.secondarySystemGroupedBackground))
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+
                     Picker("统计类型", selection: $selectedDirection) {
                         Text("支出").tag(BillDirection.expense)
                         Text("收入").tag(BillDirection.income)

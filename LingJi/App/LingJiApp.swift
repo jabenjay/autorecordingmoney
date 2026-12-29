@@ -39,6 +39,17 @@ struct LingJiApp: App {
                 .onAppear {
                     SharedContainer.seedIfNeeded(context: SharedContainer.shared.mainContext)
                 }
+                .onOpenURL { url in
+                    guard url.scheme == "lingji", url.host == "import",
+                          let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
+                          let text = comps.queryItems?.first(where: { $0.name == "text" })?.value,
+                          !text.isEmpty else { return }
+                    let srcRaw = comps.queryItems?.first(where: { $0.name == "source" })?.value ?? "bill"
+                    let src = BillSource(rawValue: srcRaw) ?? .bill
+                    Task {
+                        try? await BookkeepingCoordinator.processText(text, preferredSource: src, context: SharedContainer.shared.mainContext)
+                    }
+                }
         }
         .modelContainer(SharedContainer.shared)
     }

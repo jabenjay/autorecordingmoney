@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import SwiftData
 
@@ -10,7 +11,13 @@ struct RecordingResult {
 
 @MainActor
 enum BookkeepingCoordinator {
+    static func processCGImage(_ cgImage: CGImage, context: ModelContext) async throws -> RecordingResult {
+        let ocrText = try await OCRService.recognizeText(from: cgImage)
+        return try await processText(ocrText, preferredSource: .bill, context: context)
+    }
+
     static func processBase64Image(_ base64: String, context: ModelContext) async throws -> RecordingResult {
+        LiveActivityManager.start(stage: "OCR 识别中", sourceLabel: "截图")
         let ocrText = try await OCRService.recognizeText(fromBase64: base64)
         return try await processText(ocrText, preferredSource: .bill, context: context)
     }
@@ -96,6 +103,19 @@ enum BookkeepingCoordinator {
 
     static func commitCandidate(_ candidate: ParsedBillCandidate, usedAI: Bool, learnedRuleName: String? = nil, context: ModelContext) throws -> RecordingResult {
         let accounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
+        let merchantRules = (try? context.fetch(FetchDescriptor<MerchantRule>())) ?? []
+
+        // Apply user-learned merchant -> category memory before falling back to rule/AI category
+        var resolvedCategory = candidate.category
+        if let learned = merchantRules.first(where: {
+            $0.direction == candidate.direction &&
+            !$0.merchantKeyword.isEmpty &&
+            candidate.merchant.localizedCaseInsensitiveContains($0.merchantKeyword)
+        }) {
+            resolvedCategory = learned.category
+            learned.hitCount += 1
+            learned.updatedAt = Date()
+        }
         let matchedAccount = AccountMatcher.matchAccount(for: candidate, in: accounts)
 
         // Dedup check: 1) exact orderNo, 2) 5-minute same amount + direction + account
@@ -125,7 +145,7 @@ enum BookkeepingCoordinator {
             date: Date(),
             direction: candidate.direction,
             amount: candidate.amount,
-            category: candidate.category,
+            category: resolvedCategory,
             merchant: candidate.merchant,
             accountId: matchedAccount?.id,
             accountNameSnapshot: matchedAccount?.name ?? "未指定账户",
@@ -148,6 +168,7 @@ enum BookkeepingCoordinator {
 
         try context.save()
         NotificationManager.sendBillRecorded(bill: bill, sourceLabel: candidate.source.displayName, learnedRuleName: learnedRuleName)
+        LiveActivityManager.finish(bill: bill, learnedRuleName: learnedRuleName)
         return RecordingResult(bill: bill, deduplicated: false, usedAI: usedAI, learnedRuleName: learnedRuleName)
     }
 
@@ -209,6 +230,19 @@ enum BookkeepingCoordinator {
 
         if let newAccount {
             newAccount.balance = ((newAccount.balance + bill.signedAmount) * 100).rounded() / 100
+        }
+
+        // Learn merchant -> category preference for future auto-bookkeeping
+        let kw = bill.merchant.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !kw.isEmpty && kw != "未分类" && kw != "其他" && bill.category != "未分类" {
+            let mRules = (try? context.fetch(FetchDescriptor<MerchantRule>())) ?? []
+            if let existing = mRules.first(where: { $0.merchantKeyword == kw && $0.direction == bill.direction }) {
+                existing.category = bill.category
+                existing.hitCount += 1
+                existing.updatedAt = Date()
+            } else {
+                context.insert(MerchantRule(merchantKeyword: kw, category: bill.category, direction: bill.direction))
+            }
         }
         try? context.save()
     }
