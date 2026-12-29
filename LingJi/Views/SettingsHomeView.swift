@@ -46,192 +46,305 @@ struct SettingsHomeView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
+            ScrollView {
+                VStack(spacing: 18) {
+                    // 正则规则库入口卡片
                     NavigationLink {
                         RulesLibraryView()
                     } label: {
                         HStack(spacing: 12) {
                             Image(systemName: "doc.text.magnifyingglass")
+                                .font(.system(size: 16, weight: .semibold))
                                 .foregroundStyle(.white)
-                                .frame(width: 34, height: 34)
-                                .background(Color.accentColor)
-                                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                                .frame(width: 36, height: 36)
+                                .liquidGlassInteractive(in: RoundedRectangle(cornerRadius: 10, style: .continuous), tint: .accentColor)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("正则规则库")
                                     .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.primary)
                                 Text("短信 / 通知 / 账单页 / 订单页 · iCloud 同步")
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
                             Text("\(enabledCount)/\(rules.count) 启用")
-                                .font(.caption)
+                                .font(.caption.weight(.medium))
                                 .foregroundStyle(.green)
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.tertiary)
                         }
+                        .padding(14)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .liquidGlassInteractive(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                     }
-                }
+                    .buttonStyle(.plain)
 
-                Section {
-                    Toggle("OCR/短信未命中时自动调用 AI", isOn: $aiEnabled)
+                    // AI 识别配置
+                    settingsSection("AI 识别配置") {
+                        VStack(spacing: 0) {
+                            Toggle("OCR/短信未命中时自动调用 AI", isOn: $aiEnabled)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 12)
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("API 地址（OpenAI 兼容 Base URL）")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        TextField("https://api.openai.com/v1", text: $baseURL)
-                            .font(.system(.footnote, design: .monospaced))
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                    }
+                            rowDivider
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("API Key（安全存储于系统 Keychain）")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        HStack {
-                            if showKey {
-                                TextField("sk-...", text: $apiKey)
-                                    .font(.system(.footnote, design: .monospaced))
-                                    .textInputAutocapitalization(.never)
-                                    .autocorrectionDisabled()
-                            } else {
-                                SecureField("sk-...", text: $apiKey)
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text("API 地址（OpenAI 兼容 Base URL）")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                TextField("https://api.openai.com/v1", text: $baseURL)
                                     .font(.system(.footnote, design: .monospaced))
                                     .textInputAutocapitalization(.never)
                                     .autocorrectionDisabled()
                             }
-                            Button {
-                                showKey.toggle()
-                            } label: {
-                                Image(systemName: showKey ? "eye.slash" : "eye")
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 11)
+
+                            rowDivider
+
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text("API Key（安全存储于系统 Keychain）")
+                                    .font(.caption)
                                     .foregroundStyle(.secondary)
+                                HStack {
+                                    if showKey {
+                                        TextField("sk-...", text: $apiKey)
+                                            .font(.system(.footnote, design: .monospaced))
+                                            .textInputAutocapitalization(.never)
+                                            .autocorrectionDisabled()
+                                    } else {
+                                        SecureField("sk-...", text: $apiKey)
+                                            .font(.system(.footnote, design: .monospaced))
+                                            .textInputAutocapitalization(.never)
+                                            .autocorrectionDisabled()
+                                    }
+                                    Button {
+                                        showKey.toggle()
+                                    } label: {
+                                        Image(systemName: showKey ? "eye.slash" : "eye")
+                                            .foregroundStyle(.secondary)
+                                            .frame(width: 28, height: 28)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 11)
+
+                            rowDivider
+
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text("模型名称")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                TextField("gemini-3.5-flash-lite", text: $modelName)
+                                    .font(.system(.footnote, design: .monospaced))
+                                    .textInputAutocapitalization(.never)
+                                    .autocorrectionDisabled()
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 11)
+
+                            rowDivider
+
+                            LiquidGlassContainerView(spacing: 12) {
+                                HStack(spacing: 12) {
+                                    Button {
+                                        testAPIConnection()
+                                    } label: {
+                                        HStack(spacing: 6) {
+                                            if isTesting {
+                                                ProgressView().controlSize(.small)
+                                            } else {
+                                                Image(systemName: "bolt.horizontal.circle")
+                                            }
+                                            Text(isTesting ? "测试中..." : "测试连接")
+                                                .fontWeight(.medium)
+                                        }
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 4)
+                                    }
+                                    .liquidGlassButtonStyle()
+                                    .disabled(isTesting)
+
+                                    Button {
+                                        AISettings.isEnabled = aiEnabled
+                                        AISettings.baseURL = baseURL
+                                        AISettings.apiKey = apiKey
+                                        AISettings.model = modelName.isEmpty ? "gemini-3.5-flash-lite" : modelName
+                                        savedBanner = true
+                                        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                                            savedBanner = false
+                                        }
+                                    } label: {
+                                        Text(savedBanner ? "已保存" : "保存配置")
+                                            .fontWeight(.semibold)
+                                            .frame(maxWidth: .infinity)
+                                            .padding(.vertical, 4)
+                                    }
+                                    .liquidGlassProminentButtonStyle()
+                                    .tint(savedBanner ? .green : .purple)
+                                }
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
+
+                            if !testStatusMessage.isEmpty {
+                                rowDivider
+                                Label(testStatusMessage, systemImage: testStatusOK ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                                    .font(.caption)
+                                    .foregroundStyle(testStatusOK ? .green : .red)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 10)
+                            }
+                        }
+                        .liquidGlassCard(cornerRadius: 22)
+                    }
+
+                    // 识别效果与数据导出
+                    settingsSection("识别效果与数据导出") {
+                        VStack(spacing: 0) {
+                            infoRow("自动识别总笔数", value: "\(autoBillsCount) 笔")
+                            rowDivider
+                            infoRow("本地正则命中率", value: regexHitRateText)
+                            rowDivider
+                            infoRow("AI 自动学习规则", value: "\(aiLearnedRulesCount) 条")
+                            rowDivider
+                            infoRow("商户分类记忆", value: "\(merchantRules.count) 条")
+                            rowDivider
+
+                            NavigationLink {
+                                CategoriesBudgetView()
+                            } label: {
+                                HStack {
+                                    Label("自定义分类与月度预算", systemImage: "folder.badge.plus")
+                                        .foregroundStyle(.primary)
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.tertiary)
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 13)
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                        }
-                    }
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("模型名称")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        TextField("gemini-3.5-flash-lite", text: $modelName)
-                            .font(.system(.footnote, design: .monospaced))
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                    }
+                            rowDivider
 
-                    HStack(spacing: 12) {
-                        Button {
-                            testAPIConnection()
-                        } label: {
-                            HStack(spacing: 6) {
-                                if isTesting {
-                                    ProgressView().controlSize(.small)
-                                } else {
-                                    Image(systemName: "bolt.horizontal.circle")
+                            Button {
+                                showingCSVImporter = true
+                            } label: {
+                                HStack {
+                                    Label("导入账单（Excel / CSV / 钱迹等）", systemImage: "square.and.arrow.down")
+                                        .foregroundStyle(Color.accentColor)
+                                    Spacer()
                                 }
-                                Text(isTesting ? "测试中..." : "测试连接")
-                                    .fontWeight(.medium)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 13)
+                                .contentShape(Rectangle())
                             }
-                            .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.bordered)
-                        .disabled(isTesting)
+                            .buttonStyle(.plain)
 
-                        Button {
-                            AISettings.isEnabled = aiEnabled
-                            AISettings.baseURL = baseURL
-                            AISettings.apiKey = apiKey
-                            AISettings.model = modelName.isEmpty ? "gemini-3.5-flash-lite" : modelName
-                            savedBanner = true
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                                savedBanner = false
+                            if !csvImportMessage.isEmpty {
+                                rowDivider
+                                Text(csvImportMessage)
+                                    .font(.caption)
+                                    .foregroundStyle(.green)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 10)
                             }
-                        } label: {
-                            Text(savedBanner ? "已保存" : "保存配置")
-                                .fontWeight(.semibold)
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(savedBanner ? .green : .purple)
-                    }
 
-                    if !testStatusMessage.isEmpty {
-                        Label(testStatusMessage, systemImage: testStatusOK ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                            .font(.caption)
-                            .foregroundStyle(testStatusOK ? .green : .red)
-                    }
-                } header: {
-                    Text("AI 识别配置")
-                }
-
-                Section("识别效果与数据导出") {
-                    LabeledContent("自动识别总笔数", value: "\(autoBillsCount) 笔")
-                    LabeledContent("本地正则命中率", value: regexHitRateText)
-                    LabeledContent("AI 自动学习规则", value: "\(aiLearnedRulesCount) 条")
-                    LabeledContent("商户分类记忆", value: "\(merchantRules.count) 条")
-                    NavigationLink {
-                        CategoriesBudgetView()
-                    } label: {
-                        Label("自定义分类与月度预算", systemImage: "folder.badge.plus")
-                    }
-
-                    Button {
-                        showingCSVImporter = true
-                    } label: {
-                        Label("导入账单（Excel / CSV / 钱迹等）", systemImage: "square.and.arrow.down")
-                    }
-
-                    if !csvImportMessage.isEmpty {
-                        Text(csvImportMessage)
-                            .font(.caption)
-                            .foregroundStyle(.green)
-                    }
-
-                    if let csvURL = ExportService.makeCSVURL(from: bills) {
-                        ShareLink(item: csvURL) {
-                            Label("导出全部账单为 CSV", systemImage: "square.and.arrow.up")
-                        }
-                    }
-                }
-
-                Section("实时汇率与多币种结算") {
-                    LabeledContent("当前状态", value: fx.lastUpdatedText)
-                    Button {
-                        Task {
-                            let res = await fx.refreshNow()
-                            fxStatusMessage = res.message
-                        }
-                    } label: {
-                        HStack(spacing: 8) {
-                            if fx.isRefreshing {
-                                ProgressView().controlSize(.small)
-                            } else {
-                                Image(systemName: "arrow.triangle.2.circlepath")
+                            if let csvURL = ExportService.makeCSVURL(from: bills) {
+                                rowDivider
+                                ShareLink(item: csvURL) {
+                                    HStack {
+                                        Label("导出全部账单为 CSV", systemImage: "square.and.arrow.up")
+                                            .foregroundStyle(Color.accentColor)
+                                        Spacer()
+                                    }
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 13)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
                             }
-                            Text(fx.isRefreshing ? "正在更新汇率..." : "立即更新实时汇率")
                         }
-                    }
-                    .disabled(fx.isRefreshing)
-
-                    if !fxStatusMessage.isEmpty {
-                        Text(fxStatusMessage)
-                            .font(.caption)
-                            .foregroundStyle(fx.isLiveRate ? .green : .orange)
+                        .liquidGlassCard(cornerRadius: 22)
                     }
 
-                    Text("多币种信用卡消费将自动按最新汇率折算为人民币计入余额与统计，也可在账单详情中手动修正为银行实际入账金额。")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
+                    // 实时汇率与多币种结算
+                    settingsSection("实时汇率与多币种结算") {
+                        VStack(spacing: 0) {
+                            infoRow("当前状态", value: fx.lastUpdatedText)
+                            rowDivider
 
-                Section("自动化状态") {
-                    LabeledContent("操作按钮 (AI 键)", value: "调用「用编码截图记账」")
-                    LabeledContent("银行短信自动化", value: "调用「解析账单文本记账」")
-                    LabeledContent("数据同步", value: "iCloud (SwiftData + CloudKit)")
+                            Button {
+                                Task {
+                                    let res = await fx.refreshNow()
+                                    fxStatusMessage = res.message
+                                }
+                            } label: {
+                                HStack(spacing: 8) {
+                                    if fx.isRefreshing {
+                                        ProgressView().controlSize(.small)
+                                    } else {
+                                        Image(systemName: "arrow.triangle.2.circlepath")
+                                    }
+                                    Text(fx.isRefreshing ? "正在更新汇率..." : "立即更新实时汇率")
+                                    Spacer()
+                                }
+                                .foregroundStyle(fx.isRefreshing ? Color.secondary : Color.accentColor)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 13)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(fx.isRefreshing)
+
+                            if !fxStatusMessage.isEmpty {
+                                rowDivider
+                                Text(fxStatusMessage)
+                                    .font(.caption)
+                                    .foregroundStyle(fx.isLiveRate ? .green : .orange)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 10)
+                            }
+
+                            rowDivider
+
+                            Text("多币种信用卡消费将自动按最新汇率折算为人民币计入余额与统计，也可在账单详情中手动修正为银行实际入账金额。")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 11)
+                        }
+                        .liquidGlassCard(cornerRadius: 22)
+                    }
+
+                    // 自动化状态
+                    settingsSection("自动化状态") {
+                        VStack(spacing: 0) {
+                            infoRow("操作按钮 (AI 键)", value: "调用「用编码截图记账」")
+                            rowDivider
+                            infoRow("银行短信自动化", value: "调用「解析账单文本记账」")
+                            rowDivider
+                            infoRow("数据同步", value: "iCloud (SwiftData + CloudKit)")
+                        }
+                        .liquidGlassCard(cornerRadius: 22)
+                    }
                 }
+                .padding(.horizontal)
+                .padding(.top, 8)
+                .padding(.bottom, 120)
             }
+            .background(LiquidAmbientBackground())
+            .scrollContentBackground(.hidden)
             .navigationTitle("规则与设置")
             .fileImporter(isPresented: $showingCSVImporter, allowedContentTypes: [.commaSeparatedText, .tabSeparatedText, .plainText, UTType(filenameExtension: "xlsx") ?? .data]) { result in
                 if case .success(let url) = result {
@@ -240,6 +353,36 @@ struct SettingsHomeView: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private func settingsSection<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 6)
+            content()
+        }
+    }
+
+    private func infoRow(_ title: String, value: String) -> some View {
+        HStack {
+            Text(title)
+                .foregroundStyle(.primary)
+            Spacer()
+            Text(value)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.trailing)
+        }
+        .font(.subheadline)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 13)
+    }
+
+    private var rowDivider: some View {
+        Divider()
+            .padding(.leading, 16)
     }
 
     private func testAPIConnection() {
