@@ -18,12 +18,10 @@ on:
         description: 版本号（留空则自动读取最新 Release 并 +0.0.1）
         required: false
         type: string
-        default: ""
       build_number:
-        description: 构建次数（留空则自动取本次 Run 序号 +1）
+        description: 构建次数（留空则自动取本次 Run 序号）
         required: false
         type: string
-        default: ""
       publish_release:
         description: 构建完成后自动发布 GitHub Release（供下次自动递增）
         required: false
