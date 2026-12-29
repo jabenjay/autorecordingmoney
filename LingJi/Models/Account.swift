@@ -10,6 +10,8 @@ final class Account {
     var typeRaw: String = AccountType.bank.rawValue
     var balance: Double = 0.0
     var creditLimit: Double = 0.0
+    var statementDay: Int = 0
+    var repaymentDay: Int = 0
     var colorHex: String = "#007AFF"
     var isDefault: Bool = false
     var createdAt: Date = Date()
@@ -22,6 +24,8 @@ final class Account {
         type: AccountType = .bank,
         balance: Double = 0.0,
         creditLimit: Double = 0.0,
+        statementDay: Int = 0,
+        repaymentDay: Int = 0,
         colorHex: String = "#007AFF",
         isDefault: Bool = false,
         createdAt: Date = Date()
@@ -33,6 +37,8 @@ final class Account {
         self.typeRaw = type.rawValue
         self.balance = balance
         self.creditLimit = creditLimit
+        self.statementDay = statementDay
+        self.repaymentDay = repaymentDay
         self.colorHex = colorHex
         self.isDefault = isDefault
         self.createdAt = createdAt
@@ -50,6 +56,58 @@ final class Account {
     var availableCredit: Double {
         guard type == .credit, creditLimit > 0 else { return 0 }
         return max(0, creditLimit - usedCredit)
+    }
+
+    /// Returns the number of days from `referenceDate` (start of day) until the next upcoming repayment day.
+    func daysUntilRepayment(from referenceDate: Date = Date(), calendar: Calendar = .current) -> Int? {
+        guard type == .credit, repaymentDay >= 1 && repaymentDay <= 31 else { return nil }
+        let today = calendar.startOfDay(for: referenceDate)
+
+        func clampedDueDate(year: Int, month: Int) -> Date? {
+            var monthComps = DateComponents()
+            monthComps.year = year
+            monthComps.month = month
+            monthComps.day = 1
+            guard let firstOfMonth = calendar.date(from: monthComps),
+                  let range = calendar.range(of: .day, in: .month, for: firstOfMonth) else { return nil }
+            var dueComps = DateComponents()
+            dueComps.year = year
+            dueComps.month = month
+            dueComps.day = min(repaymentDay, range.count)
+            dueComps.hour = 0
+            dueComps.minute = 0
+            dueComps.second = 0
+            return calendar.date(from: dueComps)
+        }
+
+        let comps = calendar.dateComponents([.year, .month], from: today)
+        guard let year = comps.year, let month = comps.month,
+              let thisMonthDue = clampedDueDate(year: year, month: month) else { return nil }
+
+        let targetDue: Date
+        if thisMonthDue >= today {
+            targetDue = thisMonthDue
+        } else {
+            let nextMonthDate = calendar.date(byAdding: .month, value: 1, to: thisMonthDue) ?? thisMonthDue
+            let nComps = calendar.dateComponents([.year, .month], from: nextMonthDate)
+            guard let ny = nComps.year, let nm = nComps.month,
+                  let nextDue = clampedDueDate(year: ny, month: nm) else { return nil }
+            targetDue = nextDue
+        }
+
+        return calendar.dateComponents([.day], from: today, to: targetDue).day
+    }
+
+    var repaymentCountdownText: String? {
+        guard let days = daysUntilRepayment() else { return nil }
+        if days == 0 { return "今天还款" }
+        if days == 1 { return "明天还款" }
+        return "距还款 \(days) 天"
+    }
+
+    var statementDayText: String? {
+        guard type == .credit, statementDay >= 1 && statementDay <= 31 else { return nil }
+        return "账单日 每月\(statementDay)日"
     }
 
     /// Parses one or more 4-digit card tails from formats like:

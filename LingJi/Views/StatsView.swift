@@ -6,11 +6,16 @@ struct StatsView: View {
     @Query(sort: \BillRecord.date, order: .reverse) private var bills: [BillRecord]
     @State private var selectedDirection: BillDirection = .expense
     @State private var selectedMonth: Date = Date()
+    @AppStorage("billing_month_start_day") private var billingMonthStartDay: Int = 1
+
+    private var activePeriod: BillingPeriod {
+        BillingPeriod(anchorMonth: selectedMonth, startDay: billingMonthStartDay)
+    }
 
     private var monthBills: [BillRecord] {
-        let cal = Calendar.current
+        let period = activePeriod
         return bills.filter {
-            cal.isDate($0.date, equalTo: selectedMonth, toGranularity: .month) &&
+            period.contains($0.date) &&
             $0.direction == selectedDirection
         }
     }
@@ -38,7 +43,7 @@ struct StatsView: View {
                             selectedMonth = Calendar.current.date(byAdding: .month, value: -1, to: selectedMonth) ?? selectedMonth
                         } label: { Image(systemName: "chevron.left").frame(width: 30, height: 30) }
                         Spacer()
-                        Text(selectedMonth.formatted(.dateTime.year().month(.wide))).font(.subheadline.weight(.semibold))
+                        Text(activePeriod.title).font(.subheadline.weight(.semibold))
                         Spacer()
                         Button {
                             selectedMonth = Calendar.current.date(byAdding: .month, value: 1, to: selectedMonth) ?? selectedMonth
@@ -118,6 +123,12 @@ struct StatsView: View {
                     }
                 }
                 .padding()
+            }
+            .onAppear {
+                selectedMonth = BillingPeriod.anchorMonth(containing: selectedMonth, startDay: billingMonthStartDay)
+            }
+            .onChange(of: billingMonthStartDay) { _, newDay in
+                selectedMonth = BillingPeriod.anchorMonth(containing: Date(), startDay: newDay)
             }
             .background(LiquidAmbientBackground())
             .scrollContentBackground(.hidden)

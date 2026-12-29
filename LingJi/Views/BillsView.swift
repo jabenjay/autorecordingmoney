@@ -22,6 +22,7 @@ struct BillsView: View {
     @Query(sort: \Account.createdAt) private var accounts: [Account]
 
     @State private var selectedMonth: Date = Date()
+    @State private var didAlignPeriod = false
     @State private var searchText: String = ""
     @State private var editorTarget: BillEditorTarget? = nil
     @State private var pickedPhoto: PhotosPickerItem? = nil
@@ -30,11 +31,16 @@ struct BillsView: View {
     @StateObject private var suggestionStore = SuggestedAccountStore.shared
     @State private var pendingAccountPrefill: SuggestedAccount? = nil
     @AppStorage("monthly_total_budget") private var monthlyTotalBudget: Double = 0.0
+    @AppStorage("billing_month_start_day") private var billingMonthStartDay: Int = 1
+
+    private var activePeriod: BillingPeriod {
+        BillingPeriod(anchorMonth: selectedMonth, startDay: billingMonthStartDay)
+    }
 
     private var monthBills: [BillRecord] {
-        let cal = Calendar.current
+        let period = activePeriod
         return bills.filter { bill in
-            guard cal.isDate(bill.date, equalTo: selectedMonth, toGranularity: .month) else { return false }
+            guard period.contains(bill.date) else { return false }
             let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
             if q.isEmpty { return true }
             return bill.merchant.localizedCaseInsensitiveContains(q)
@@ -63,7 +69,7 @@ struct BillsView: View {
     }
 
     private var monthTitle: String {
-        selectedMonth.formatted(.dateTime.year().month(.wide))
+        activePeriod.title
     }
 
     var body: some View {
@@ -174,7 +180,14 @@ struct BillsView: View {
             .onAppear {
                 suggestionStore.load()
                 suggestionStore.pruneExisting(accounts: accounts)
+                if pendingOpenBillId == nil && !didAlignPeriod {
+                    selectedMonth = BillingPeriod.anchorMonth(containing: Date(), startDay: billingMonthStartDay)
+                    didAlignPeriod = true
+                }
                 consumePendingOpenBill()
+            }
+            .onChange(of: billingMonthStartDay) { _, newDay in
+                selectedMonth = BillingPeriod.anchorMonth(containing: Date(), startDay: newDay)
             }
             .onChange(of: pendingOpenBillId) { _, _ in
                 consumePendingOpenBill()
@@ -448,7 +461,7 @@ struct BillsView: View {
     private func consumePendingOpenBill() {
         guard let billId = pendingOpenBillId,
               let target = bills.first(where: { $0.id == billId }) else { return }
-        selectedMonth = target.date
+        selectedMonth = BillingPeriod.anchorMonth(containing: target.date, startDay: billingMonthStartDay)
         editorTarget = .edit(target)
         pendingOpenBillId = nil
     }

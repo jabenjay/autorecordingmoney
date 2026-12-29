@@ -21,6 +21,7 @@ struct SettingsHomeView: View {
     @State private var csvImportMessage = ""
     @StateObject private var fx = ExchangeRateService.shared
     @State private var fxStatusMessage = ""
+    @AppStorage("billing_month_start_day") private var billingMonthStartDay: Int = 1
 
     private var autoBillsCount: Int {
         bills.filter { $0.source != .manual }.count
@@ -318,6 +319,44 @@ struct SettingsHomeView: View {
                             rowDivider
 
                             Text("多币种信用卡消费将自动按最新汇率折算为人民币计入余额与统计，也可在账单详情中手动修正为银行实际入账金额。")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 11)
+                        }
+                        .liquidGlassCard(cornerRadius: 22)
+                    }
+
+                    // 记账周期（发工资日 / 每月开始日期）
+                    settingsSection("记账周期") {
+                        VStack(spacing: 0) {
+                            HStack {
+                                Text("每月开始日期")
+                                    .foregroundStyle(.primary)
+                                Spacer()
+                                Picker("每月开始日期", selection: $billingMonthStartDay) {
+                                    Text("1日（自然月）").tag(1)
+                                    ForEach(2...28, id: \.self) { d in
+                                        Text("每月 \(d) 日").tag(d)
+                                    }
+                                }
+                                .labelsHidden()
+                                .pickerStyle(.menu)
+                            }
+                            .font(.subheadline)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+
+                            rowDivider
+
+                            let previewPeriod = BillingPeriod(
+                                anchorMonth: BillingPeriod.anchorMonth(containing: Date(), startDay: billingMonthStartDay),
+                                startDay: billingMonthStartDay
+                            )
+                            Text(billingMonthStartDay == 1
+                                 ? "当前按自然月统计：\(previewPeriod.title)"
+                                 : "当前周期：\(previewPeriod.title)（例如发工资日设为 \(billingMonthStartDay) 号，选 11 月即统计 11月\(billingMonthStartDay)日 - 12月\(billingMonthStartDay - 1)日）")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)

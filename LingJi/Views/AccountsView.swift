@@ -256,6 +256,31 @@ struct AccountsView: View {
                 }
             }
 
+            if acc.type == .credit && (acc.statementDay > 0 || acc.repaymentDay > 0) {
+                HStack(spacing: 8) {
+                    if let stmtText = acc.statementDayText {
+                        Label(stmtText, systemImage: "calendar")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    } else if acc.repaymentDay > 0 {
+                        Label("还款日 每月\(acc.repaymentDay)日", systemImage: "calendar")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if let days = acc.daysUntilRepayment(), let text = acc.repaymentCountdownText {
+                        let badgeColor: Color = days <= 1 ? .red : (days <= 5 ? .orange : Color.accentColor)
+                        Text(text)
+                            .font(.system(size: 10, weight: .semibold))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(badgeColor.opacity(0.15))
+                            .foregroundStyle(badgeColor)
+                            .clipShape(Capsule())
+                    }
+                }
+            }
+
             if acc.type == .credit && acc.creditLimit > 0 {
                 let ratio = min(1.0, max(0.0, acc.usedCredit / acc.creditLimit))
                 ProgressView(value: ratio)
@@ -281,6 +306,8 @@ struct AccountEditorSheet: View {
     @State private var type: AccountType
     @State private var balanceText: String
     @State private var creditLimitText: String
+    @State private var statementDay: Int
+    @State private var repaymentDay: Int
     @State private var colorHex: String
     @State private var isDefault: Bool
     @State private var showingDeleteConfirm = false
@@ -297,6 +324,8 @@ struct AccountEditorSheet: View {
             _type = State(initialValue: existing.type)
             _balanceText = State(initialValue: String(format: "%.2f", existing.balance))
             _creditLimitText = State(initialValue: existing.creditLimit > 0 ? String(format: "%.2f", existing.creditLimit) : "")
+            _statementDay = State(initialValue: existing.statementDay)
+            _repaymentDay = State(initialValue: existing.repaymentDay)
             _colorHex = State(initialValue: existing.colorHex)
             _isDefault = State(initialValue: existing.isDefault)
         } else if let prefill {
@@ -306,6 +335,8 @@ struct AccountEditorSheet: View {
             _type = State(initialValue: prefill.type)
             _balanceText = State(initialValue: "")
             _creditLimitText = State(initialValue: "")
+            _statementDay = State(initialValue: 0)
+            _repaymentDay = State(initialValue: 0)
             _colorHex = State(initialValue: prefill.colorHex)
             _isDefault = State(initialValue: allAccounts.isEmpty)
         } else {
@@ -315,6 +346,8 @@ struct AccountEditorSheet: View {
             _type = State(initialValue: .bank)
             _balanceText = State(initialValue: "")
             _creditLimitText = State(initialValue: "")
+            _statementDay = State(initialValue: 0)
+            _repaymentDay = State(initialValue: 0)
             _colorHex = State(initialValue: "#007AFF")
             _isDefault = State(initialValue: allAccounts.isEmpty)
         }
@@ -407,6 +440,18 @@ struct AccountEditorSheet: View {
                                 .keyboardType(.decimalPad)
                                 .multilineTextAlignment(.trailing)
                         }
+                        Picker("账单日", selection: $statementDay) {
+                            Text("未设置").tag(0)
+                            ForEach(1...28, id: \.self) { d in
+                                Text("每月 \(d) 日").tag(d)
+                            }
+                        }
+                        Picker("还款日", selection: $repaymentDay) {
+                            Text("未设置").tag(0)
+                            ForEach(1...31, id: \.self) { d in
+                                Text("每月 \(d) 日").tag(d)
+                            }
+                        }
                     }
                 }
 
@@ -463,7 +508,7 @@ struct AccountEditorSheet: View {
                     name = preset.name
                     bankKeyword = preset.name
                     colorHex = preset.colorHex
-                    if preset.id == "huabei" {
+                    if preset.id == "huabei" || preset.id == "jd_finance" {
                         type = .credit
                     } else if preset.kind == .wallet {
                         type = .wallet
@@ -480,6 +525,8 @@ struct AccountEditorSheet: View {
                     type = existing.type
                     balanceText = String(format: "%.2f", existing.balance)
                     creditLimitText = existing.creditLimit > 0 ? String(format: "%.2f", existing.creditLimit) : ""
+                    statementDay = existing.statementDay
+                    repaymentDay = existing.repaymentDay
                     colorHex = existing.colorHex
                     isDefault = existing.isDefault
                 } else if let prefill {
@@ -519,6 +566,8 @@ struct AccountEditorSheet: View {
             existing.type = type
             existing.balance = (bal * 100).rounded() / 100
             existing.creditLimit = type == .credit ? max(0, limit) : 0
+            existing.statementDay = type == .credit ? statementDay : 0
+            existing.repaymentDay = type == .credit ? repaymentDay : 0
             existing.colorHex = colorHex
             existing.isDefault = isDefault
             // Closed-loop: if user added more card tails to an existing shared-limit account, backfill matching unlinked bills
@@ -539,6 +588,8 @@ struct AccountEditorSheet: View {
                 type: type,
                 balance: (bal * 100).rounded() / 100,
                 creditLimit: type == .credit ? max(0, limit) : 0,
+                statementDay: type == .credit ? statementDay : 0,
+                repaymentDay: type == .credit ? repaymentDay : 0,
                 colorHex: colorHex,
                 isDefault: isDefault
             )
