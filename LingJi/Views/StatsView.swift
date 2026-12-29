@@ -1,0 +1,101 @@
+import SwiftUI
+import SwiftData
+import Charts
+
+struct StatsView: View {
+    @Query(sort: \BillRecord.date, order: .reverse) private var bills: [BillRecord]
+    @State private var selectedDirection: BillDirection = .expense
+
+    private var monthBills: [BillRecord] {
+        let cal = Calendar.current
+        return bills.filter {
+            cal.isDate($0.date, equalTo: Date(), toGranularity: .month) &&
+            $0.direction == selectedDirection
+        }
+    }
+
+    private var total: Double {
+        monthBills.reduce(0) { $0 + $1.amount }
+    }
+
+    private var categoryRows: [(category: String, amount: Double)] {
+        Dictionary(grouping: monthBills, by: { $0.category })
+            .map { ($0.key, $0.value.reduce(0) { $0 + $1.amount }) }
+            .sorted { $0.amount > $1.amount }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 16) {
+                    Picker("统计类型", selection: $selectedDirection) {
+                        Text("支出").tag(BillDirection.expense)
+                        Text("收入").tag(BillDirection.income)
+                    }
+                    .pickerStyle(.segmented)
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("本月总\(selectedDirection.shortName)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text("¥\(total, specifier: "%.2f")")
+                            .font(.title.bold())
+
+                        if categoryRows.isEmpty {
+                            ContentUnavailableView("暂无统计数据", systemImage: "chart.pie")
+                                .frame(height: 200)
+                        } else {
+                            Chart(categoryRows, id: \.category) { row in
+                                let meta = CategoryMeta.meta(for: row.category, direction: selectedDirection)
+                                SectorMark(
+                                    angle: .value("金额", row.amount),
+                                    innerRadius: .ratio(0.62),
+                                    angularInset: 1.5
+                                )
+                                .foregroundStyle(Color(hex: meta.colorHex))
+                            }
+                            .frame(height: 220)
+                        }
+                    }
+                    .padding()
+                    .background(Color(.secondarySystemGroupedBackground))
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+
+                    if !categoryRows.isEmpty {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("分类排行")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+
+                            ForEach(categoryRows, id: \.category) { row in
+                                let meta = CategoryMeta.meta(for: row.category, direction: selectedDirection)
+                                let pct = total > 0 ? row.amount / total : 0
+                                VStack(spacing: 6) {
+                                    HStack {
+                                        Label(row.category, systemImage: meta.sfSymbol)
+                                            .font(.subheadline.weight(.medium))
+                                            .foregroundStyle(Color(hex: meta.colorHex))
+                                        Text("\(Int((pct * 100).rounded()))%")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                        Spacer()
+                                        Text("¥\(row.amount, specifier: "%.2f")")
+                                            .font(.subheadline.bold())
+                                    }
+                                    ProgressView(value: pct)
+                                        .tint(Color(hex: meta.colorHex))
+                                }
+                            }
+                        }
+                        .padding()
+                        .background(Color(.secondarySystemGroupedBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    }
+                }
+                .padding()
+            }
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle("收支统计")
+        }
+    }
+}

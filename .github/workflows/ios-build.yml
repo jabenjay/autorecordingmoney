@@ -1,0 +1,77 @@
+name: iOS Build IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      macos_runner:
+        description: 选择 GitHub Mac 构建机器
+        required: true
+        type: choice
+        default: macos-15
+        options:
+          - macos-15
+          - macos-15-intel
+          - macos-14
+          - macos-13
+          - macos-latest
+      version:
+        description: 手动填写版本号（MARKETING_VERSION）
+        required: true
+        type: string
+        default: "1.0.0"
+      build_number:
+        description: 构建号（CURRENT_PROJECT_VERSION）
+        required: true
+        type: string
+        default: "1"
+
+jobs:
+  build:
+    runs-on: ${{ inputs.macos_runner }}
+    steps:
+      - name: Checkout Source
+        uses: actions/checkout@v4
+
+      - name: Show Runner & Version Info
+        run: |
+          echo "Runner: ${{ inputs.macos_runner }}"
+          echo "Version: ${{ inputs.version }} (${{ inputs.build_number }})"
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project
+        run: xcodegen generate
+
+      - name: Build Unsigned Release Archive
+        run: |
+          xcodebuild \
+            -project LingJi.xcodeproj \
+            -scheme LingJi \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/DerivedData \
+            MARKETING_VERSION="${{ inputs.version }}" \
+            CURRENT_PROJECT_VERSION="${{ inputs.build_number }}" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build
+
+      - name: Package Unsigned IPA
+        run: |
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/LingJi.app"
+          mkdir -p build/Payload
+          cp -R "$APP_PATH" build/Payload/
+          cd build
+          zip -r -0 "LingJi-${{ inputs.version }}-${{ inputs.build_number }}.ipa" Payload
+          cd ..
+          ls -lh "build/LingJi-${{ inputs.version }}-${{ inputs.build_number }}.ipa"
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LingJi-${{ inputs.version }}-${{ inputs.build_number }}-${{ inputs.macos_runner }}
+          path: build/LingJi-${{ inputs.version }}-${{ inputs.build_number }}.ipa
+          if-no-files-found: error

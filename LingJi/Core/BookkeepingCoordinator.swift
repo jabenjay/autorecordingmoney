@@ -1,0 +1,224 @@
+import Foundation
+import SwiftData
+
+struct RecordingResult {
+    let bill: BillRecord
+    let deduplicated: Bool
+    let usedAI: Bool
+    let learnedRuleName: String?
+}
+
+@MainActor
+enum BookkeepingCoordinator {
+    static func processBase64Image(_ base64: String, context: ModelContext) async throws -> RecordingResult {
+        let ocrText = try await OCRService.recognizeText(fromBase64: base64)
+        return try await processText(ocrText, preferredSource: .bill, context: context)
+    }
+
+    static func processText(_ rawText: String, preferredSource: BillSource?, context: ModelContext) async throws -> RecordingResult {
+        let rules = (try? context.fetch(FetchDescriptor<RegexRule>())) ?? []
+        let candidate: ParsedBillCandidate
+        var usedAI = false
+        var learnedRuleName: String? = nil
+
+        if let regexHit = RuleEngine.match(text: rawText, rules: rules, preferredSource: preferredSource) {
+            candidate = regexHit
+        } else {
+            let allCategories = (CategoryMeta.expense + CategoryMeta.income).map { $0.name }
+            let aiResult = try await AIFallbackService.parseBillText(
+                rawText,
+                availableCategories: allCategories,
+                preferredSource: preferredSource
+            )
+            candidate = aiResult.candidate
+            usedAI = true
+
+            // Automatically validate & save the AI-generated regex rule to SwiftData (iCloud synced)
+            if let suggested = aiResult.suggestedRule {
+                learnedRuleName = validateAndSaveSuggestedRule(
+                    suggested,
+                    for: candidate,
+                    rawText: rawText,
+                    source: preferredSource ?? .bill,
+                    existingRules: rules,
+                    context: context
+                )
+            }
+        }
+
+        return try commitCandidate(candidate, usedAI: usedAI, learnedRuleName: learnedRuleName, context: context)
+    }
+
+    /// Validates an AI-generated regex against the exact rawText before persisting it,
+    /// guaranteeing it compiles cleanly, extracts the matching amount, and doesn't duplicate an existing rule.
+    @discardableResult
+    static func validateAndSaveSuggestedRule(
+        _ suggested: SuggestedRegexRule,
+        for candidate: ParsedBillCandidate,
+        rawText: String,
+        source: BillSource,
+        existingRules: [RegexRule],
+        context: ModelContext
+    ) -> String? {
+        // 1. Must compile cleanly
+        guard RuleEngine.validatePattern(suggested.pattern) == nil else {
+            return nil
+        }
+
+        // 2. Skip if exact same pattern already exists
+        guard !existingRules.contains(where: { $0.pattern == suggested.pattern }) else {
+            return nil
+        }
+
+        // 3. Dry-run verify against rawText: must hit and extract the same amount (±0.01)
+        let tempRule = RegexRule(
+            ruleKey: "ai_auto_\(Int(Date().timeIntervalSince1970))",
+            name: suggested.name,
+            source: (source == .ai || source == .ocr || source == .manual) ? .bill : source,
+            direction: candidate.direction,
+            platform: candidate.platform,
+            enabled: true,
+            priority: 80,
+            keywords: suggested.keywords,
+            pattern: suggested.pattern,
+            defaultCategory: candidate.category
+        )
+
+        guard let dryHit = RuleEngine.match(text: rawText, rules: [tempRule], preferredSource: tempRule.source),
+              abs(dryHit.amount - candidate.amount) < 0.01 else {
+            return nil
+        }
+
+        context.insert(tempRule)
+        try? context.save()
+        return tempRule.name
+    }
+
+    static func commitCandidate(_ candidate: ParsedBillCandidate, usedAI: Bool, learnedRuleName: String? = nil, context: ModelContext) throws -> RecordingResult {
+        let accounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
+        let matchedAccount = AccountMatcher.matchAccount(for: candidate, in: accounts)
+
+        // Dedup check: 1) exact orderNo, 2) 5-minute same amount + direction + account
+        let allBills = (try? context.fetch(FetchDescriptor<BillRecord>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)]))) ?? []
+        if !candidate.orderNo.isEmpty,
+           let dup = allBills.first(where: { $0.orderNo == candidate.orderNo && $0.direction == candidate.direction }) {
+            if dup.merchant.isEmpty || dup.merchant == "未分类" { dup.merchant = candidate.merchant }
+            if dup.cardTail.isEmpty { dup.cardTail = candidate.cardTail }
+            try context.save()
+            return RecordingResult(bill: dup, deduplicated: true, usedAI: usedAI, learnedRuleName: learnedRuleName)
+        }
+
+        let fiveMinsAgo = Date().addingTimeInterval(-300)
+        if let fuzzyDup = allBills.first(where: {
+            $0.createdAt >= fiveMinsAgo &&
+            abs($0.amount - candidate.amount) < 0.001 &&
+            $0.direction == candidate.direction &&
+            $0.accountId == matchedAccount?.id
+        }) {
+            if fuzzyDup.orderNo.isEmpty && !candidate.orderNo.isEmpty { fuzzyDup.orderNo = candidate.orderNo }
+            if fuzzyDup.category == "未分类" && candidate.category != "未分类" { fuzzyDup.category = candidate.category }
+            try context.save()
+            return RecordingResult(bill: fuzzyDup, deduplicated: true, usedAI: usedAI, learnedRuleName: learnedRuleName)
+        }
+
+        let bill = BillRecord(
+            date: Date(),
+            direction: candidate.direction,
+            amount: candidate.amount,
+            category: candidate.category,
+            merchant: candidate.merchant,
+            accountId: matchedAccount?.id,
+            accountNameSnapshot: matchedAccount?.name ?? "未指定账户",
+            cardTail: candidate.cardTail,
+            source: candidate.source,
+            platform: candidate.platform,
+            orderNo: candidate.orderNo,
+            note: learnedRuleName.map { "AI识别并已学习规则「\($0)」" } ?? candidate.matchedRuleName,
+            rawText: candidate.rawText
+        )
+
+        context.insert(bill)
+        if let acc = matchedAccount {
+            if let explicitBalance = candidate.balanceAfter {
+                acc.balance = (explicitBalance * 100).rounded() / 100
+            } else {
+                acc.balance = ((acc.balance + bill.signedAmount) * 100).rounded() / 100
+            }
+        }
+
+        try context.save()
+        NotificationManager.sendBillRecorded(bill: bill, sourceLabel: candidate.source.displayName, learnedRuleName: learnedRuleName)
+        return RecordingResult(bill: bill, deduplicated: false, usedAI: usedAI, learnedRuleName: learnedRuleName)
+    }
+
+    static func addManualBill(
+        direction: BillDirection,
+        amount: Double,
+        category: String,
+        merchant: String,
+        account: Account?,
+        note: String,
+        date: Date,
+        context: ModelContext
+    ) {
+        let bill = BillRecord(
+            date: date,
+            direction: direction,
+            amount: (amount * 100).rounded() / 100,
+            category: category,
+            merchant: merchant.isEmpty ? category : merchant,
+            accountId: account?.id,
+            accountNameSnapshot: account?.name ?? "未指定账户",
+            cardTail: account?.tail ?? "",
+            source: .manual,
+            platform: "手动",
+            note: note
+        )
+        context.insert(bill)
+        if let account {
+            account.balance = ((account.balance + bill.signedAmount) * 100).rounded() / 100
+        }
+        try? context.save()
+    }
+
+    static func updateBill(
+        _ bill: BillRecord,
+        newDirection: BillDirection,
+        newAmount: Double,
+        newCategory: String,
+        newMerchant: String,
+        newAccount: Account?,
+        newNote: String,
+        newDate: Date,
+        context: ModelContext
+    ) {
+        let accounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
+        if let oldId = bill.accountId, let oldAcc = accounts.first(where: { $0.id == oldId }) {
+            oldAcc.balance = ((oldAcc.balance - bill.signedAmount) * 100).rounded() / 100
+        }
+
+        bill.direction = newDirection
+        bill.amount = (newAmount * 100).rounded() / 100
+        bill.category = newCategory
+        bill.merchant = newMerchant.isEmpty ? newCategory : newMerchant
+        bill.accountId = newAccount?.id
+        bill.accountNameSnapshot = newAccount?.name ?? "未指定账户"
+        bill.cardTail = newAccount?.tail ?? ""
+        bill.note = newNote
+        bill.date = newDate
+
+        if let newAccount {
+            newAccount.balance = ((newAccount.balance + bill.signedAmount) * 100).rounded() / 100
+        }
+        try? context.save()
+    }
+
+    static func deleteBill(_ bill: BillRecord, context: ModelContext) {
+        let accounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
+        if let oldId = bill.accountId, let oldAcc = accounts.first(where: { $0.id == oldId }) {
+            oldAcc.balance = ((oldAcc.balance - bill.signedAmount) * 100).rounded() / 100
+        }
+        context.delete(bill)
+        try? context.save()
+    }
+}
