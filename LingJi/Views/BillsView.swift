@@ -177,6 +177,9 @@ struct BillsView: View {
             }
 
             Text("¥\(monthExpense, specifier: "%.2f")")
+                .font(.system(size: 32, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+
             if monthlyTotalBudget > 0 {
                 let ratio = min(1.0, monthExpense / monthlyTotalBudget)
                 VStack(alignment: .leading, spacing: 4) {
@@ -187,8 +190,6 @@ struct BillsView: View {
                         .foregroundStyle(.white.opacity(0.85))
                 }
             }
-                .font(.system(size: 32, weight: .bold, design: .rounded))
-                .foregroundStyle(.white)
 
             Divider().overlay(.white.opacity(0.25))
 
