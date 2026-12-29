@@ -173,7 +173,7 @@ struct AccountsView: View {
             }
         }
         .padding(18)
-        .liquidGlassHero(cornerRadius: 26, colors: [Color(hex: "#0F172A"), Color(hex: "#1D4ED8"), Color(hex: "#0284C7")])
+        .liquidGlassHero(cornerRadius: 26, colors: [Color(hex: "#0EA5E9"), Color(hex: "#2563EB"), Color(hex: "#4F46E5")])
     }
 
     private func accountGroupSection(type: AccountType, items: [Account]) -> some View {

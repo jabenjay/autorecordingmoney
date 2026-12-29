@@ -63,10 +63,17 @@ struct BillEditorSheet: View {
                                 currentRate = fx.rateToCNY(for: newCode)
                                 isSettlementManual = false
                                 updateSettlementFromRate()
+                                Task {
+                                    _ = await fx.refreshNow()
+                                    if currency == newCode && !isSettlementManual {
+                                        currentRate = fx.rateToCNY(for: newCode)
+                                        updateSettlementFromRate()
+                                    }
+                                }
                             }
                         }
 
-                        TextField("0.00", text: $amountText)
+                        TextField(isForeign ? "输入外币金额" : "0.00", text: $amountText)
                             .keyboardType(.decimalPad)
                             .font(.title2.bold())
                             .onChange(of: amountText) { _, _ in
@@ -74,6 +81,21 @@ struct BillEditorSheet: View {
                                     updateSettlementFromRate()
                                 }
                             }
+                    }
+                    if isForeign {
+                        let cnyDisplay = settlementText.isEmpty ? "0.00" : settlementText
+                        HStack(spacing: 6) {
+                            Text("≈ ¥\(cnyDisplay)")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(.secondary)
+                            Text("· 1 \(currency) ≈ ¥\(fxRateDisplay)")
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                            Spacer()
+                            if fx.isRefreshing {
+                                ProgressView().controlSize(.mini)
+                            }
+                        }
                     }
                 }
 

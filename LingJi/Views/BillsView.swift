@@ -288,7 +288,7 @@ struct BillsView: View {
             }
         }
         .padding(18)
-        .liquidGlassHero(cornerRadius: 26, colors: [Color(hex: "#0A84FF"), Color(hex: "#2563EB"), Color(hex: "#4F46E5")])
+        .liquidGlassHero(cornerRadius: 26, colors: [Color(hex: "#3B5BFF"), Color(hex: "#2563EB"), Color(hex: "#4F46E5")])
     }
 
     private func daySection(day: Date, items: [BillRecord]) -> some View {

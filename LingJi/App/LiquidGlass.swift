@@ -135,7 +135,7 @@ struct LiquidGlassHeroModifier: ViewModifier {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
             content
-                .glassEffect(.regular.tint((colors.first ?? .blue).opacity(0.75)), in: shape)
+                .glassEffect(.regular.tint((colors.first ?? .blue).opacity(0.56)), in: shape)
         } else {
             legacyHero(content: content, shape: shape)
         }

@@ -153,6 +153,9 @@ enum BookkeepingCoordinator {
         let parsedDate = BillDetailEnricher.bestPaymentDate(rawText: candidate.rawText, timeRaw: candidate.timeRaw) ?? Date()
 
         let detectedCurrency = ExchangeRateService.detectCurrency(in: candidate.rawText)
+        if !isCNY(detectedCurrency) {
+            _ = await ExchangeRateService.shared.refreshNow()
+        }
         let resolvedRate = ExchangeRateService.shared.rateToCNY(for: detectedCurrency)
         let resolvedSettlement = isCNY(detectedCurrency)
             ? candidate.amount
