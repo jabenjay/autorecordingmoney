@@ -56,7 +56,7 @@ enum PlatformIconCatalog {
         .init(id: "douyin_pay", name: "抖音支付", shortText: "抖", keywords: ["抖音", "douyin", "字节", "放心花"], colorHex: "#111827", imageName: "logo_douyin_pay", darkCard: true, kind: .wallet),
         .init(id: "apple_pay", name: "Apple Pay", keywords: ["apple", "苹果"], colorHex: "#1F2937", imageName: "logo_apple_pay", kind: .wallet),
         .init(id: "paypal", name: "PayPal", shortText: "P", keywords: ["paypal", "贝宝"], colorHex: "#003087", imageName: "logo_paypal", kind: .wallet),
-        .init(id: "jd_finance", name: "京东金融/白条", shortText: "京", keywords: ["京东金融", "白条", "小金库", "baitiao"], colorHex: "#E1251B", kind: .wallet),
+        .init(id: "jd_finance", name: "京东金融/白条", shortText: "京", keywords: ["京东金融", "白条", "小金库", "baitiao"], colorHex: "#E1251B", imageName: "logo_jd", kind: .wallet),
         .init(id: "ecny", name: "数字人民币", shortText: "¥", keywords: ["数字人民币", "e-cny", "ecny"], colorHex: "#C7000B", sfSymbol: "yensign.circle.fill", kind: .wallet),
 
         // 国有大型银行（官方 SVG 徽标）
@@ -184,19 +184,22 @@ struct PlatformBadgeView: View {
     var size: CGFloat = 38
 
     var body: some View {
-        let corner = size * 0.28
+        let corner = size * 0.25
+        let isMarkOnly = (spec.id == "douyin_pay" || spec.id == "apple_pay" || spec.id == "paypal" || spec.id == "hzcb" || spec.id == "jinzhoubank" || spec.id == "zhnsb")
         ZStack {
             if let imageName = spec.imageName {
-                RoundedRectangle(cornerRadius: corner, style: .continuous)
-                    .fill(spec.darkCard ? Color(hex: spec.colorHex) : Color.white)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: corner, style: .continuous)
-                            .strokeBorder(Color.black.opacity(0.06), lineWidth: 0.6)
-                    )
-                Image(imageName)
-                    .resizable()
-                    .scaledToFit()
-                    .padding(size * 0.14)
+                if isMarkOnly {
+                    RoundedRectangle(cornerRadius: corner, style: .continuous)
+                        .fill(spec.darkCard ? Color(hex: spec.colorHex) : Color.white)
+                    Image(imageName)
+                        .resizable()
+                        .scaledToFit()
+                        .padding(size * 0.12)
+                } else {
+                    Image(imageName)
+                        .resizable()
+                        .scaledToFill()
+                }
             } else {
                 RoundedRectangle(cornerRadius: corner, style: .continuous)
                     .fill(Color(hex: spec.colorHex))

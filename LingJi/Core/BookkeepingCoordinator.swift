@@ -166,7 +166,7 @@ enum BookkeepingCoordinator {
             merchant: enrichedMerchant,
             accountId: matchedAccount?.id,
             accountNameSnapshot: matchedAccount?.name ?? "待选账户",
-            cardTail: candidate.cardTail,
+            cardTail: candidate.cardTail.isEmpty ? AccountMatcher.extractCardTail(from: candidate.rawText) : candidate.cardTail,
             source: candidate.source,
             platform: candidate.platform,
             orderNo: candidate.orderNo,
@@ -353,7 +353,8 @@ enum BillDetailEnricher {
     private static let garbageLabels: Set<String> = [
         "全称", "商户全称", "收款方全称", "收款方", "对方", "对方账户", "商品", "商品说明",
         "账单详情", "交易详情", "交易成功", "支付成功", "账单管理", "付款方式", "订单金额",
-        "支付时间", "交易时间", "账单分类", "标签", "更多", "已使用", "未分类", "未知"
+        "支付时间", "交易时间", "账单分类", "标签", "更多", "已使用", "未分类", "未知",
+        "支付奖励", "收单机构", "清算机构", "订单金额", "碰一下"
     ]
 
     static func cleanLine(_ s: String) -> String {
@@ -368,7 +369,7 @@ enum BillDetailEnricher {
         if t.isEmpty || t.count > 40 { return true }
         if garbageLabels.contains(t) { return true }
         if t.hasPrefix("共") && t.hasSuffix("件") { return true }
-        if t.hasPrefix("立即领取") { return true }
+        if t.hasPrefix("立即领取") || t.hasPrefix("已领取") { return true }
         if t.hasPrefix("20") && t.contains("年度总结") { return true }
         return false
     }

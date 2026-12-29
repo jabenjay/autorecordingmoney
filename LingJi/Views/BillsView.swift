@@ -127,20 +127,9 @@ struct BillsView: View {
                         .font(.title2.bold())
                         .foregroundStyle(.white)
                         .frame(width: 56, height: 56)
-                        .background(
-                            ZStack {
-                                Circle().fill(
-                                    LinearGradient(colors: [Color(hex: "#0A84FF"), Color(hex: "#4F46E5")], startPoint: .topLeading, endPoint: .bottomTrailing)
-                                )
-                                Circle().fill(
-                                    LinearGradient(colors: [Color.white.opacity(0.38), Color.clear], startPoint: .topLeading, endPoint: .center)
-                                )
-                            }
-                        )
-                        .overlay(Circle().strokeBorder(Color.white.opacity(0.55), lineWidth: 1))
-                        .clipShape(Circle())
-                        .shadow(color: Color(hex: "#0A84FF").opacity(0.42), radius: 14, y: 7)
+                        .liquidGlassInteractive(in: Circle(), tint: .accentColor)
                 }
+                .buttonStyle(.plain)
                 .padding(.trailing, 20)
                 .padding(.bottom, 82)
             }
@@ -148,19 +137,23 @@ struct BillsView: View {
             .searchable(text: $searchText, prompt: "搜索商户、分类、账户或备注")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    HStack(spacing: 12) {
-                        Button {
-                            pasteAndRecognize()
-                        } label: {
-                            Image(systemName: "doc.on.clipboard")
-                        }
-                        .accessibilityLabel("粘贴文本识别")
-
-                        PhotosPicker(selection: $pickedPhoto, matching: .images) {
-                            Image(systemName: "photo.badge.plus")
-                        }
-                        .accessibilityLabel("相册截图识账")
+                    Button {
+                        pasteAndRecognize()
+                    } label: {
+                        Image(systemName: "doc.on.clipboard")
                     }
+                    .accessibilityLabel("粘贴文本识别")
+                }
+                #if compiler(>=6.2)
+                if #available(iOS 26.0, *) {
+                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                }
+                #endif
+                ToolbarItem(placement: .topBarTrailing) {
+                    PhotosPicker(selection: $pickedPhoto, matching: .images) {
+                        Image(systemName: "photo.badge.plus")
+                    }
+                    .accessibilityLabel("相册截图识账")
                 }
             }
             .onChange(of: pickedPhoto) { _, item in
@@ -300,27 +293,22 @@ struct BillsView: View {
             }
             .padding(.horizontal, 4)
 
-            VStack(spacing: 0) {
-                ForEach(Array(items.enumerated()), id: \.element.id) { idx, bill in
+            VStack(spacing: 8) {
+                ForEach(items, id: \.id) { bill in
                     SwipeToDeleteBillRow(
                         onTap: {
                             editorTarget = .edit(bill)
                         },
                         onConfirmDelete: {
-                            withAnimation(.easeInOut(duration: 0.2)) {
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
                                 BookkeepingCoordinator.deleteBill(bill, context: context)
                             }
                         }
                     ) {
                         billRow(bill)
                     }
-
-                    if idx < items.count - 1 {
-                        Divider().padding(.leading, 56)
-                    }
                 }
             }
-            .liquidGlassCard(cornerRadius: 22)
         }
     }
 
@@ -471,84 +459,89 @@ struct SwipeToDeleteBillRow<Content: View>: View {
     let onConfirmDelete: () -> Void
     @ViewBuilder let content: () -> Content
 
-    @State private var offsetX: CGFloat = 0
     @State private var isOpen = false
     @State private var isConfirming = false
+    @State private var dragDelta: CGFloat = 0
 
-    private var actionWidth: CGFloat { isConfirming ? 96 : 74 }
+    private var deleteButtonWidth: CGFloat { isConfirming ? 92 : 72 }
 
     var body: some View {
-        ZStack(alignment: .trailing) {
-            if offsetX < -2 || isOpen {
-                Button {
-                    if isConfirming {
-                        let gen = UINotificationFeedbackGenerator()
-                        gen.notificationOccurred(.success)
-                        onConfirmDelete()
-                    } else {
-                        let gen = UIImpactFeedbackGenerator(style: .medium)
-                        gen.impactOccurred()
-                        withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
-                            isConfirming = true
-                            offsetX = -96
+        let cardShape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        LiquidGlassContainerView(spacing: 8) {
+            HStack(spacing: isOpen ? 8 : 0) {
+                content()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .liquidGlassInteractive(in: cardShape)
+                    .contentShape(cardShape)
+                    .onTapGesture {
+                        if isOpen {
+                            close()
+                        } else {
+                            onTap()
                         }
                     }
-                } label: {
-                    Text(isConfirming ? "确认删除" : "删除")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: actionWidth)
-                        .frame(maxHeight: .infinity)
-                        .background(isConfirming ? Color(red: 0.78, green: 0.08, blue: 0.12) : Color.red)
-                }
-                .buttonStyle(.plain)
-            }
-
-            content()
-                .background(Color.clear)
-                .offset(x: offsetX)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    if isOpen {
-                        close()
-                    } else {
-                        onTap()
-                    }
-                }
-                .highPriorityGesture(
-                    DragGesture(minimumDistance: 12, coordinateSpace: .local)
-                        .onChanged { value in
-                            guard abs(value.translation.width) > abs(value.translation.height) else { return }
-                            let base: CGFloat = isOpen ? -actionWidth : 0
-                            let next = base + value.translation.width
-                            offsetX = min(0, max(-110, next))
-                        }
-                        .onEnded { value in
-                            guard abs(value.translation.width) > abs(value.translation.height) else {
-                                if isOpen {
-                                    withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
-                                        offsetX = -actionWidth
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 14, coordinateSpace: .local)
+                            .onChanged { value in
+                                guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                                dragDelta = value.translation.width
+                            }
+                            .onEnded { value in
+                                let dx = value.translation.width
+                                let dy = value.translation.height
+                                dragDelta = 0
+                                guard abs(dx) > abs(dy) else { return }
+                                if dx < -30 {
+                                    withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
+                                        isOpen = true
                                     }
+                                } else if dx > 25 && isOpen {
+                                    close()
                                 }
-                                return
                             }
-                            if value.translation.width < -32 || (isOpen && value.translation.width < 25) {
-                                withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
-                                    isOpen = true
-                                    offsetX = -actionWidth
-                                }
-                            } else {
-                                close()
+                    )
+
+                if isOpen {
+                    Button {
+                        if isConfirming {
+                            let gen = UINotificationFeedbackGenerator()
+                            gen.notificationOccurred(.success)
+                            close()
+                            onConfirmDelete()
+                        } else {
+                            let gen = UIImpactFeedbackGenerator(style: .medium)
+                            gen.impactOccurred()
+                            withAnimation(.spring(response: 0.26, dampingFraction: 0.84)) {
+                                isConfirming = true
                             }
                         }
-                )
+                    } label: {
+                        VStack(spacing: 3) {
+                            Image(systemName: isConfirming ? "trash.fill" : "trash")
+                                .font(.system(size: 16, weight: .semibold))
+                            Text(isConfirming ? "确认删除" : "删除")
+                                .font(.caption2.weight(.semibold))
+                        }
+                        .foregroundStyle(.white)
+                        .frame(width: deleteButtonWidth)
+                        .frame(maxHeight: .infinity)
+                        .liquidGlassInteractive(
+                            in: cardShape,
+                            tint: isConfirming ? Color(red: 0.85, green: 0.12, blue: 0.16) : .red
+                        )
+                        .contentShape(cardShape)
+                    }
+                    .buttonStyle(.plain)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
+            }
         }
-        .clipped()
+        .animation(.spring(response: 0.28, dampingFraction: 0.84), value: isOpen)
+        .animation(.spring(response: 0.26, dampingFraction: 0.84), value: isConfirming)
     }
 
     private func close() {
-        withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
-            offsetX = 0
+        withAnimation(.spring(response: 0.26, dampingFraction: 0.85)) {
             isOpen = false
             isConfirming = false
         }

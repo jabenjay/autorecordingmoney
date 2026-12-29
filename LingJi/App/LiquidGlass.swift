@@ -2,7 +2,8 @@ import SwiftUI
 
 /// Native Liquid Glass design helpers.
 /// When compiled with Xcode 26+ (iOS 26 SDK), uses Apple's genuine system `.glassEffect(...)`
-/// API with real optical lensing, dynamic refraction, and touch-reactive fluidity.
+/// API, `GlassEffectContainer`, and `.buttonStyle(.glass / .glassProminent)` with real optical
+/// lensing, dynamic refraction, and touch-reactive fluidity.
 /// Gracefully falls back to `.ultraThinMaterial` on older SDKs / iOS 17–18.
 struct LiquidAmbientBackground: View {
     @Environment(\.colorScheme) private var colorScheme
@@ -69,7 +70,7 @@ struct LiquidGlassCardModifier: ViewModifier {
         if #available(iOS 26.0, *) {
             if let tint {
                 content
-                    .glassEffect(.regular.tint(tint.opacity(0.18)), in: shape)
+                    .glassEffect(.regular.tint(tint.opacity(0.28)), in: shape)
             } else {
                 content
                     .glassEffect(.regular, in: shape)
@@ -131,6 +132,20 @@ struct LiquidGlassHeroModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            content
+                .glassEffect(.regular.tint((colors.first ?? .blue).opacity(0.75)), in: shape)
+        } else {
+            legacyHero(content: content, shape: shape)
+        }
+        #else
+        legacyHero(content: content, shape: shape)
+        #endif
+    }
+
+    @ViewBuilder
+    private func legacyHero(content: Content, shape: RoundedRectangle) -> some View {
         content
             .background {
                 ZStack {
@@ -166,6 +181,43 @@ struct LiquidGlassHeroModifier: ViewModifier {
     }
 }
 
+struct LiquidGlassInteractiveModifier<S: Shape>: ViewModifier {
+    var shape: S
+    var tint: Color? = nil
+
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            if let tint {
+                content
+                    .glassEffect(.regular.tint(tint).interactive(), in: shape)
+            } else {
+                content
+                    .glassEffect(.regular.interactive(), in: shape)
+            }
+        } else {
+            legacyInteractive(content: content)
+        }
+        #else
+        legacyInteractive(content: content)
+        #endif
+    }
+
+    @ViewBuilder
+    private func legacyInteractive(content: Content) -> some View {
+        content
+            .background {
+                ZStack {
+                    shape.fill(.ultraThinMaterial)
+                    if let tint {
+                        shape.fill(tint.opacity(0.75))
+                    }
+                }
+            }
+            .clipShape(shape)
+    }
+}
+
 struct LiquidGlassCapsuleModifier: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
     var tint: Color? = nil
@@ -175,7 +227,7 @@ struct LiquidGlassCapsuleModifier: ViewModifier {
         if #available(iOS 26.0, *) {
             if let tint {
                 content
-                    .glassEffect(.regular.tint(tint.opacity(0.22)).interactive(), in: Capsule())
+                    .glassEffect(.regular.tint(tint).interactive(), in: Capsule())
             } else {
                 content
                     .glassEffect(.regular.interactive(), in: Capsule())
@@ -215,6 +267,25 @@ struct LiquidGlassCapsuleModifier: ViewModifier {
     }
 }
 
+struct LiquidGlassContainerView<Content: View>: View {
+    var spacing: CGFloat = 8
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: spacing) {
+                content()
+            }
+        } else {
+            content()
+        }
+        #else
+        content()
+        #endif
+    }
+}
+
 struct LiquidGlassListRowBackground: View {
     @Environment(\.colorScheme) private var colorScheme
 
@@ -232,8 +303,38 @@ extension View {
         modifier(LiquidGlassHeroModifier(cornerRadius: cornerRadius, colors: colors))
     }
 
+    func liquidGlassInteractive<S: Shape>(in shape: S, tint: Color? = nil) -> some View {
+        modifier(LiquidGlassInteractiveModifier(shape: shape, tint: tint))
+    }
+
     func liquidGlassCapsule(tint: Color? = nil) -> some View {
         modifier(LiquidGlassCapsuleModifier(tint: tint))
+    }
+
+    @ViewBuilder
+    func liquidGlassButtonStyle() -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            self.buttonStyle(.glass)
+        } else {
+            self.buttonStyle(.bordered)
+        }
+        #else
+        self.buttonStyle(.bordered)
+        #endif
+    }
+
+    @ViewBuilder
+    func liquidGlassProminentButtonStyle() -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            self.buttonStyle(.glassProminent)
+        } else {
+            self.buttonStyle(.borderedProminent)
+        }
+        #else
+        self.buttonStyle(.borderedProminent)
+        #endif
     }
 
     func liquidGlassRow() -> some View {

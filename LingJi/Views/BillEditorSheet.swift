@@ -160,10 +160,9 @@ struct BillEditorSheet: View {
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 8)
                                     .foregroundStyle(category == meta.name ? Color.accentColor : Color.primary)
-                                    .liquidGlassCard(
-                                        cornerRadius: 14,
-                                        tint: category == meta.name ? Color.accentColor : nil,
-                                        showShadow: false
+                                    .liquidGlassInteractive(
+                                        in: RoundedRectangle(cornerRadius: 14, style: .continuous),
+                                        tint: category == meta.name ? Color.accentColor : nil
                                     )
                                 }
                                 .buttonStyle(.plain)

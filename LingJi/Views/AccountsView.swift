@@ -174,7 +174,6 @@ struct AccountsView: View {
         }
         .padding(18)
         .liquidGlassHero(cornerRadius: 26, colors: [Color(hex: "#0F172A"), Color(hex: "#1D4ED8"), Color(hex: "#0284C7")])
-        .shadow(color: Color.black.opacity(0.12), radius: 10, y: 4)
     }
 
     private func accountGroupSection(type: AccountType, items: [Account]) -> some View {
@@ -618,13 +617,14 @@ struct SuggestedAccountsBannerView: View {
                         onDismiss(item)
                     }
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .liquidGlassButtonStyle()
+                    .controlSize(.small)
 
                     Button("添加") {
                         onAdd(item)
                     }
                     .font(.caption.weight(.semibold))
-                    .buttonStyle(.borderedProminent)
+                    .liquidGlassProminentButtonStyle()
                     .controlSize(.small)
                 }
                 .padding(10)
