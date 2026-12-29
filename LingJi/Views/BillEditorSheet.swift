@@ -89,6 +89,8 @@ struct BillEditorSheet: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(LiquidAmbientBackground())
             .navigationTitle(existingBill == nil ? "记一笔" : "编辑账单")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

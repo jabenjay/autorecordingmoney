@@ -29,6 +29,8 @@ struct RuleSpecSheet: View {
                         .textSelection(.enabled)
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(LiquidAmbientBackground())
             .navigationTitle("正则编写规范")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

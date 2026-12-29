@@ -5,8 +5,10 @@ struct AccountsView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Account.createdAt) private var accounts: [Account]
 
+    @StateObject private var suggestionStore = SuggestedAccountStore.shared
     @State private var showingEditor = false
     @State private var editingAccount: Account? = nil
+    @State private var prefillSuggestion: SuggestedAccount? = nil
     @AppStorage("accounts_hide_balances") private var hideBalances = false
 
     private var totalAssets: Double {
@@ -37,6 +39,20 @@ struct AccountsView: View {
                 VStack(spacing: 16) {
                     overviewCard
 
+                    if !suggestionStore.items.isEmpty {
+                        SuggestedAccountsBannerView(
+                            items: suggestionStore.items,
+                            onAdd: { item in
+                                editingAccount = nil
+                                prefillSuggestion = item
+                                showingEditor = true
+                            },
+                            onDismiss: { item in
+                                suggestionStore.dismiss(item)
+                            }
+                        )
+                    }
+
                     if accounts.isEmpty {
                         ContentUnavailableView {
                             Label("还没有任何资产账户", systemImage: "wallet.pass")
@@ -45,6 +61,7 @@ struct AccountsView: View {
                         } actions: {
                             Button {
                                 editingAccount = nil
+                                prefillSuggestion = nil
                                 showingEditor = true
                             } label: {
                                 Text("添加第一个账户")
@@ -65,14 +82,16 @@ struct AccountsView: View {
                     }
                 }
                 .padding(.horizontal)
-                .padding(.bottom, 28)
+                .padding(.bottom, 108)
             }
-            .background(Color(.systemGroupedBackground))
+            .background(LiquidAmbientBackground())
+            .scrollContentBackground(.hidden)
             .navigationTitle("资产账户")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         editingAccount = nil
+                        prefillSuggestion = nil
                         showingEditor = true
                     } label: {
                         Image(systemName: "plus.circle.fill")
@@ -80,8 +99,12 @@ struct AccountsView: View {
                     }
                 }
             }
-            .sheet(isPresented: $showingEditor) {
-                AccountEditorSheet(existing: editingAccount, allAccounts: accounts)
+            .sheet(isPresented: $showingEditor, onDismiss: { prefillSuggestion = nil }) {
+                AccountEditorSheet(existing: editingAccount, allAccounts: accounts, prefill: prefillSuggestion)
+            }
+            .onAppear {
+                suggestionStore.load()
+                suggestionStore.pruneExisting(accounts: accounts)
             }
         }
     }
@@ -137,10 +160,7 @@ struct AccountsView: View {
             }
         }
         .padding(18)
-        .background(
-            LinearGradient(colors: [Color(hex: "#0F172A"), Color(hex: "#1E3A8A")], startPoint: .topLeading, endPoint: .bottomTrailing)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .liquidGlassHero(cornerRadius: 26, colors: [Color(hex: "#0F172A"), Color(hex: "#1D4ED8"), Color(hex: "#0284C7")])
         .shadow(color: Color.black.opacity(0.12), radius: 10, y: 4)
     }
 
@@ -173,8 +193,7 @@ struct AccountsView: View {
                     }
                 }
             }
-            .background(Color(.secondarySystemGroupedBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .liquidGlassCard(cornerRadius: 22)
         }
     }
 
@@ -243,6 +262,7 @@ struct AccountEditorSheet: View {
 
     let existing: Account?
     let allAccounts: [Account]
+    var prefill: SuggestedAccount? = nil
 
     @State private var name = ""
     @State private var tail = ""
@@ -253,6 +273,7 @@ struct AccountEditorSheet: View {
     @State private var colorHex = "#007AFF"
     @State private var isDefault = false
     @State private var showingDeleteConfirm = false
+    @State private var showingPlatformPicker = false
 
     private let colorPalette = [
         "#007AFF", "#EF4444", "#10B981", "#F59E0B",
@@ -262,30 +283,40 @@ struct AccountEditorSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("快捷选择常用银行 / 电子钱包") {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 10) {
-                            ForEach(PlatformIconCatalog.assetPresets) { preset in
-                                Button {
-                                    name = preset.name
-                                    bankKeyword = preset.name
-                                    colorHex = preset.colorHex
-                                    type = preset.kind == .wallet ? .wallet : .bank
-                                } label: {
-                                    VStack(spacing: 4) {
-                                        PlatformBadgeView(spec: preset, size: 34)
-                                        Text(preset.name)
-                                            .font(.system(size: 10))
-                                            .foregroundStyle(.primary)
-                                            .lineLimit(1)
-                                    }
-                                    .frame(width: 56)
+                Section("银行 / 电子钱包（点击列表选择）") {
+                    Button {
+                        showingPlatformPicker = true
+                    } label: {
+                        HStack(spacing: 12) {
+                            if let matched = PlatformIconCatalog.match(in: "\(bankKeyword) \(name)") {
+                                PlatformBadgeView(spec: matched, size: 34)
+                            } else {
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .fill(Color(hex: "#F59E0B"))
+                                    Image(systemName: "yensign.circle.fill")
+                                        .font(.system(size: 16, weight: .semibold))
+                                        .foregroundStyle(.white)
                                 }
-                                .buttonStyle(.plain)
+                                .frame(width: 34, height: 34)
                             }
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(name.isEmpty ? "选择银行或电子钱包" : name)
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(.primary)
+                                Text("内置 \(PlatformIconCatalog.assetPresets.count) 个官方图标（支持搜索）")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.tertiary)
                         }
-                        .padding(.vertical, 4)
+                        .padding(.vertical, 2)
                     }
+                    .buttonStyle(.plain)
                 }
 
                 Section("基本信息") {
@@ -320,7 +351,6 @@ struct AccountEditorSheet: View {
                                 .multilineTextAlignment(.trailing)
                         }
                     }
-                    Toggle("设为默认入账账户", isOn: $isDefault)
                 }
 
                 Section("卡片颜色") {
@@ -371,6 +401,20 @@ struct AccountEditorSheet: View {
                 }
                 Button("取消", role: .cancel) {}
             }
+            .sheet(isPresented: $showingPlatformPicker) {
+                PlatformPickerSheet { preset in
+                    name = preset.name
+                    bankKeyword = preset.name
+                    colorHex = preset.colorHex
+                    if preset.id == "huabei" {
+                        type = .credit
+                    } else if preset.kind == .wallet {
+                        type = .wallet
+                    } else if type == .wallet {
+                        type = .bank
+                    }
+                }
+            }
             .onAppear {
                 if let existing {
                     name = existing.name
@@ -381,6 +425,13 @@ struct AccountEditorSheet: View {
                     creditLimitText = existing.creditLimit > 0 ? String(format: "%.2f", existing.creditLimit) : ""
                     colorHex = existing.colorHex
                     isDefault = existing.isDefault
+                } else if let prefill {
+                    name = prefill.name
+                    tail = prefill.tail
+                    bankKeyword = prefill.bankKeyword
+                    type = prefill.type
+                    colorHex = prefill.colorHex
+                    if allAccounts.isEmpty { isDefault = true }
                 } else if allAccounts.isEmpty {
                     isDefault = true
                 }
@@ -425,6 +476,147 @@ struct AccountEditorSheet: View {
             ))
         }
         try? context.save()
+        let savedKw = kw.isEmpty ? trimmedName : kw
+        SuggestedAccountStore.shared.removeMatching(name: trimmedName, tail: cleanedTail, bankKeyword: savedKw)
         dismiss()
+    }
+}
+
+struct SuggestedAccountsBannerView: View {
+    let items: [SuggestedAccount]
+    let onAdd: (SuggestedAccount) -> Void
+    let onDismiss: (SuggestedAccount) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Image(systemName: "sparkles")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.blue)
+                Text("发现账单中未添加的付款账户")
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                Text("\(items.count) 项")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+
+            ForEach(items) { item in
+                HStack(spacing: 10) {
+                    if let spec = PlatformIconCatalog.match(in: item.bankKeyword + " " + item.name) {
+                        PlatformBadgeView(spec: spec, size: 32)
+                    } else {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                .fill(Color(hex: item.colorHex))
+                            Image(systemName: "yensign.circle.fill")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(.white)
+                        }
+                        .frame(width: 32, height: 32)
+                    }
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.name)
+                            .font(.subheadline.weight(.medium))
+                            .lineLimit(1)
+                        Text(item.subtitle)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Spacer()
+
+                    Button("忽略") {
+                        onDismiss(item)
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                    Button("添加") {
+                        onAdd(item)
+                    }
+                    .font(.caption.weight(.semibold))
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                }
+                .padding(10)
+                .liquidGlassCard(cornerRadius: 14, showShadow: false)
+            }
+        }
+        .padding(12)
+        .liquidGlassCard(cornerRadius: 22, tint: .blue)
+    }
+}
+
+struct PlatformPickerSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    let onSelect: (PlatformIconSpec) -> Void
+
+    private func filtered(_ items: [PlatformIconSpec]) -> [PlatformIconSpec] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return items }
+        return items.filter { spec in
+            spec.name.lowercased().contains(q) ||
+            spec.keywords.contains { $0.lowercased().contains(q) }
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                let wallets = filtered(PlatformIconCatalog.walletPresets)
+                if !wallets.isEmpty {
+                    Section("通用 / 电子钱包") {
+                        ForEach(wallets) { spec in
+                            row(spec)
+                        }
+                    }
+                }
+
+                let banks = filtered(PlatformIconCatalog.bankPresets)
+                if !banks.isEmpty {
+                    Section("银行（\(banks.count) 家）") {
+                        ForEach(banks) { spec in
+                            row(spec)
+                        }
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(LiquidAmbientBackground())
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索银行或钱包（如 华夏、江苏、js）")
+            .navigationTitle("选择银行 / 电子钱包")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func row(_ spec: PlatformIconSpec) -> some View {
+        Button {
+            onSelect(spec)
+            dismiss()
+        } label: {
+            HStack(spacing: 12) {
+                PlatformBadgeView(spec: spec, size: 36)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(spec.name)
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(.primary)
+                    Text(spec.kind == .wallet ? "电子钱包 / 支付平台" : "银行")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            .padding(.vertical, 2)
+        }
+        .buttonStyle(.plain)
+        .liquidGlassRow()
     }
 }

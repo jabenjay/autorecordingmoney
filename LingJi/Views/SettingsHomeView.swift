@@ -178,7 +178,7 @@ struct SettingsHomeView: View {
                     Button {
                         showingCSVImporter = true
                     } label: {
-                        Label("导入微信 / 支付宝 CSV 账单", systemImage: "square.and.arrow.down")
+                        Label("导入账单（Excel / CSV / 钱迹等）", systemImage: "square.and.arrow.down")
                     }
 
                     if !csvImportMessage.isEmpty {
@@ -200,10 +200,13 @@ struct SettingsHomeView: View {
                     LabeledContent("数据同步", value: "iCloud (SwiftData + CloudKit)")
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(LiquidAmbientBackground())
+            .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 82) }
             .navigationTitle("规则与设置")
-            .fileImporter(isPresented: $showingCSVImporter, allowedContentTypes: [.commaSeparatedText, .plainText]) { result in
+            .fileImporter(isPresented: $showingCSVImporter, allowedContentTypes: [.commaSeparatedText, .tabSeparatedText, .plainText, UTType(filenameExtension: "xlsx") ?? .data]) { result in
                 if case .success(let url) = result {
-                    let summary = CSVImportService.importCSV(from: url, context: context)
+                    let summary = CSVImportService.importFile(from: url, context: context)
                     csvImportMessage = "\(summary.detectedPlatform)：新增 \(summary.insertedCount) 笔，去重跳过 \(summary.skippedDuplicateCount) 笔"
                 }
             }

@@ -7,6 +7,7 @@ struct RecordingResult {
     let deduplicated: Bool
     let usedAI: Bool
     let learnedRuleName: String?
+    var suggestedAccount: SuggestedAccount? = nil
 }
 
 @MainActor
@@ -141,19 +142,23 @@ enum BookkeepingCoordinator {
             return RecordingResult(bill: fuzzyDup, deduplicated: true, usedAI: usedAI, learnedRuleName: learnedRuleName)
         }
 
+        let enrichedMerchant = BillDetailEnricher.bestMerchant(rawText: candidate.rawText, candidateMerchant: candidate.merchant, fallback: resolvedCategory)
+        let enrichedNote = BillDetailEnricher.bestOrderNote(rawText: candidate.rawText, merchant: enrichedMerchant, learnedRuleName: learnedRuleName)
+        let parsedDate = BillDetailEnricher.bestPaymentDate(rawText: candidate.rawText, timeRaw: candidate.timeRaw) ?? Date()
+
         let bill = BillRecord(
-            date: Date(),
+            date: parsedDate,
             direction: candidate.direction,
             amount: candidate.amount,
             category: resolvedCategory,
-            merchant: candidate.merchant,
+            merchant: enrichedMerchant,
             accountId: matchedAccount?.id,
-            accountNameSnapshot: matchedAccount?.name ?? "未指定账户",
+            accountNameSnapshot: matchedAccount?.name ?? "待选账户",
             cardTail: candidate.cardTail,
             source: candidate.source,
             platform: candidate.platform,
             orderNo: candidate.orderNo,
-            note: learnedRuleName.map { "AI识别并已学习规则「\($0)」" } ?? candidate.matchedRuleName,
+            note: enrichedNote,
             rawText: candidate.rawText
         )
 
@@ -167,9 +172,22 @@ enum BookkeepingCoordinator {
         }
 
         try context.save()
-        NotificationManager.sendBillRecorded(bill: bill, sourceLabel: candidate.source.displayName, learnedRuleName: learnedRuleName)
-        LiveActivityManager.finish(bill: bill, learnedRuleName: learnedRuleName)
-        return RecordingResult(bill: bill, deduplicated: false, usedAI: usedAI, learnedRuleName: learnedRuleName)
+        let suggestedAccount = AccountMatcher.detectMissingAccount(for: candidate, in: accounts)
+        if let suggestedAccount {
+            SuggestedAccountStore.shared.add(suggestedAccount)
+        }
+        let usedIsland = LiveActivityManager.finish(bill: bill, learnedRuleName: learnedRuleName)
+        let needsFollowUpBanner = (suggestedAccount != nil) || (matchedAccount == nil)
+        if !usedIsland || needsFollowUpBanner {
+            NotificationManager.sendBillRecorded(
+                bill: bill,
+                sourceLabel: candidate.source.displayName,
+                learnedRuleName: learnedRuleName,
+                suggestedAccountName: suggestedAccount?.name,
+                needsAccountSelection: matchedAccount == nil
+            )
+        }
+        return RecordingResult(bill: bill, deduplicated: false, usedAI: usedAI, learnedRuleName: learnedRuleName, suggestedAccount: suggestedAccount)
     }
 
     static func addManualBill(
@@ -254,5 +272,163 @@ enum BookkeepingCoordinator {
         }
         context.delete(bill)
         try? context.save()
+    }
+}
+
+enum BillDetailEnricher {
+    private static let garbageLabels: Set<String> = [
+        "全称", "商户全称", "收款方全称", "收款方", "对方", "对方账户", "商品", "商品说明",
+        "账单详情", "交易详情", "交易成功", "支付成功", "账单管理", "付款方式", "订单金额",
+        "支付时间", "交易时间", "账单分类", "标签", "更多", "已使用", "未分类", "未知"
+    ]
+
+    static func cleanLine(_ s: String) -> String {
+        s.replacingOccurrences(of: ">", with: "")
+            .replacingOccurrences(of: "＞", with: "")
+            .replacingOccurrences(of: "›", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func isGarbage(_ s: String) -> Bool {
+        let t = cleanLine(s)
+        if t.isEmpty || t.count > 40 { return true }
+        if garbageLabels.contains(t) { return true }
+        if t.hasPrefix("共") && t.hasSuffix("件") { return true }
+        if t.hasPrefix("立即领取") { return true }
+        if t.hasPrefix("20") && t.contains("年度总结") { return true }
+        return false
+    }
+
+    static func bestMerchant(rawText: String, candidateMerchant: String, fallback: String) -> String {
+        let lines = rawText
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .components(separatedBy: "\n")
+            .map { cleanLine($0) }
+            .filter { !$0.isEmpty }
+
+        // 1. On Alipay/WeChat bill detail pages, the concise brand name sits immediately above `-9.40` / `+10.00`
+        if let amtIdx = lines.firstIndex(where: { $0.range(of: #"^[+-]\s*[¥￥]?[\d,]+\.\d{2}$"#, options: .regularExpression) != nil }),
+           amtIdx > 0 {
+            let above = lines[amtIdx - 1]
+            if !isGarbage(above) && !above.contains("银行") && above.count >= 2 && above.count <= 20 {
+                return above
+            }
+        }
+
+        // 2. Keep candidate merchant if clean
+        let cleanedCandidate = cleanLine(candidateMerchant)
+        if !isGarbage(cleanedCandidate) {
+            return cleanedCandidate
+        }
+
+        // 3. Extract explicit 收款方全称 / 商户全称 / 商品说明 value
+        for label in ["收款方全称", "商户全称", "商品说明", "收款方"] {
+            if let idx = lines.firstIndex(where: { $0.hasPrefix(label) }) {
+                let line = lines[idx]
+                let rest = line.dropFirst(label.count).trimmingCharacters(in: CharacterSet(charactersIn: ":： \t"))
+                if !isGarbage(rest) {
+                    return rest
+                }
+                if idx + 1 < lines.count && !isGarbage(lines[idx + 1]) {
+                    return lines[idx + 1]
+                }
+            }
+        }
+
+        return fallback
+    }
+
+    static func bestOrderNote(rawText: String, merchant: String, learnedRuleName: String?) -> String {
+        let lines = rawText
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .components(separatedBy: "\n")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+
+        var parts: [String] = []
+
+        // 1. Grab real product/item line like `【幸运咖啡】星空松子拿铁18元券`
+        if let itemLine = lines.first(where: { ($0.contains("【") && $0.contains("】")) && $0.count >= 4 && $0.count <= 48 }) {
+            var merged = itemLine
+            if let idx = lines.firstIndex(of: itemLine), idx + 1 < lines.count {
+                let next = lines[idx + 1]
+                if next.count <= 6 && !next.contains("共") && (next.contains("券") || next.contains("杯") || next.contains("份") || next.contains("元")) {
+                    merged += next
+                }
+            }
+            parts.append(merged)
+        } else if let idx = lines.firstIndex(where: { $0.hasPrefix("商品说明") || $0.hasPrefix("商品名称") }) {
+            let line = lines[idx]
+            let labelLen = line.hasPrefix("商品说明") ? 4 : 4
+            let rest = String(line.dropFirst(labelLen)).trimmingCharacters(in: CharacterSet(charactersIn: ":： \t"))
+            if !isGarbage(rest) && rest != merchant {
+                parts.append(rest)
+            } else if idx + 1 < lines.count && !isGarbage(lines[idx + 1]) && lines[idx + 1] != merchant {
+                parts.append(lines[idx + 1])
+            }
+        }
+
+        // 2. Append explicit discounts (e.g. 花呗立减 -0.50 · 团购神券 -2.00)
+        var discounts: [String] = []
+        for (idx, line) in lines.enumerated() {
+            if (line.contains("立减") || line.contains("神券") || line.contains("优惠") || line.contains("满减")) && line.count <= 14 {
+                if line.range(of: #"-[\d,]+\.\d{2}"#, options: .regularExpression) != nil {
+                    discounts.append(line)
+                } else if idx + 1 < lines.count && lines[idx + 1].range(of: #"^-[\d,]+\.\d{2}$"#, options: .regularExpression) != nil {
+                    discounts.append("\(line) \(lines[idx + 1])")
+                }
+            }
+        }
+        if !discounts.isEmpty {
+            parts.append(discounts.prefix(2).joined(separator: " · "))
+        }
+
+        // 3. Fallback to 收款方全称 only if no item/discount found and it adds info beyond brand name
+        if parts.isEmpty,
+           let idx = lines.firstIndex(where: { $0.hasPrefix("收款方全称") || $0.hasPrefix("商户全称") }) {
+            let line = lines[idx]
+            let rest = line.replacingOccurrences(of: "收款方全称", with: "")
+                .replacingOccurrences(of: "商户全称", with: "")
+                .trimmingCharacters(in: CharacterSet(charactersIn: ":： \t"))
+            if !isGarbage(rest) && rest != merchant {
+                parts.append(rest)
+            } else if idx + 1 < lines.count && !isGarbage(lines[idx + 1]) && lines[idx + 1] != merchant {
+                parts.append(lines[idx + 1])
+            }
+        }
+
+        if let learnedRuleName, !learnedRuleName.isEmpty {
+            parts.append("AI已学习「\(learnedRuleName)」")
+        }
+
+        return parts.joined(separator: " · ")
+    }
+
+    static func bestPaymentDate(rawText: String, timeRaw: String) -> Date? {
+        let candidates: [String]
+        if !timeRaw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            candidates = [timeRaw, rawText]
+        } else {
+            candidates = [rawText]
+        }
+        let pattern = #"(20\d{2}[-/]\d{1,2}[-/]\d{1,2}\s+\d{1,2}:\d{2}(?::\d{2})?)"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        let df = DateFormatter()
+        df.locale = Locale(identifier: "en_US_POSIX")
+        let formats = ["yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy/MM/dd HH:mm:ss", "yyyy/MM/dd HH:mm"]
+
+        for text in candidates {
+            let ns = text as NSString
+            if let match = regex.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)) {
+                let dateStr = ns.substring(with: match.range(at: 1))
+                for fmt in formats {
+                    df.dateFormat = fmt
+                    if let d = df.date(from: dateStr) {
+                        return d
+                    }
+                }
+            }
+        }
+        return nil
     }
 }

@@ -153,7 +153,9 @@ struct RulesLibraryView: View {
                 }
             }
         }
-        .navigationTitle("正则规则库")
+        .scrollContentBackground(.hidden)
+            .background(LiquidAmbientBackground())
+            .navigationTitle("正则规则库")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("+ 新增") { showingAddRule = true }

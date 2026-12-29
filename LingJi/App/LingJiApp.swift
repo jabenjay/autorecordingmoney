@@ -1,35 +1,67 @@
 import SwiftUI
 import SwiftData
+import UIKit
 import UserNotifications
 
-final class AppNotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
-    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard response.actionIdentifier == NotificationManager.undoActionId,
-              let idStr = response.notification.request.content.userInfo["billId"] as? String,
-              let billId = UUID(uuidString: idStr) else {
-            return
-        }
-        await MainActor.run {
-            let context = SharedContainer.shared.mainContext
-            let bills = (try? context.fetch(FetchDescriptor<BillRecord>())) ?? []
-            if let target = bills.first(where: { $0.id == billId }) {
-                BookkeepingCoordinator.deleteBill(target, context: context)
-            }
-        }
+extension Notification.Name {
+    static let lingjiOpenBill = Notification.Name("lingji_open_bill")
+}
+
+final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        let center = UNUserNotificationCenter.current()
+        center.delegate = self
+        NotificationManager.configure()
+        return true
     }
 
-    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        [.banner, .sound]
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .sound])
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        let userInfo = response.notification.request.content.userInfo
+        let idStr = userInfo["billId"] as? String
+        let actionId = response.actionIdentifier
+
+        DispatchQueue.main.async {
+            if actionId == NotificationManager.undoActionId,
+               let idStr,
+               let billId = UUID(uuidString: idStr) {
+                let context = SharedContainer.shared.mainContext
+                let bills = (try? context.fetch(FetchDescriptor<BillRecord>())) ?? []
+                if let target = bills.first(where: { $0.id == billId }) {
+                    BookkeepingCoordinator.deleteBill(target, context: context)
+                }
+            } else if actionId == UNNotificationDefaultActionIdentifier,
+                      let idStr,
+                      let billId = UUID(uuidString: idStr) {
+                // Delay slightly so SwiftUI view hierarchy is mounted on cold launch
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    NotificationCenter.default.post(name: .lingjiOpenBill, object: billId)
+                }
+            }
+            completionHandler()
+        }
     }
 }
 
 @main
 struct LingJiApp: App {
-    private let notificationDelegate = AppNotificationDelegate()
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     init() {
-        UNUserNotificationCenter.current().delegate = notificationDelegate
-        NotificationManager.configure()
         LingJiShortcuts.updateAppShortcutParameters()
     }
 

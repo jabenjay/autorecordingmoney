@@ -80,7 +80,9 @@ struct CategoriesBudgetView: View {
                 }
             }
         }
-        .navigationTitle("分类与预算")
+        .scrollContentBackground(.hidden)
+            .background(LiquidAmbientBackground())
+            .navigationTitle("分类与预算")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("+ 新增") { showingAddCategory = true }

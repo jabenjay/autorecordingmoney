@@ -35,8 +35,15 @@ enum SharedContainer {
         // Accounts and bills stay completely empty on a fresh install.
         let existingRules = (try? context.fetch(FetchDescriptor<RegexRule>())) ?? []
         let existingKeys = Set(existingRules.map { $0.ruleKey })
-        for rule in DefaultRules.all() where !existingKeys.contains(rule.ruleKey) {
-            context.insert(rule)
+        let patchedKeys: Set<String> = ["wechat_bill_detail_01", "alipay_bill_detail_01"]
+        for rule in DefaultRules.all() {
+            if !existingKeys.contains(rule.ruleKey) {
+                context.insert(rule)
+            } else if patchedKeys.contains(rule.ruleKey),
+                      let existing = existingRules.first(where: { $0.ruleKey == rule.ruleKey }) {
+                existing.excludeKeywords = rule.excludeKeywords
+                existing.pattern = rule.pattern
+            }
         }
         try? context.save()
     }

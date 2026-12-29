@@ -3,6 +3,18 @@ import SwiftData
 import PhotosUI
 import UIKit
 
+private enum BillEditorTarget: Identifiable {
+    case create
+    case edit(BillRecord)
+
+    var id: String {
+        switch self {
+        case .create: return "create"
+        case .edit(let bill): return bill.id.uuidString
+        }
+    }
+}
+
 struct BillsView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \BillRecord.date, order: .reverse) private var bills: [BillRecord]
@@ -10,11 +22,13 @@ struct BillsView: View {
 
     @State private var selectedMonth: Date = Date()
     @State private var searchText: String = ""
-    @State private var showingEditor = false
-    @State private var editingBill: BillRecord?
+    @State private var editorTarget: BillEditorTarget? = nil
     @State private var pickedPhoto: PhotosPickerItem? = nil
     @State private var statusBanner: String = ""
     @State private var isProcessingQuickImport = false
+    @StateObject private var suggestionStore = SuggestedAccountStore.shared
+    @State private var pendingAccountPrefill: SuggestedAccount? = nil
+    @State private var showingSuggestedAccountSheet = false
     @AppStorage("monthly_total_budget") private var monthlyTotalBudget: Double = 0.0
 
     private var monthBills: [BillRecord] {
@@ -56,6 +70,19 @@ struct BillsView: View {
                         monthSwitcher
                         summaryCard
 
+                        if !suggestionStore.items.isEmpty {
+                            SuggestedAccountsBannerView(
+                                items: suggestionStore.items,
+                                onAdd: { item in
+                                    pendingAccountPrefill = item
+                                    showingSuggestedAccountSheet = true
+                                },
+                                onDismiss: { item in
+                                    suggestionStore.dismiss(item)
+                                }
+                            )
+                        }
+
                         if !statusBanner.isEmpty {
                             HStack(spacing: 8) {
                                 if isProcessingQuickImport {
@@ -68,8 +95,7 @@ struct BillsView: View {
                             }
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
-                            .background(Color(.secondarySystemGroupedBackground))
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .liquidGlassCard(cornerRadius: 16)
                         }
 
                         if groupedDays.isEmpty {
@@ -86,24 +112,34 @@ struct BillsView: View {
                         }
                     }
                     .padding(.horizontal)
-                    .padding(.bottom, 88)
+                    .padding(.bottom, 152)
                 }
-                .background(Color(.systemGroupedBackground))
+                .background(LiquidAmbientBackground())
+                .scrollContentBackground(.hidden)
 
                 Button {
-                    editingBill = nil
-                    showingEditor = true
+                    editorTarget = .create
                 } label: {
                     Image(systemName: "plus")
                         .font(.title2.bold())
                         .foregroundStyle(.white)
-                        .frame(width: 54, height: 54)
-                        .background(Color.accentColor)
+                        .frame(width: 56, height: 56)
+                        .background(
+                            ZStack {
+                                Circle().fill(
+                                    LinearGradient(colors: [Color(hex: "#0A84FF"), Color(hex: "#4F46E5")], startPoint: .topLeading, endPoint: .bottomTrailing)
+                                )
+                                Circle().fill(
+                                    LinearGradient(colors: [Color.white.opacity(0.38), Color.clear], startPoint: .topLeading, endPoint: .center)
+                                )
+                            }
+                        )
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.55), lineWidth: 1))
                         .clipShape(Circle())
-                        .shadow(color: Color.accentColor.opacity(0.35), radius: 8, y: 4)
+                        .shadow(color: Color(hex: "#0A84FF").opacity(0.42), radius: 14, y: 7)
                 }
                 .padding(.trailing, 20)
-                .padding(.bottom, 18)
+                .padding(.bottom, 82)
             }
             .navigationTitle("账单明细")
             .searchable(text: $searchText, prompt: "搜索商户、分类、账户或备注")
@@ -128,8 +164,26 @@ struct BillsView: View {
                 guard let item else { return }
                 recognizePickedPhoto(item)
             }
-            .sheet(isPresented: $showingEditor) {
-                BillEditorSheet(existingBill: editingBill, accounts: accounts)
+            .sheet(item: $editorTarget) { target in
+                switch target {
+                case .create:
+                    BillEditorSheet(existingBill: nil, accounts: accounts)
+                case .edit(let bill):
+                    BillEditorSheet(existingBill: bill, accounts: accounts)
+                }
+            }
+            .sheet(isPresented: $showingSuggestedAccountSheet, onDismiss: { pendingAccountPrefill = nil }) {
+                AccountEditorSheet(existing: nil, allAccounts: accounts, prefill: pendingAccountPrefill)
+            }
+            .onAppear {
+                suggestionStore.load()
+                suggestionStore.pruneExisting(accounts: accounts)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .lingjiOpenBill)) { note in
+                guard let billId = note.object as? UUID,
+                      let target = bills.first(where: { $0.id == billId }) else { return }
+                selectedMonth = target.date
+                editorTarget = .edit(target)
             }
         }
     }
@@ -160,8 +214,8 @@ struct BillsView: View {
             }
         }
         .padding(.horizontal, 6)
-        .background(Color(.secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.vertical, 2)
+        .liquidGlassCapsule()
     }
 
     private var summaryCard: some View {
@@ -215,10 +269,7 @@ struct BillsView: View {
             }
         }
         .padding(18)
-        .background(
-            LinearGradient(colors: [Color(hex: "#007AFF"), Color(hex: "#2563EB")], startPoint: .topLeading, endPoint: .bottomTrailing)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .liquidGlassHero(cornerRadius: 26, colors: [Color(hex: "#0A84FF"), Color(hex: "#2563EB"), Color(hex: "#4F46E5")])
     }
 
     private func daySection(day: Date, items: [BillRecord]) -> some View {
@@ -238,53 +289,62 @@ struct BillsView: View {
 
             VStack(spacing: 0) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { idx, bill in
-                    Button {
-                        editingBill = bill
-                        showingEditor = true
-                    } label: {
+                    SwipeToDeleteBillRow(
+                        onTap: {
+                            editorTarget = .edit(bill)
+                        },
+                        onConfirmDelete: {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                BookkeepingCoordinator.deleteBill(bill, context: context)
+                            }
+                        }
+                    ) {
                         billRow(bill)
                     }
-                    .buttonStyle(.plain)
 
                     if idx < items.count - 1 {
                         Divider().padding(.leading, 56)
                     }
                 }
             }
-            .background(Color(.secondarySystemGroupedBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .liquidGlassCard(cornerRadius: 22)
         }
     }
 
     private func billRow(_ bill: BillRecord) -> some View {
         let meta = CategoryMeta.meta(for: bill.category, direction: bill.direction)
         return HStack(spacing: 12) {
-            if let plat = PlatformIconCatalog.match(in: "\(bill.merchant) \(bill.platform)") {
-                PlatformBadgeView(spec: plat, size: 38)
-            } else {
-                Image(systemName: meta.sfSymbol)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Color(hex: meta.colorHex))
-                    .frame(width: 38, height: 38)
-                    .background(Color(hex: meta.colorHex).opacity(0.14))
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            }
+            Image(systemName: meta.sfSymbol)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Color(hex: meta.colorHex))
+                .frame(width: 38, height: 38)
+                .background(Color(hex: meta.colorHex).opacity(0.14))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(bill.merchant)
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
-                    Text(bill.source.displayName)
-                        .font(.system(size: 10, weight: .medium))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Color.secondary.opacity(0.14))
-                        .clipShape(Capsule())
+                    if bill.accountId == nil {
+                        Text("待选账户")
+                            .font(.system(size: 10, weight: .semibold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.orange.opacity(0.16))
+                            .foregroundStyle(.orange)
+                            .clipShape(Capsule())
+                    }
+                }
+                if !bill.note.isEmpty && !bill.note.contains("账单详情(") && !bill.note.contains("支付成功页") && !bill.note.contains("通知") {
+                    Text(bill.note)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
                 Text("\(bill.category) · \(bill.accountNameSnapshot)\(bill.cardTail.isEmpty ? "" : " ••\(bill.cardTail)") · \(bill.date.formatted(date: .omitted, time: .shortened))")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.tertiary)
                     .lineLimit(1)
             }
 
@@ -360,6 +420,95 @@ struct BillsView: View {
         statusBanner = msg
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) {
             if statusBanner == msg { statusBanner = "" }
+        }
+    }
+}
+
+struct SwipeToDeleteBillRow<Content: View>: View {
+    let onTap: () -> Void
+    let onConfirmDelete: () -> Void
+    @ViewBuilder let content: () -> Content
+
+    @State private var offsetX: CGFloat = 0
+    @State private var isOpen = false
+    @State private var isConfirming = false
+
+    private var actionWidth: CGFloat { isConfirming ? 96 : 74 }
+
+    var body: some View {
+        ZStack(alignment: .trailing) {
+            if offsetX < -2 || isOpen {
+                Button {
+                    if isConfirming {
+                        let gen = UINotificationFeedbackGenerator()
+                        gen.notificationOccurred(.success)
+                        onConfirmDelete()
+                    } else {
+                        let gen = UIImpactFeedbackGenerator(style: .medium)
+                        gen.impactOccurred()
+                        withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+                            isConfirming = true
+                            offsetX = -96
+                        }
+                    }
+                } label: {
+                    Text(isConfirming ? "确认删除" : "删除")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: actionWidth)
+                        .frame(maxHeight: .infinity)
+                        .background(isConfirming ? Color(red: 0.78, green: 0.08, blue: 0.12) : Color.red)
+                }
+                .buttonStyle(.plain)
+            }
+
+            content()
+                .background(Color.clear)
+                .offset(x: offsetX)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    if isOpen {
+                        close()
+                    } else {
+                        onTap()
+                    }
+                }
+                .highPriorityGesture(
+                    DragGesture(minimumDistance: 12, coordinateSpace: .local)
+                        .onChanged { value in
+                            guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                            let base: CGFloat = isOpen ? -actionWidth : 0
+                            let next = base + value.translation.width
+                            offsetX = min(0, max(-110, next))
+                        }
+                        .onEnded { value in
+                            guard abs(value.translation.width) > abs(value.translation.height) else {
+                                if isOpen {
+                                    withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+                                        offsetX = -actionWidth
+                                    }
+                                }
+                                return
+                            }
+                            if value.translation.width < -32 || (isOpen && value.translation.width < 25) {
+                                withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+                                    isOpen = true
+                                    offsetX = -actionWidth
+                                }
+                            } else {
+                                close()
+                            }
+                        }
+                )
+        }
+        .clipped()
+    }
+
+    private func close() {
+        withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+            offsetX = 0
+            isOpen = false
+            isConfirming = false
         }
     }
 }

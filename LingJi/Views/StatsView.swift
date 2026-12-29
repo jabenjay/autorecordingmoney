@@ -41,8 +41,7 @@ struct StatsView: View {
                         } label: { Image(systemName: "chevron.right").frame(width: 30, height: 30) }
                     }
                     .padding(.horizontal, 6)
-                    .background(Color(.secondarySystemGroupedBackground))
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .liquidGlassCapsule()
 
                     Picker("统计类型", selection: $selectedDirection) {
                         Text("支出").tag(BillDirection.expense)
@@ -74,8 +73,7 @@ struct StatsView: View {
                         }
                     }
                     .padding()
-                    .background(Color(.secondarySystemGroupedBackground))
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .liquidGlassCard(cornerRadius: 24)
 
                     if !categoryRows.isEmpty {
                         VStack(alignment: .leading, spacing: 12) {
@@ -104,13 +102,13 @@ struct StatsView: View {
                             }
                         }
                         .padding()
-                        .background(Color(.secondarySystemGroupedBackground))
-                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .liquidGlassCard(cornerRadius: 24)
                     }
                 }
                 .padding()
             }
-            .background(Color(.systemGroupedBackground))
+            .background(LiquidAmbientBackground())
+            .scrollContentBackground(.hidden)
             .navigationTitle("收支统计")
         }
     }

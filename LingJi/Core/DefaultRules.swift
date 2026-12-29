@@ -575,8 +575,8 @@ enum DefaultRules {
                 platform: "微信支付",
                 priority: 108,
                 keywords: ["账单详情", "-"],
-                excludeKeywords: ["已全额退款", "已退款"],
-                pattern: "-(?<amount>[\\d,]+\\.\\d{2}).*?(?:商户全称|商品|收款方)[:：]?\\s*(?<merchant>[^\\n]+)",
+                excludeKeywords: ["已全额退款", "已退款", "花呗", "支付宝", "余额宝", "亲情卡"],
+                pattern: "-(?<amount>[\\d,]+\\.\\d{2}).*?(?:商户全称|商品说明|收款方)(?:[:：]|\\s+)\\s*(?<merchant>[^\\n]+)",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -671,8 +671,8 @@ enum DefaultRules {
                 platform: "支付宝",
                 priority: 108,
                 keywords: ["账单详情"],
-                excludeKeywords: ["退款成功"],
-                pattern: "-(?<amount>[\\d,]+\\.\\d{2}).*?(?:对方|商户|商品)[:：]?\\s*(?<merchant>[^\\n]+)",
+                excludeKeywords: ["退款成功", "微信支付", "财付通", "零钱通"],
+                pattern: "-(?<amount>[\\d,]+\\.\\d{2}).*?(?:商品说明|商户全称|收款方|对方账户)(?:[:：]|\\s+)\\s*(?<merchant>[^\\n]+)",
                 defaultCategory: "未分类"
             ),
             RegexRule(
