@@ -15,15 +15,23 @@ on:
           - macos-13
           - macos-latest
       version:
-        description: 手动填写版本号（MARKETING_VERSION）
-        required: true
+        description: 版本号（留空则自动读取最新 Release 并 +0.0.1）
+        required: false
         type: string
-        default: "1.0.0"
+        default: ""
       build_number:
-        description: 构建号（CURRENT_PROJECT_VERSION）
-        required: true
+        description: 构建次数（留空则自动取本次 Run 序号 +1）
+        required: false
         type: string
-        default: "1"
+        default: ""
+      publish_release:
+        description: 构建完成后自动发布 GitHub Release（供下次自动递增）
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -31,11 +39,75 @@ jobs:
     steps:
       - name: Checkout Source
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Show Runner & Version Info
+      - name: Resolve Version & Build Number
+        id: meta
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_BUILD: ${{ inputs.build_number }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          python3 - << 'PYEOF'
+          import json, os, re, subprocess
+
+          input_ver = os.environ.get("INPUT_VERSION", "").strip().lstrip("vV")
+          input_build = os.environ.get("INPUT_BUILD", "").strip()
+          run_number = os.environ.get("RUN_NUMBER", "1").strip()
+
+          if input_ver:
+              version = input_ver
+              ver_source = "manual"
+          else:
+              latest_tag = ""
+              try:
+                  out = subprocess.check_output(
+                      ["gh", "release", "view", "--json", "tagName"],
+                      stderr=subprocess.DEVNULL,
+                      text=True
+                  ).strip()
+                  latest_tag = json.loads(out).get("tagName", "")
+              except Exception:
+                  # Fallback to latest git tag if no Release exists yet
+                  try:
+                      tags = subprocess.check_output(
+                          ["git", "tag", "--sort=-v:refname"],
+                          stderr=subprocess.DEVNULL,
+                          text=True
+                      ).splitlines()
+                      if tags:
+                          latest_tag = tags[0].strip()
+                  except Exception:
+                      pass
+
+              m = re.match(r"^[vV]?(\d+)\.(\d+)\.(\d+)", latest_tag)
+              if m:
+                  major, minor, patch = int(m.group(1)), int(m.group(2)), int(m.group(3))
+                  version = f"{major}.{minor}.{patch + 1}"
+                  ver_source = f"auto (+0.0.1 from {latest_tag})"
+              else:
+                  version = "1.0.0"
+                  ver_source = "initial (no previous release)"
+
+          build_num = input_build if input_build else run_number
+          build_source = "manual" if input_build else "auto (github.run_number)"
+
+          print(f"Resolved version: {version} [{ver_source}]")
+          print(f"Resolved build_number: {build_num} [{build_source}]")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write(f"version={version}\n")
+              f.write(f"build_number={build_num}\n")
+              f.write(f"tag=v{version}\n")
+              f.write(f"ipa_name=LingJi-{version}-{build_num}.ipa\n")
+          PYEOF
+
+      - name: Show Runner Info
         run: |
           echo "Runner: ${{ inputs.macos_runner }}"
-          echo "Version: ${{ inputs.version }} (${{ inputs.build_number }})"
+          echo "Version: ${{ steps.meta.outputs.version }} (${{ steps.meta.outputs.build_number }})"
           xcodebuild -version
 
       - name: Install XcodeGen
@@ -44,7 +116,7 @@ jobs:
       - name: Generate Xcode Project
         run: xcodegen generate
 
-      - name: Build Unsigned Release Archive
+      - name: Build Unsigned Release
         run: |
           xcodebuild \
             -project LingJi.xcodeproj \
@@ -52,8 +124,8 @@ jobs:
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build/DerivedData \
-            MARKETING_VERSION="${{ inputs.version }}" \
-            CURRENT_PROJECT_VERSION="${{ inputs.build_number }}" \
+            MARKETING_VERSION="${{ steps.meta.outputs.version }}" \
+            CURRENT_PROJECT_VERSION="${{ steps.meta.outputs.build_number }}" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
@@ -65,13 +137,28 @@ jobs:
           mkdir -p build/Payload
           cp -R "$APP_PATH" build/Payload/
           cd build
-          zip -r -0 "LingJi-${{ inputs.version }}-${{ inputs.build_number }}.ipa" Payload
+          zip -r -0 "${{ steps.meta.outputs.ipa_name }}" Payload
           cd ..
-          ls -lh "build/LingJi-${{ inputs.version }}-${{ inputs.build_number }}.ipa"
+          ls -lh "build/${{ steps.meta.outputs.ipa_name }}"
 
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: LingJi-${{ inputs.version }}-${{ inputs.build_number }}-${{ inputs.macos_runner }}
-          path: build/LingJi-${{ inputs.version }}-${{ inputs.build_number }}.ipa
+          name: LingJi-${{ steps.meta.outputs.version }}-${{ steps.meta.outputs.build_number }}-${{ inputs.macos_runner }}
+          path: build/${{ steps.meta.outputs.ipa_name }}
           if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: ${{ inputs.publish_release }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          IPA="build/${{ steps.meta.outputs.ipa_name }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$IPA" --clobber
+          else
+            gh release create "$TAG" "$IPA" \
+              --title "灵记 $TAG (Build ${{ steps.meta.outputs.build_number }})" \
+              --generate-notes
+          fi
