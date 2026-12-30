@@ -30,6 +30,10 @@ struct SettingsHomeView: View {
     @State private var isDownloadingCloud = false
     @State private var cloudSyncMessage = ""
     @State private var cloudSyncOK = false
+    @State private var showingBackupExporter = false
+    @State private var showingBackupImporter = false
+    @State private var backupDocument = LingJiBackupDocument(data: Data())
+    @State private var backupExportFilename = "灵记备份.json" 
 
     private var autoBillsCount: Int {
         bills.filter { $0.source != .manual }.count
@@ -381,11 +385,11 @@ struct SettingsHomeView: View {
                             rowDivider
                             infoRow("银行短信自动化", value: "调用「解析账单文本记账」")
                             rowDivider
-                            let status = SharedContainer.uploadStatus(context: context, bills: bills, accounts: accounts, rules: rules)
-                            infoRow("数据同步", value: SharedContainer.isCloudKitActive ? "iCloud (已连接)" : "仅本地存储")
+                            let status = BackupService.backupStatus(context: context)
+                            infoRow("备份范围", value: "账单/账户/规则/AI配置")
                             rowDivider
                             HStack {
-                                Text("上传状态")
+                                Text("备份状态")
                                     .foregroundStyle(.primary)
                                 Spacer()
                                 Label(status.label, systemImage: status.isSynced ? "checkmark.icloud.fill" : "icloud.and.arrow.up")
@@ -451,6 +455,13 @@ struct SettingsHomeView: View {
                             }
                             .padding(.horizontal, 16)
                             .padding(.vertical, 12)
+                            rowDivider
+                            Text("侧载版（全能签）因证书限制无法直接写入苹果私有 CloudKit 库；点「上传」将把全部账单、账户、规则及 AI 配置（含 API Key）保存为 JSON 到 iCloud 云盘，重装或换机后点「下载」选择该文件即可完整恢复。")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 10)
                             if !cloudSyncMessage.isEmpty {
                                 rowDivider
                                 Label(cloudSyncMessage, systemImage: cloudSyncOK ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
@@ -520,6 +531,26 @@ struct SettingsHomeView: View {
                     csvImportMessage = summary.displayMessage
                 }
             }
+            .fileExporter(
+                isPresented: $showingBackupExporter,
+                document: backupDocument,
+                contentType: .json,
+                defaultFilename: backupExportFilename
+            ) { result in
+                switch result {
+                case .success:
+                    let ts = BackupService.markBackupCompleted(context: context)
+                    lastSyncText = ts
+                    cloudSyncOK = true
+                    cloudSyncMessage = "已备份 \(bills.count) 笔账单 · \(accounts.count) 个账户 · \(rules.count) 条规则 · 含 AI 配置"
+                case .failure(let error):
+                    cloudSyncOK = false
+                    cloudSyncMessage = "备份已取消或失败：\(error.localizedDescription)"
+                }
+            }
+            .fileImporter(isPresented: $showingBackupImporter, allowedContentTypes: [.json]) { result in
+                handleBackupImport(result)
+            }
             .alert("已是最新版本", isPresented: $updateChecker.showUpToDateAlert) {
                 Button("好的", role: .cancel) {}
             } message: {
@@ -561,36 +592,77 @@ struct SettingsHomeView: View {
     private func runManualCloudSync() {
         isUploadingCloud = true
         cloudSyncMessage = ""
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            let res = SharedContainer.triggerManualSync(
-                context: context,
-                billCount: bills.count,
-                accountCount: accounts.count,
-                ruleCount: rules.count
-            )
-            cloudSyncOK = res.ok
-            cloudSyncMessage = res.message
-            if res.ok {
-                lastSyncText = res.timestamp
+        do {
+            let data = try BackupService.makeBackupData(context: context)
+            // Try direct iCloud Drive container first; on sideloaded builds, open native Files saver so user can save directly into iCloud 云盘.
+            if let ts = BackupService.trySaveToICloudDrive(data: data, context: context) {
+                lastSyncText = ts
+                cloudSyncOK = true
+                cloudSyncMessage = "已直接上传至 iCloud 云盘（\(bills.count) 笔账单 · \(accounts.count) 个账户 · \(rules.count) 条规则 · 含 AI 配置）"
+            } else {
+                backupDocument = LingJiBackupDocument(data: data)
+                backupExportFilename = BackupService.defaultFilename
+                showingBackupExporter = true
             }
-            isUploadingCloud = false
+        } catch {
+            cloudSyncOK = false
+            cloudSyncMessage = "生成备份失败：\(error.localizedDescription)"
         }
+        isUploadingCloud = false
     }
 
     private func runManualCloudDownload() {
         isDownloadingCloud = true
         cloudSyncMessage = ""
-        Task {
-            let res = await SharedContainer.triggerManualDownload(context: context)
-            await MainActor.run {
-                cloudSyncOK = res.ok
-                cloudSyncMessage = res.message
-                if res.ok {
-                    lastPullText = res.timestamp
-                }
-                isDownloadingCloud = false
+        // Try reading direct iCloud Drive container first; if unavailable or missing, open Files picker to select the backup JSON from iCloud 云盘.
+        if let data = BackupService.tryLoadFromICloudDrive() {
+            do {
+                let summary = try BackupService.restore(from: data, context: context)
+                refreshLocalAISettingsState()
+                let df = DateFormatter()
+                df.dateFormat = "MM-dd HH:mm:ss"
+                lastPullText = df.string(from: Date())
+                cloudSyncOK = true
+                cloudSyncMessage = summary.message
+            } catch {
+                cloudSyncOK = false
+                cloudSyncMessage = "恢复失败：\(error.localizedDescription)"
             }
+        } else {
+            showingBackupImporter = true
         }
+        isDownloadingCloud = false
+    }
+
+    private func handleBackupImport(_ result: Result<URL, Error>) {
+        switch result {
+        case .success(let url):
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            do {
+                let data = try Data(contentsOf: url)
+                let summary = try BackupService.restore(from: data, context: context)
+                refreshLocalAISettingsState()
+                let df = DateFormatter()
+                df.dateFormat = "MM-dd HH:mm:ss"
+                lastPullText = df.string(from: Date())
+                cloudSyncOK = true
+                cloudSyncMessage = summary.message
+            } catch {
+                cloudSyncOK = false
+                cloudSyncMessage = "恢复备份失败：\(error.localizedDescription)"
+            }
+        case .failure(let error):
+            cloudSyncOK = false
+            cloudSyncMessage = "已取消读取备份：\(error.localizedDescription)"
+        }
+    }
+
+    private func refreshLocalAISettingsState() {
+        aiEnabled = AISettings.isEnabled
+        baseURL = AISettings.baseURL
+        apiKey = AISettings.apiKey
+        modelName = AISettings.model
     }
 
     private func testAPIConnection() {

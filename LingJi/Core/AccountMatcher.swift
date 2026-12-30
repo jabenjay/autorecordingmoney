@@ -3,6 +3,11 @@ import Foundation
 enum AccountMatcher {
     private static let payerLabels = ["付款方式", "支付方式", "扣款账户", "付款账户", "支付卡", "交易卡", "出账账户"]
     private static let nonPayerLabels = ["收单机构", "清算机构", "收款方全称", "收款方", "收款账户", "商户全称", "对方账户", "开户行", "服务商"]
+    private static let receiptMetaLabels = [
+        "商品说明", "商品名称", "商品", "订单金额", "支付时间", "创建时间", "账单分类", "账单管理",
+        "支付奖励", "标签", "更多", "当前状态", "支付状态", "交易单号", "商户单号", "订单号",
+        "转账单号", "付款时间", "账单服务", "转账备注", "收款时间", "交易时间", "商户名称", "备注"
+    ]
 
     /// Extracts the real payer method text (same line or immediately following line from Vision OCR)
     /// while strictly excluding acquirer / clearing / merchant lines (e.g. 收单机构 徽商银行 / 清算机构 中国银联).
@@ -23,7 +28,7 @@ enum AccountMatcher {
             .filter { !$0.isEmpty }
 
         let cardPattern = #"(?:银行|花呗|白条|零钱通?|余额宝|信用卡|贷记卡|储蓄卡|借记卡).{0,14}[（(]\s*\d{4}\s*[)）]"#
-        let bankCardWordPattern = #"(?:银行)(?:信用卡|贷记卡|储蓄卡|借记卡)"#
+        let bankCardWordPattern = #"(?:银行|信用|贷记|储蓄|借记).{0,4}(?:信用卡|贷记卡|储蓄卡|借记卡)"#
         for line in lines {
             if corpSuffixes.contains(where: { line.contains($0) }) { continue }
             if nonPayerLabels.contains(where: { line.hasPrefix($0) }) { continue }
@@ -63,7 +68,7 @@ enum AccountMatcher {
             }
             .filter { !$0.isEmpty }
 
-        let allKnownLabels = payerLabels + nonPayerLabels + ["商品说明", "商品名称", "订单金额", "支付时间", "创建时间", "账单分类", "账单管理", "支付奖励", "标签", "更多"]
+        let allKnownLabels = payerLabels + nonPayerLabels + receiptMetaLabels
         for (idx, line) in lines.enumerated() {
             for label in payerLabels {
                 if line.hasPrefix(label) {
@@ -96,7 +101,7 @@ enum AccountMatcher {
             .components(separatedBy: "\n")
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-        let allKnownLabels = payerLabels + nonPayerLabels + ["商品说明", "商品名称", "订单金额", "支付时间", "创建时间", "账单分类", "账单管理", "支付奖励"]
+        let allKnownLabels = payerLabels + nonPayerLabels + receiptMetaLabels
         var kept: [String] = []
         var skipNext = false
         for line in lines {
@@ -267,8 +272,13 @@ enum AccountMatcher {
             ?? findSpec(in: sanitizedLower, within: bankSpecs)
             ?? findSpec(in: sanitizedLower, within: walletSpecs)
 
-        let creditCheckText = payerLower.isEmpty ? sanitizedLower : payerLower
-        let isCreditHint = creditCheckText.contains("信用卡") || creditCheckText.contains("贷记卡") || creditCheckText.contains("花呗") || creditCheckText.contains("白条")
+        let cardLineLower = extractCardPaymentLine(from: candidate.rawText).lowercased()
+        let creditKeywords = ["信用卡", "贷记卡", "花呗", "白条", "月付", "credit"]
+        let debitKeywords = ["储蓄卡", "借记卡", "零钱", "余额宝", "余额"]
+        let payerOrCardHasCredit = creditKeywords.contains(where: { payerLower.contains($0) || cardLineLower.contains($0) })
+        let payerOrCardHasDebit = debitKeywords.contains(where: { payerLower.contains($0) || cardLineLower.contains($0) })
+        let isCreditHint = payerOrCardHasCredit
+            || (!payerOrCardHasDebit && creditKeywords.contains(where: { sanitizedLower.contains($0) }))
 
         // Case 1: Bill explicitly extracted a 4-digit card tail
         if tail.count == 4 {

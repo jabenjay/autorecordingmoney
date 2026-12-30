@@ -36,6 +36,7 @@ enum AIFallbackService {
         let model: String
         let messages: [Message]
         let temperature: Double
+        let stream: Bool
     }
 
     private struct ChatResponse: Decodable {
@@ -66,6 +67,14 @@ enum AIFallbackService {
         let suggestedRule: AISuggestedRulePayload?
     }
 
+
+    private static func makeSession(timeout: TimeInterval) -> URLSession {
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = timeout
+        cfg.timeoutIntervalForResource = timeout
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: cfg)
+    }
 
     struct ConnectionTestResult {
         let ok: Bool
@@ -98,8 +107,9 @@ enum AIFallbackService {
         let body: [String: Any] = [
             "model": trimmedModel,
             "messages": [["role": "user", "content": "ping"]],
-            "max_tokens": 8,
-            "temperature": 0
+            "max_tokens": 16,
+            "temperature": 0,
+            "stream": false
         ]
         guard let httpBody = try? JSONSerialization.data(withJSONObject: body) else {
             return ConnectionTestResult(ok: false, latencyMs: 0, message: "构造测试请求失败")
@@ -107,14 +117,18 @@ enum AIFallbackService {
 
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
-        req.timeoutInterval = 12
+        req.timeoutInterval = 30
+        req.cachePolicy = .reloadIgnoringLocalCacheData
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("Bearer \(trimmedKey)", forHTTPHeaderField: "Authorization")
         req.httpBody = httpBody
 
+        let session = makeSession(timeout: 30)
+        defer { session.finishTasksAndInvalidate() }
+
         let start = Date()
         do {
-            let (data, response) = try await URLSession.shared.data(for: req)
+            let (data, response) = try await session.data(for: req)
             let ms = Int(Date().timeIntervalSince(start) * 1000)
             guard let http = response as? HTTPURLResponse else {
                 return ConnectionTestResult(ok: false, latencyMs: ms, message: "未收到有效的 HTTP 响应")
@@ -175,17 +189,22 @@ enum AIFallbackService {
                 .init(role: "system", content: systemPrompt),
                 .init(role: "user", content: text)
             ],
-            temperature: 0.1
+            temperature: 0.1,
+            stream: false
         )
 
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
-        req.timeoutInterval = 20
+        req.timeoutInterval = 45
+        req.cachePolicy = .reloadIgnoringLocalCacheData
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         req.httpBody = try JSONEncoder().encode(body)
 
-        let (data, response) = try await URLSession.shared.data(for: req)
+        let session = makeSession(timeout: 45)
+        defer { session.finishTasksAndInvalidate() }
+
+        let (data, response) = try await session.data(for: req)
         if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
             let errText = String(data: data, encoding: .utf8) ?? "HTTP \(http.statusCode)"
             throw AIFallbackError.badResponse(errText)
