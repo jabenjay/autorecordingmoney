@@ -111,7 +111,7 @@ struct StatsView: View {
                         selection: $selectedDirection
                     )
 
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 8) {
                         HStack {
                             Text(selectedScope == .month
                                  ? "本月总\(selectedDirection.shortName)（CNY）"
@@ -126,11 +126,11 @@ struct StatsView: View {
                             }
                         }
                         Text("¥\(total, specifier: "%.2f")")
-                            .font(.title.bold())
+                            .font(.title2.bold())
 
                         if categoryRows.isEmpty {
                             ContentUnavailableView("暂无统计数据", systemImage: "chart.pie")
-                                .frame(height: 200)
+                                .frame(height: 150)
                         } else {
                             Chart(categoryRows, id: \.category) { row in
                                 let meta = CategoryMeta.meta(for: row.category, direction: selectedDirection)
@@ -141,7 +141,7 @@ struct StatsView: View {
                                 )
                                 .foregroundStyle(Color(hex: meta.colorHex))
                             }
-                            .frame(height: 220)
+                            .frame(height: 158)
 
                             Divider()
                                 .padding(.vertical, 2)
@@ -169,8 +169,8 @@ struct StatsView: View {
                             .buttonStyle(.plain)
                         }
                     }
-                    .padding()
-                    .liquidGlassCard(cornerRadius: 24)
+                    .padding(14)
+                    .liquidGlassCard(cornerRadius: 22)
 
                     if !categoryRows.isEmpty {
                         VStack(alignment: .leading, spacing: 12) {

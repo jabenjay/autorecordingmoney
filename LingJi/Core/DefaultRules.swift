@@ -634,9 +634,9 @@ enum DefaultRules {
                 direction: .income,
                 platform: "微信支付",
                 priority: 118,
-                keywords: ["退款"],
-                excludeKeywords: ["申请"],
-                pattern: "退款(?:成功|到账)?.*?\\+?¥?(?<amount>[\\d,]+\\.\\d{2})",
+                keywords: ["退款", "微信"],
+                excludeKeywords: ["申请", "支付宝", "云闪付", "账单详情", "付款方式", "退款方式", "收款方全称", "商品说明"],
+                pattern: "(?:(?<merchant>[^\\n]{1,32})\\n)?.*?\\+?¥?(?<amount>[\\d,]+\\.\\d{2}).*?退款(?:成功|到账)?",
                 defaultCategory: "退款"
             ),
             RegexRule(
@@ -719,9 +719,21 @@ enum DefaultRules {
                 platform: "支付宝",
                 priority: 112,
                 keywords: ["支付宝"],
-                excludeKeywords: ["支付成功", "付款成功"],
+                excludeKeywords: ["支付成功", "付款成功", "退款成功"],
                 pattern: "(?:收款到账|转账收款|余额宝收益|收到).*?\\+?¥?(?<amount>[\\d,]+\\.\\d{2})",
                 defaultCategory: "其他"
+            ),
+            RegexRule(
+                ruleKey: "alipay_refund_detail_01",
+                name: "支付宝账单详情(退款)",
+                source: .bill,
+                direction: .income,
+                platform: "支付宝",
+                priority: 124,
+                keywords: ["账单详情", "退款成功"],
+                excludeKeywords: ["微信支付", "财付通", "零钱通", "当前状态", "收单机构", "交易单号"],
+                pattern: "(?:(?<merchant>[^\\n]{1,36})\\s*\\n\\s*)?\\+?(?<amount>[\\d,]+\\.\\d{2})\\s*\\n\\s*退款成功(?:[\\s\\S]*?创建时间[:：]?\\s*(?<time>\\d{4}-\\d{2}-\\d{2}\\s+\\d{2}:\\d{2}(?::\\d{2})?))?(?:[\\s\\S]*?退款方式[:：]?\\s*[^\\n]*?(?<cardTail>\\d{4})[)）]?)?",
+                defaultCategory: "退款"
             ),
             RegexRule(
                 ruleKey: "alipay_refund_01",
@@ -729,10 +741,10 @@ enum DefaultRules {
                 source: .bill,
                 direction: .income,
                 platform: "支付宝",
-                priority: 120,
+                priority: 119,
                 keywords: ["退款成功"],
-                excludeKeywords: [],
-                pattern: "退款成功.*?(?<amount>[\\d,]+\\.\\d{2})元?(?:.*?商户[:：]?\\s*(?<merchant>[^\\n]+))?",
+                excludeKeywords: ["微信支付", "财付通", "零钱通", "当前状态", "收单机构"],
+                pattern: "(?:(?<amount>[\\d,]+\\.\\d{2})元?\\s*\\n?\\s*退款成功|退款成功.*?(?<amount2>[\\d,]+\\.\\d{2})元?)(?:.*?商户[:：]?\\s*(?<merchant>[^\\n]+))?",
                 defaultCategory: "退款"
             ),
             RegexRule(
@@ -791,7 +803,7 @@ enum DefaultRules {
                 platform: "云闪付",
                 priority: 112,
                 keywords: ["云闪付", "退款"],
-                excludeKeywords: [],
+                excludeKeywords: ["账单详情", "微信支付", "财付通", "支付宝", "付款方式", "退款方式", "当前状态", "收单机构"],
                 pattern: "退款.*?\\+?¥?(?<amount>[\\d,]+\\.\\d{2})",
                 defaultCategory: "退款"
             ),
@@ -827,7 +839,7 @@ enum DefaultRules {
                 platform: "抖音支付",
                 priority: 115,
                 keywords: ["抖音", "退款"],
-                excludeKeywords: [],
+                excludeKeywords: ["账单详情", "微信支付", "财付通", "支付宝", "付款方式", "退款方式", "当前状态", "收单机构"],
                 pattern: "退款(?:成功|金额)?\\s*¥?(?<amount>[\\d,]+\\.\\d{2})",
                 defaultCategory: "退款"
             ),
@@ -851,7 +863,7 @@ enum DefaultRules {
                 platform: "美团",
                 priority: 112,
                 keywords: ["美团", "退款"],
-                excludeKeywords: [],
+                excludeKeywords: ["账单详情", "微信支付", "财付通", "支付宝", "付款方式", "退款方式", "当前状态", "收单机构"],
                 pattern: "退款(?:成功|金额)?\\s*¥?(?<amount>[\\d,]+\\.\\d{2})",
                 defaultCategory: "退款"
             ),

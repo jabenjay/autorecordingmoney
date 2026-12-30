@@ -250,8 +250,10 @@ final class ExchangeRateService: ObservableObject {
         for (code, tokens) in codePatterns {
             for token in tokens {
                 if token.count <= 2 && token.allSatisfy({ $0.isASCII }) {
-                    // Tight boundary check for short ASCII tokens like "A$", "S$"
-                    if rawText.contains(token) {
+                    // Tight boundary check for short ASCII tokens like "A$", "S$", "C$"
+                    let esc = NSRegularExpression.escapedPattern(for: token)
+                    let pattern = "(?:^|[\\s(（])\(esc)\\s*\\d"
+                    if rawText.range(of: pattern, options: .regularExpression) != nil {
                         return code
                     }
                 } else if token.allSatisfy({ $0.isASCII && $0.isLetter }) {
@@ -267,10 +269,33 @@ final class ExchangeRateService: ObservableObject {
             }
         }
 
-        // Bare "$" with digits and no CNY/¥ hints
-        if rawText.range(of: #"\$\s*\d+(?:\.\d{1,2})?"#, options: .regularExpression) != nil,
-           !rawText.contains("¥"), !rawText.contains("￥"), !upper.contains("CNY"), !rawText.contains("人民币") {
-            return "USD"
+        // Domestic Alipay/WeChat receipt screenshots rarely print "¥" next to the hero amount,
+        // and Vision OCR can misread tiny icons (e.g. a yellow coin badge or "S" glyph) as "$".
+        // Never infer USD from a bare "$" on a domestic receipt screenshot.
+        let isDomesticReceipt = rawText.contains("账单详情")
+            || rawText.contains("账单管理")
+            || rawText.contains("账单服务")
+            || rawText.contains("收款方全称")
+            || rawText.contains("收单机构")
+            || rawText.contains("交易单号")
+            || rawText.contains("商户单号")
+            || rawText.contains("当前状态")
+            || rawText.contains("支付方式")
+            || rawText.contains("付款方式")
+
+        // Bare "$" fallback: only outside domestic receipts, require a real price-like amount
+        // (e.g. "$12.50" or "$25", not OCR noise like "$2026" or letters glued to "$").
+        if !isDomesticReceipt,
+           !rawText.contains("¥"), !rawText.contains("￥"), !upper.contains("CNY"), !rawText.contains("人民币"),
+           let re = try? NSRegularExpression(pattern: #"(?:^|\s)\$\s*(\d+(?:\.\d{1,2})?)(?=\s|$)"#) {
+            let ns = rawText as NSString
+            let matches = re.matches(in: rawText, range: NSRange(location: 0, length: ns.length))
+            for m in matches {
+                let num = ns.substring(with: m.range(at: 1))
+                // Skip calendar years misread with "$"
+                if num.hasPrefix("202") || num.hasPrefix("203") || num.hasPrefix("199") { continue }
+                return "USD"
+            }
         }
 
         return "CNY"

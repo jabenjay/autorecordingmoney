@@ -54,6 +54,8 @@ struct LiquidAmbientBackground: View {
                     .offset(x: 130, y: -90)
             }
         }
+        .drawingGroup()
+        .allowsHitTesting(false)
         .ignoresSafeArea()
     }
 }
@@ -190,10 +192,10 @@ struct LiquidGlassInteractiveModifier<S: Shape>: ViewModifier {
         if #available(iOS 26.0, *) {
             if let tint {
                 content
-                    .glassEffect(.regular.tint(tint).interactive(), in: shape)
+                    .glassEffect(.regular.tint(tint), in: shape)
             } else {
                 content
-                    .glassEffect(.regular.interactive(), in: shape)
+                    .glassEffect(.regular, in: shape)
             }
         } else {
             legacyInteractive(content: content)
@@ -227,10 +229,10 @@ struct LiquidGlassCapsuleModifier: ViewModifier {
         if #available(iOS 26.0, *) {
             if let tint {
                 content
-                    .glassEffect(.regular.tint(tint).interactive(), in: Capsule())
+                    .glassEffect(.regular.tint(tint), in: Capsule())
             } else {
                 content
-                    .glassEffect(.regular.interactive(), in: Capsule())
+                    .glassEffect(.regular, in: Capsule())
             }
         } else {
             legacyCapsule(content: content)

@@ -553,7 +553,6 @@ struct SwipeToDeleteBillRow<Content: View>: View {
 
     @State private var isOpen = false
     @State private var isConfirming = false
-    @State private var dragDelta: CGFloat = 0
 
     private var deleteButtonWidth: CGFloat { isConfirming ? 92 : 72 }
 
@@ -572,25 +571,17 @@ struct SwipeToDeleteBillRow<Content: View>: View {
                             onTap()
                         }
                     }
-                    .simultaneousGesture(
-                        DragGesture(minimumDistance: 14, coordinateSpace: .local)
-                            .onChanged { value in
-                                guard abs(value.translation.width) > abs(value.translation.height) else { return }
-                                dragDelta = value.translation.width
-                            }
-                            .onEnded { value in
-                                let dx = value.translation.width
-                                let dy = value.translation.height
-                                dragDelta = 0
-                                guard abs(dx) > abs(dy) else { return }
-                                if dx < -30 {
-                                    withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
-                                        isOpen = true
-                                    }
-                                } else if dx > 25 && isOpen {
-                                    close()
+                    .overlay(
+                        HorizontalSwipeDetector(
+                            onSwipeLeft: {
+                                withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
+                                    isOpen = true
                                 }
+                            },
+                            onSwipeRight: {
+                                if isOpen { close() }
                             }
+                        )
                     )
 
                 if isOpen {
@@ -636,6 +627,63 @@ struct SwipeToDeleteBillRow<Content: View>: View {
         withAnimation(.spring(response: 0.26, dampingFraction: 0.85)) {
             isOpen = false
             isConfirming = false
+        }
+    }
+}
+
+private struct HorizontalSwipeDetector: UIViewRepresentable {
+    let onSwipeLeft: () -> Void
+    let onSwipeRight: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onSwipeLeft: onSwipeLeft, onSwipeRight: onSwipeRight)
+    }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.backgroundColor = .clear
+        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handlePan(_:)))
+        pan.delegate = context.coordinator
+        pan.cancelsTouchesInView = false
+        pan.delaysTouchesBegan = false
+        view.addGestureRecognizer(pan)
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        context.coordinator.onSwipeLeft = onSwipeLeft
+        context.coordinator.onSwipeRight = onSwipeRight
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var onSwipeLeft: () -> Void
+        var onSwipeRight: () -> Void
+
+        init(onSwipeLeft: @escaping () -> Void, onSwipeRight: @escaping () -> Void) {
+            self.onSwipeLeft = onSwipeLeft
+            self.onSwipeRight = onSwipeRight
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
+            let vel = pan.velocity(in: pan.view)
+            return abs(vel.x) > abs(vel.y) * 1.4 && abs(vel.x) > 12
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            true
+        }
+
+        @objc func handlePan(_ pan: UIPanGestureRecognizer) {
+            guard pan.state == .ended else { return }
+            let dx = pan.translation(in: pan.view).x
+            let dy = pan.translation(in: pan.view).y
+            guard abs(dx) > abs(dy) * 1.25 else { return }
+            if dx < -30 {
+                onSwipeLeft()
+            } else if dx > 25 {
+                onSwipeRight()
+            }
         }
     }
 }

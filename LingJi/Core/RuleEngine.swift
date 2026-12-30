@@ -57,11 +57,16 @@ enum RuleEngine {
             }
 
             let fields = extractFields(from: text, match: match, rule: rule)
-            guard let amount = TextNormalizer.parseAmount(fields["amount"]) else {
+            let amount2Range = match.range(withName: "amount2")
+            let amount2Str: String? = (amount2Range.location != NSNotFound)
+                ? Range(amount2Range, in: text).map { String(text[$0]) }
+                : nil
+            guard let amount = TextNormalizer.parseAmount(fields["amount"] ?? amount2Str) else {
                 continue
             }
 
-            let merchant = fields["merchant"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? rule.platform
+            let rawCapturedMerchant = fields["merchant"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let merchant = resolveBestMerchant(captured: rawCapturedMerchant, fallbackPlatform: rule.platform, rawText: text)
             let cardTail = (fields["cardTail"] ?? "").filter { $0.isNumber }
             let balanceAfter = TextNormalizer.parseAmount(fields["balance"])
             let category = inferCategory(defaultCategory: rule.defaultCategory, direction: rule.direction, merchant: merchant, rawText: text)
@@ -105,6 +110,67 @@ enum RuleEngine {
         }
 
         return result
+    }
+
+
+    private static let genericMerchantPlaceholders: Set<String> = [
+        "", "微信支付", "支付宝", "云闪付", "银行退款", "抖音支付", "美团", "饿了么", "退款", "未分类", "收入", "支出", "账单详情", "退", "退款成功", "支付成功"
+    ]
+
+    private static let skipMerchantPrefixes: [String] = [
+        "账单详情", "关联记录", "查看原账单", "查看关联记录", "创建时间", "支付时间", "付款方式", "退款方式",
+        "支付方式", "退款进度", "提交银行处理", "银行处理中", "银行处理成功", "当前状态", "收单机构",
+        "交易单号", "商户单号", "收款方全称", "商品说明", "商品", "账单管理", "账单服务", "更多", "退款成功", "已全额退款"
+    ]
+
+    /// When a regex capture is empty or equals a generic platform placeholder (e.g. "微信支付" / "支付宝"),
+    /// try extracting the real merchant directly from the receipt header (line above hero amount) or 商品说明.
+    private static func resolveBestMerchant(captured: String, fallbackPlatform: String, rawText: String) -> String {
+        let cleaned = captured
+            .replacingOccurrences(of: "退 ", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cleaned.isEmpty,
+           !genericMerchantPlaceholders.contains(cleaned),
+           !skipMerchantPrefixes.contains(where: { cleaned.hasPrefix($0) }),
+           cleaned.range(of: #"^[+-]?¥?\s*\d[\d,]*\.\d{2}$"#, options: .regularExpression) == nil {
+            return cleaned
+        }
+
+        let lines = rawText
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .components(separatedBy: "\n")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+
+        // 1) Look for the hero merchant line right above the standalone amount line (Alipay & WeChat receipt pattern)
+        for (idx, line) in lines.enumerated() where idx > 0 {
+            if line.range(of: #"^[+-]?¥?\s*\d[\d,]*\.\d{2}$"#, options: .regularExpression) != nil {
+                let prev = lines[idx - 1]
+                if !genericMerchantPlaceholders.contains(prev),
+                   !skipMerchantPrefixes.contains(where: { prev.hasPrefix($0) }),
+                   prev.count >= 2, prev.count <= 32 {
+                    return prev
+                }
+            }
+        }
+
+        // 2) Fallback: 商品说明 / 商户全称 / 收款方全称 line
+        for (idx, line) in lines.enumerated() {
+            for label in ["收款方全称", "商户全称", "商品说明", "商品"] {
+                if line.hasPrefix(label) {
+                    var rest = line.dropFirst(label.count).trimmingCharacters(in: CharacterSet(charactersIn: ":： \t"))
+                    if rest.isEmpty && idx + 1 < lines.count {
+                        rest = lines[idx + 1]
+                    }
+                    if rest.hasPrefix("退款-") { rest = String(rest.dropFirst(3)) }
+                    if !rest.isEmpty && rest.count >= 2 {
+                        return rest
+                    }
+                }
+            }
+        }
+
+        return cleaned.isEmpty ? fallbackPlatform : cleaned
     }
 
     private static func inferCategory(defaultCategory: String, direction: BillDirection, merchant: String, rawText: String) -> String {
