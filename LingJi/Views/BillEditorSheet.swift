@@ -9,6 +9,7 @@ struct BillEditorSheet: View {
 
     let existingBill: BillRecord?
     let accounts: [Account]
+    var preferredAccountId: UUID? = nil
 
     @State private var direction: BillDirection = .expense
     @State private var amountText: String = ""
@@ -225,17 +226,26 @@ struct BillEditorSheet: View {
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 13)
                             editorDivider
-                            HStack {
-                                Text("账户").font(.subheadline)
-                                Spacer()
+                            HStack(spacing: 12) {
+                                Text("账户")
+                                    .font(.subheadline)
+                                    .fixedSize(horizontal: true, vertical: false)
+                                Spacer(minLength: 8)
                                 Picker("账户", selection: $selectedAccountId) {
-                                    Text("不指定账户").tag(UUID?.none)
+                                    Text("不指定账户")
+                                        .lineLimit(1)
+                                        .tag(UUID?.none)
                                     ForEach(accounts) { acc in
-                                        Text("\(acc.name)\(acc.tail.isEmpty ? "" : " ••\(acc.tail)")").tag(Optional(acc.id))
+                                        Text("\(acc.name)\(acc.tail.isEmpty ? "" : " ••\(acc.tail)")")
+                                            .lineLimit(1)
+                                            .tag(Optional(acc.id))
                                     }
                                 }
                                 .labelsHidden()
                                 .pickerStyle(.menu)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .layoutPriority(1)
                             }
                             .padding(.horizontal, 16)
                             .padding(.vertical, 9)
@@ -296,7 +306,7 @@ struct BillEditorSheet: View {
                     amountText = String(format: "%.2f", b.amount)
                     merchant = b.merchant
                     category = b.category
-                    selectedAccountId = b.accountId
+                    selectedAccountId = b.accountId ?? preferredAccountId
                     date = b.date
                     note = b.note
                     currency = b.currency

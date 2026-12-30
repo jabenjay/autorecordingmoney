@@ -22,7 +22,7 @@ enum AccountMatcher {
             }
             .filter { !$0.isEmpty }
 
-        let cardPattern = #"(?:银行|花呗|白条|零钱通?|余额宝).{0,10}[（(]\s*\d{4}\s*[)）]"#
+        let cardPattern = #"(?:银行|花呗|白条|零钱通?|余额宝|信用卡|贷记卡|储蓄卡|借记卡).{0,14}[（(]\s*\d{4}\s*[)）]"#
         let bankCardWordPattern = #"(?:银行)(?:信用卡|贷记卡|储蓄卡|借记卡)"#
         for line in lines {
             if corpSuffixes.contains(where: { line.contains($0) }) { continue }
@@ -73,7 +73,11 @@ enum AccountMatcher {
                     }
                     if idx + 1 < lines.count {
                         let next = lines[idx + 1]
-                        if !allKnownLabels.contains(where: { next.hasPrefix($0) }) && !corpSuffixes.contains(where: { next.contains($0) }) {
+                        let looksLikeDateOrOrderNo = next.range(of: #"^\d{4}[-年/]"#, options: .regularExpression) != nil
+                            || next.range(of: #"^\d{10,}"#, options: .regularExpression) != nil
+                        if !allKnownLabels.contains(where: { next.hasPrefix($0) })
+                            && !corpSuffixes.contains(where: { next.contains($0) })
+                            && !looksLikeDateOrOrderNo {
                             return next
                         }
                     }
@@ -117,16 +121,53 @@ enum AccountMatcher {
         return kept.joined(separator: "\n")
     }
 
-    /// Extracts a 4-digit card tail from the payer method text (or sanitized text) when regex rules missed it.
+    /// Extracts a 4-digit card tail from OCR/SMS text robustly, even when Vision OCR splits
+    /// two-column receipts (e.g. `支付方式` and `中国银行储蓄卡(1873)` on non-adjacent lines)
+    /// or puts extra labels/whitespace around the tail.
     static func extractCardTail(from rawText: String) -> String {
-        let payerLine = extractPaymentMethodText(from: rawText)
-        let searchPool = payerLine.isEmpty ? stripNonPayerLines(from: rawText) : payerLine
-        let pattern = #"(?:[（(]|尾号|••|\*\*|\*|\s|^)(\d{4})(?:[)）]|\s|$)"#
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return "" }
-        let ns = searchPool as NSString
-        if let m = regex.firstMatch(in: searchPool, range: NSRange(location: 0, length: ns.length)) {
-            return ns.substring(with: m.range(at: 1))
+        func firstMatch(in pool: String, pattern: String) -> String? {
+            guard !pool.isEmpty,
+                  let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+            let ns = pool as NSString
+            let matches = regex.matches(in: pool, range: NSRange(location: 0, length: ns.length))
+            for m in matches {
+                let digits = ns.substring(with: m.range(at: 1))
+                // Never treat a calendar year like 2025/2026 inside unrelated lines as a card tail
+                if digits.hasPrefix("202") || digits.hasPrefix("203") || digits.hasPrefix("199") {
+                    continue
+                }
+                return digits
+            }
+            return nil
         }
+
+        let tailInPayerPattern = #"(?:[（(]|尾号|••|\*\*|\*|\s|^)(\d{4})(?:[)）]|\s|$)"#
+
+        // 1) Explicit payment method line (after 支付方式 / 付款方式 etc.)
+        let payerLine = extractPaymentMethodText(from: rawText)
+        if let hit = firstMatch(in: payerLine, pattern: tailInPayerPattern) {
+            return hit
+        }
+
+        // 2) Full-text scan for concrete bank/card line (handles column-by-column Vision OCR)
+        let cardLine = extractCardPaymentLine(from: rawText)
+        if let hit = firstMatch(in: cardLine, pattern: tailInPayerPattern) {
+            return hit
+        }
+
+        // 3) Sanitized text fallback: explicit bank/card/tail keyword followed by 4 digits
+        let sanitized = stripNonPayerLines(from: rawText)
+        let strongTailPattern = #"(?:银行|信用卡|贷记卡|储蓄卡|借记卡|尾号|卡号|••|\*\*)[^\n\d]{0,12}[（(]?\s*(\d{4})\s*[)）]?"#
+        if let hit = firstMatch(in: sanitized, pattern: strongTailPattern) {
+            return hit
+        }
+
+        // 4) Last resort: any parenthesized 4-digit number on non-acquirer lines
+        let parenPattern = #"[（(]\s*(\d{4})\s*[)）]"#
+        if let hit = firstMatch(in: sanitized, pattern: parenPattern) {
+            return hit
+        }
+
         return ""
     }
 

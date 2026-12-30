@@ -28,6 +28,7 @@ struct BillsView: View {
     @State private var searchText: String = ""
     @State private var activeSheet: BillsSheet? = nil
     @State private var queuedBillAfterAccount: BillRecord? = nil
+    @State private var lastCreatedAccountId: UUID? = nil
     @State private var pickedPhoto: PhotosPickerItem? = nil
     @State private var statusBanner: String = ""
     @State private var isProcessingQuickImport = false
@@ -164,9 +165,11 @@ struct BillsView: View {
                 case .createBill:
                     BillEditorSheet(existingBill: nil, accounts: accounts)
                 case .editBill(let bill):
-                    BillEditorSheet(existingBill: bill, accounts: accounts)
+                    BillEditorSheet(existingBill: bill, accounts: accounts, preferredAccountId: lastCreatedAccountId)
                 case .addAccount(let prefill):
-                    AccountEditorSheet(existing: nil, allAccounts: accounts, prefill: prefill)
+                    AccountEditorSheet(existing: nil, allAccounts: accounts, prefill: prefill) { newAcc in
+                        lastCreatedAccountId = newAcc.id
+                    }
                 }
             }
             .onAppear {
@@ -537,6 +540,8 @@ struct BillsView: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
                 activeSheet = .editBill(queued)
             }
+        } else {
+            lastCreatedAccountId = nil
         }
     }
 }

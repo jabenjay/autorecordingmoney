@@ -299,6 +299,7 @@ struct AccountEditorSheet: View {
     let existing: Account?
     let allAccounts: [Account]
     var prefill: SuggestedAccount? = nil
+    var onSaved: ((Account) -> Void)? = nil
 
     @State private var name: String
     @State private var tail: String
@@ -313,11 +314,14 @@ struct AccountEditorSheet: View {
     @State private var showingDeleteConfirm = false
     @State private var showingPlatformPicker = false
 
-    init(existing: Account?, allAccounts: [Account], prefill: SuggestedAccount? = nil) {
+    init(existing: Account?, allAccounts: [Account], prefill: SuggestedAccount? = nil, onSaved: ((Account) -> Void)? = nil) {
         self.existing = existing
         self.allAccounts = allAccounts
         self.prefill = prefill
+        self.onSaved = onSaved
+        let savedAccount: Account
         if let existing {
+            savedAccount = existing
             _name = State(initialValue: existing.name)
             _tail = State(initialValue: existing.tail)
             _bankKeyword = State(initialValue: existing.bankKeyword)
@@ -690,6 +694,7 @@ struct AccountEditorSheet: View {
                 isDefault: isDefault
             )
             context.insert(newAcc)
+            savedAccount = newAcc
             // Closed-loop: backfill unlinked ("待选账户") bills matching this newly added account
             let unlinkedBills = ((try? context.fetch(FetchDescriptor<BillRecord>())) ?? []).filter { $0.accountId == nil }
             let lowerKw = finalKw.lowercased()
@@ -711,6 +716,7 @@ struct AccountEditorSheet: View {
         try? context.save()
         let savedKw = kw.isEmpty ? trimmedName : kw
         SuggestedAccountStore.shared.removeMatching(name: trimmedName, tail: cleanedTail, bankKeyword: savedKw)
+        onSaved?(savedAccount)
         dismiss()
     }
 }
