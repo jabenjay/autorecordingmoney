@@ -6,6 +6,51 @@ enum AccountMatcher {
 
     /// Extracts the real payer method text (same line or immediately following line from Vision OCR)
     /// while strictly excluding acquirer / clearing / merchant lines (e.g. 收单机构 徽商银行 / 清算机构 中国银联).
+    private static let corpSuffixes = ["股份有限公司", "有限责任公司", "有限公司", "支付有限公司", "清算机构", "收单机构"]
+
+    /// Finds a concrete user payment card line like `九江银行信用卡(8025)` even when Vision OCR
+    /// reads a two-column Alipay/WeChat receipt column-by-column (labels first, values later).
+    static func extractCardPaymentLine(from rawText: String) -> String {
+        let lines = rawText
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .components(separatedBy: "\n")
+            .map {
+                $0.replacingOccurrences(of: ">", with: "")
+                    .replacingOccurrences(of: "＞", with: "")
+                    .replacingOccurrences(of: "›", with: "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            .filter { !$0.isEmpty }
+
+        let cardPattern = #"(?:银行|花呗|白条|零钱通?|余额宝).{0,10}[（(]\s*\d{4}\s*[)）]"#
+        let bankCardWordPattern = #"(?:银行)(?:信用卡|贷记卡|储蓄卡|借记卡)"#
+        for line in lines {
+            if corpSuffixes.contains(where: { line.contains($0) }) { continue }
+            if nonPayerLabels.contains(where: { line.hasPrefix($0) }) { continue }
+            if line.range(of: cardPattern, options: .regularExpression) != nil {
+                return line
+            }
+        }
+        for line in lines {
+            if corpSuffixes.contains(where: { line.contains($0) }) { continue }
+            if nonPayerLabels.contains(where: { line.hasPrefix($0) }) { continue }
+            if line.range(of: bankCardWordPattern, options: .regularExpression) != nil {
+                return line
+            }
+        }
+        let exactWalletOrCredit: Set<String> = [
+            "花呗", "支付宝花呗", "花呗分期", "京东白条", "白条", "美团月付", "抖音月付",
+            "零钱", "微信零钱", "零钱通", "余额宝", "支付宝余额"
+        ]
+        for line in lines {
+            let cleaned = line.trimmingCharacters(in: CharacterSet(charactersIn: " >＞›:："))
+            if exactWalletOrCredit.contains(cleaned) {
+                return cleaned
+            }
+        }
+        return ""
+    }
+
     static func extractPaymentMethodText(from rawText: String) -> String {
         let lines = rawText
             .replacingOccurrences(of: "\r\n", with: "\n")
@@ -18,27 +63,28 @@ enum AccountMatcher {
             }
             .filter { !$0.isEmpty }
 
+        let allKnownLabels = payerLabels + nonPayerLabels + ["商品说明", "商品名称", "订单金额", "支付时间", "创建时间", "账单分类", "账单管理", "支付奖励", "标签", "更多"]
         for (idx, line) in lines.enumerated() {
             for label in payerLabels {
                 if line.hasPrefix(label) {
                     let rest = line.dropFirst(label.count).trimmingCharacters(in: CharacterSet(charactersIn: ":： \t"))
-                    if !rest.isEmpty && !nonPayerLabels.contains(where: { rest.hasPrefix($0) }) {
+                    if !rest.isEmpty && !nonPayerLabels.contains(where: { rest.hasPrefix($0) }) && !corpSuffixes.contains(where: { rest.contains($0) }) {
                         return rest
                     }
                     if idx + 1 < lines.count {
                         let next = lines[idx + 1]
-                        if !payerLabels.contains(where: { next.hasPrefix($0) })
-                            && !nonPayerLabels.contains(where: { next.hasPrefix($0) }) {
+                        if !allKnownLabels.contains(where: { next.hasPrefix($0) }) && !corpSuffixes.contains(where: { next.contains($0) }) {
                             return next
                         }
                     }
                 }
             }
         }
-        return ""
+        // Fallback when Vision OCR separates left/right columns completely
+        return extractCardPaymentLine(from: rawText)
     }
 
-    /// Returns OCR text with non-payer sections (收单机构 / 清算机构 / 收款方全称 / etc.) removed
+    /// Returns OCR text with non-payer sections (收单机构 / 清算机构 / 收款方全称 / 股份有限公司 etc.) removed
     /// so acquirer banks like 徽商银行股份有限公司 are never mistaken for the user's payment card.
     static func stripNonPayerLines(from rawText: String) -> String {
         let lines = rawText
@@ -46,15 +92,18 @@ enum AccountMatcher {
             .components(separatedBy: "\n")
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
 
+        let allKnownLabels = payerLabels + nonPayerLabels + ["商品说明", "商品名称", "订单金额", "支付时间", "创建时间", "账单分类", "账单管理", "支付奖励"]
         var kept: [String] = []
         var skipNext = false
         for line in lines {
             if skipNext {
                 skipNext = false
-                // Only skip the value line if it doesn't start a new known payer label
-                if !payerLabels.contains(where: { line.hasPrefix($0) }) {
+                if !allKnownLabels.contains(where: { line.hasPrefix($0) }) {
                     continue
                 }
+            }
+            if corpSuffixes.contains(where: { line.contains($0) }) {
+                continue
             }
             if let matchedLabel = nonPayerLabels.first(where: { line.hasPrefix($0) }) {
                 let rest = line.dropFirst(matchedLabel.count).trimmingCharacters(in: CharacterSet(charactersIn: ":： \t"))
@@ -113,19 +162,25 @@ enum AccountMatcher {
             }
         }
 
-        // Only match keyword against payerText first (strictly excluding 收单机构 / 清算机构!)
+        // Only match keyword/name against payerText first (strictly excluding 收单机构 / 清算机构!)
         if !payerLower.isEmpty {
             if let kwMatch = accounts.first(where: {
                 let kw = $0.bankKeyword.lowercased()
-                return !kw.isEmpty && payerLower.contains(kw)
+                let nm = $0.name.lowercased()
+                return (!kw.isEmpty && payerLower.contains(kw)) || (!nm.isEmpty && payerLower.contains(nm))
             }) {
                 return kwMatch
             }
         }
 
+        // Fallback: allow wallet AND credit accounts (e.g. 花呗 / 白条 / 月付) that have no 4-digit card tail
         if let kwMatch = accounts.first(where: {
             let kw = $0.bankKeyword.lowercased()
-            return !kw.isEmpty && (platform.contains(kw) || ($0.type == .wallet && sanitizedLower.contains(kw)))
+            let nm = $0.name.lowercased()
+            let isNoTailType = ($0.type == .wallet || ($0.type == .credit && $0.tails.isEmpty))
+            let kwHit = !kw.isEmpty && (platform.contains(kw) || (isNoTailType && sanitizedLower.contains(kw)))
+            let nmHit = !nm.isEmpty && isNoTailType && sanitizedLower.contains(nm)
+            return kwHit || nmHit
         }) {
             return kwMatch
         }

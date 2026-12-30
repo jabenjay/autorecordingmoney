@@ -181,7 +181,7 @@ struct BillEditorSheet: View {
                                     }
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 8)
-                                    .foregroundStyle(category == meta.name ? Color.accentColor : Color.primary)
+                                    .foregroundStyle(category == meta.name ? Color.white : Color.primary)
                                     .liquidGlassInteractive(
                                         in: RoundedRectangle(cornerRadius: 14, style: .continuous),
                                         tint: category == meta.name ? Color.accentColor : nil

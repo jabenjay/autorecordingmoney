@@ -41,7 +41,7 @@ struct ParseBillTextIntent: AppIntent {
         let tag: String = {
             if res.deduplicated { return "（已自动去重合并）" }
             if let learned = res.learnedRuleName { return "（AI 已学习新规则「\(learned)」）" }
-            return res.usedAI ? "（AI 兜底）" : ""
+            return res.usedAI ? "（AI识别记账成功）" : ""
         }()
         return .result(dialog: "已记账\(tag)：\(res.bill.merchant) \(sign)¥\(String(format: "%.2f", res.bill.amount))")
     }

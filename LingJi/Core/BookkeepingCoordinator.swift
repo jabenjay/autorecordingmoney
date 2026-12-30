@@ -368,6 +368,7 @@ enum BillDetailEnricher {
     }
 
     static func isGarbage(_ s: String) -> Bool {
+        if s.range(of: #"^[+-]?¥?\d+(?:[.,]\d+)?$"#, options: .regularExpression) != nil { return true }
         let t = cleanLine(s)
         if t.isEmpty || t.count > 40 { return true }
         if garbageLabels.contains(t) { return true }
@@ -493,7 +494,7 @@ enum BillDetailEnricher {
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
         let df = DateFormatter()
         df.locale = Locale(identifier: "en_US_POSIX")
-        let formats = ["yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy/MM/dd HH:mm:ss", "yyyy/MM/dd HH:mm"]
+        let formats = ["yyyy-MM-dd HH:mm:ss", "yyyy年MM月dd日 HH:mm:ss", "yyyy年M月d日 HH:mm:ss", "yyyy年M月d日 HH:mm", "yyyy-MM-dd HH:mm", "yyyy/MM/dd HH:mm:ss", "yyyy/MM/dd HH:mm"]
 
         for text in candidates {
             let ns = text as NSString

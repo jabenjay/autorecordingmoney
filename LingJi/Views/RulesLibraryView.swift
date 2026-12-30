@@ -197,7 +197,7 @@ struct RulesLibraryView: View {
         }
 
         if !AISettings.isEnabled {
-            testResultMessage = "未命中本地正则，且 AI 自动兜底已关闭。"
+            testResultMessage = "未命中本地正则，且 AI 自动识别已关闭。"
             return
         }
 
@@ -222,7 +222,7 @@ struct RulesLibraryView: View {
                         learnedNote = "\n已自动校验并保存新规则「\(saved)」:\n\(suggested.pattern)"
                     }
                     let sign = ai.direction == .income ? "+" : "-"
-                    testResultMessage = "AI 兜底成功 (\(AISettings.model))\n金额: \(sign)¥\(String(format: "%.2f", ai.amount)) | 商户: \(ai.merchant) | 分类: \(ai.category)\(learnedNote)"
+                    testResultMessage = "AI识别记账成功 (\(AISettings.model))\n金额: \(sign)¥\(String(format: "%.2f", ai.amount)) | 商户: \(ai.merchant) | 分类: \(ai.category)\(learnedNote)"
                     isTestingAI = false
                 }
             } catch {

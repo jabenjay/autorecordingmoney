@@ -19,7 +19,7 @@ enum AIFallbackError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .disabled: return "AI 自动兜底已关闭"
+        case .disabled: return "AI 自动识别已关闭"
         case .missingAPIKey: return "尚未配置 AI API Key"
         case .invalidURL: return "AI API 地址格式错误"
         case .badResponse(let msg): return "AI 返回解析失败：\(msg)"
@@ -225,7 +225,7 @@ enum AIFallbackService {
             timeRaw: "",
             balanceAfter: payload.balanceAfter,
             source: .ai,
-            matchedRuleName: "AI 自动兜底 (\(AISettings.model))",
+            matchedRuleName: "AI 识别 (\(AISettings.model))",
             rawText: text
         )
 

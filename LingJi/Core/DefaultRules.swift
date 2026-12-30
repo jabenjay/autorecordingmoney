@@ -568,6 +568,18 @@ enum DefaultRules {
                 defaultCategory: "未分类"
             ),
             RegexRule(
+                ruleKey: "wechat_bill_detail_card_01",
+                name: "微信账单详情(当前状态/交易单号)",
+                source: .bill,
+                direction: .expense,
+                platform: "微信支付",
+                priority: 119,
+                keywords: ["当前状态", "支付成功"],
+                excludeKeywords: ["已全额退款", "已退款", "花呗", "支付宝", "余额宝", "亲情卡"],
+                pattern: "(?:(?<merchant>[^\\n]{2,40})\\s*[\\n\\r]+\\s*)?-(?<amount>[\\d,]+\\.\\d{2})(?:[\\s\\S]*?支付时间[:：]?\\s*(?<time>\\d{4}[年\\-/]\\d{1,2}[月\\-/]\\d{1,2}日?\\s+\\d{2}:\\d{2}(?::\\d{2})?))?(?:[\\s\\S]*?(?:支付方式|付款方式)[:：]?\\s*[^\\n]*?(?<cardTail>\\d{4})[)）]?)?(?:[\\s\\S]*?交易单号[:：]?\\s*(?<orderNo>\\d+))?",
+                defaultCategory: "未分类"
+            ),
+            RegexRule(
                 ruleKey: "wechat_bill_detail_01",
                 name: "微信账单详情(支出)",
                 source: .bill,
@@ -661,6 +673,18 @@ enum DefaultRules {
                 keywords: ["支付成功"],
                 excludeKeywords: ["退款"],
                 pattern: "(?:支付成功|付款成功).*?¥?(?<amount>[\\d,]+\\.\\d{2})(?:.*?收款方[:：]?\\s*(?<merchant>[^\\n]+))?",
+                defaultCategory: "未分类"
+            ),
+            RegexRule(
+                ruleKey: "alipay_bill_detail_card_01",
+                name: "支付宝账单详情(含付款卡号)",
+                source: .bill,
+                direction: .expense,
+                platform: "支付宝",
+                priority: 118,
+                keywords: ["账单详情", "付款方式"],
+                excludeKeywords: ["退款成功", "微信支付", "财付通", "零钱通"],
+                pattern: "-(?<amount>[\\d,]+\\.\\d{2})(?:[\\s\\S]*?支付时间[:：]?\\s*(?<time>\\d{4}-\\d{2}-\\d{2}\\s+\\d{2}:\\d{2}(?::\\d{2})?))?(?:[\\s\\S]*?付款方式[:：]?\\s*[^\\n]*?(?<cardTail>\\d{4})[)）]?)?(?:[\\s\\S]*?(?:收款方全称|商户全称|商品说明)[:：]?\\s*(?<merchant>[^\\n]+))?",
                 defaultCategory: "未分类"
             ),
             RegexRule(

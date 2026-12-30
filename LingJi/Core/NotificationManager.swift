@@ -24,7 +24,7 @@ enum NotificationManager {
     static func sendBillRecorded(bill: BillRecord, sourceLabel: String, learnedRuleName: String? = nil, suggestedAccountName: String? = nil, needsAccountSelection: Bool = false) {
         let content = UNMutableNotificationContent()
         let sign = bill.direction == .income ? "+" : "-"
-        content.title = bill.source == .ai ? "AI 兜底已记账" : "已自动记账（\(sourceLabel)）"
+        content.title = bill.source == .ai ? "AI识别记账成功" : "已自动记账（\(sourceLabel)）"
         var suffix = learnedRuleName.map { "\n已自动学习新规则「\($0)」" } ?? ""
         if let suggestedAccountName {
             suffix += "\n发现未添加账户「\(suggestedAccountName)」，打开灵记可一键添加"

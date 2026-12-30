@@ -36,7 +36,7 @@ enum BillSource: String, Codable, CaseIterable, Identifiable {
         case .bill: return "账单页"
         case .order: return "订单页"
         case .ocr: return "OCR"
-        case .ai: return "AI兜底"
+        case .ai: return "AI识别"
         case .manual: return "手动"
         }
     }
