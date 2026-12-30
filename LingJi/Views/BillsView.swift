@@ -359,6 +359,15 @@ struct BillsView: View {
         }
     }
 
+    private func unmatchedRefundCandidateCount(for bill: BillRecord) -> Int {
+        bills.filter {
+            $0.id != bill.id &&
+            $0.direction == .expense &&
+            $0.refundedByBillId == nil &&
+            abs($0.amount - bill.amount) < 0.015
+        }.count
+    }
+
     private func billRow(_ bill: BillRecord) -> some View {
         let meta = CategoryMeta.meta(for: bill.category, direction: bill.direction)
         return HStack(spacing: 12) {
@@ -410,12 +419,7 @@ struct BillsView: View {
                             .foregroundStyle(tint)
                             .clipShape(Capsule())
                     } else if bill.isRefundEntry && bill.refundsBillId == nil {
-                        let matchCount = allBills.filter {
-                            $0.id != bill.id &&
-                            $0.direction == .expense &&
-                            $0.refundedByBillId == nil &&
-                            abs($0.amount - bill.amount) < 0.015
-                        }.count
+                        let matchCount = unmatchedRefundCandidateCount(for: bill)
                         if matchCount > 0 {
                             Text(matchCount > 1 ? "待手选(\(matchCount))" : "待关联原单")
                                 .font(.system(size: 10, weight: .semibold))
