@@ -485,30 +485,143 @@ enum BillDetailEnricher {
     }
 
     static func bestPaymentDate(rawText: String, timeRaw: String) -> Date? {
-        let candidates: [String]
-        if !timeRaw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            candidates = [timeRaw, rawText]
-        } else {
-            candidates = [rawText]
-        }
-        let pattern = #"(20\d{2}[-/]\d{1,2}[-/]\d{1,2}\s+\d{1,2}:\d{2}(?::\d{2})?)"#
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
-        let df = DateFormatter()
-        df.locale = Locale(identifier: "en_US_POSIX")
-        let formats = ["yyyy-MM-dd HH:mm:ss", "yyyy年MM月dd日 HH:mm:ss", "yyyy年M月d日 HH:mm:ss", "yyyy年M月d日 HH:mm", "yyyy-MM-dd HH:mm", "yyyy/MM/dd HH:mm:ss", "yyyy/MM/dd HH:mm"]
+        let cal = Calendar.current
+        let currentYear = cal.component(.year, from: Date())
+        let minYear = 2015
+        let maxYear = currentYear + 1
 
-        for text in candidates {
-            let ns = text as NSString
-            if let match = regex.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)) {
-                let dateStr = ns.substring(with: match.range(at: 1))
-                for fmt in formats {
-                    df.dateFormat = fmt
-                    if let d = df.date(from: dateStr) {
-                        return d
+        func normalizeTimeText(_ input: String) -> String {
+            var s = input
+                .replacingOccurrences(of: "：", with: ":")
+                .replacingOccurrences(of: "／", with: "/")
+                .replacingOccurrences(of: "－", with: "-")
+                .replacingOccurrences(of: "T", with: " ")
+                .replacingOccurrences(of: "\r\n", with: "\n")
+            // Collapse spaces around Chinese date/time units
+            for (pat, rep) in [
+                (#"\s*年\s*"#, "年"),
+                (#"\s*月\s*"#, "月"),
+                (#"\s*日\s*"#, "日"),
+                (#"\s*:\s*"#, ":"),
+                (#"\s*时\s*"#, ":"),
+                (#"\s*分\s*"#, ":"),
+                (#"\s*秒"#, "")
+            ] {
+                if let re = try? NSRegularExpression(pattern: pat) {
+                    s = re.stringByReplacingMatches(in: s, range: NSRange(location: 0, length: (s as NSString).length), withTemplate: rep)
+                }
+            }
+            // Strip trailing colon created by "XX时XX分" without seconds
+            s = s.replacingOccurrences(of: #":(?=\s|$|\D)"#, with: "", options: .regularExpression)
+            return s
+        }
+
+        func isPlausible(_ date: Date) -> Bool {
+            let y = cal.component(.year, from: date)
+            return y >= minYear && y <= maxYear
+        }
+
+        func parseFullDate(from text: String) -> Date? {
+            let norm = normalizeTimeText(text)
+            let ns = norm as NSString
+
+            // 1) Full year + month + day + hour:min(:sec) — supports 年/月/日, -, /, .
+            let fullPattern = #"(20\d{2})(?:年|[-/.])(\d{1,2})(?:月|[-/.])(\d{1,2})日?\s*(\d{1,2}):(\d{2})(?::(\d{2}))?"#
+            if let re = try? NSRegularExpression(pattern: fullPattern),
+               let m = re.firstMatch(in: norm, range: NSRange(location: 0, length: ns.length)) {
+                var c = DateComponents()
+                c.year = Int(ns.substring(with: m.range(at: 1)))
+                c.month = Int(ns.substring(with: m.range(at: 2)))
+                c.day = Int(ns.substring(with: m.range(at: 3)))
+                c.hour = Int(ns.substring(with: m.range(at: 4)))
+                c.minute = Int(ns.substring(with: m.range(at: 5)))
+                c.second = m.range(at: 6).location != NSNotFound ? Int(ns.substring(with: m.range(at: 6))) : 0
+                if let y = c.year, y >= minYear, y <= maxYear,
+                   let mo = c.month, (1...12).contains(mo),
+                   let da = c.day, (1...31).contains(da),
+                   let hr = c.hour, (0...23).contains(hr),
+                   let mi = c.minute, (0...59).contains(mi),
+                   let d = cal.date(from: c), isPlausible(d) {
+                    return d
+                }
+            }
+
+            // 2) Month + day + hour:min(:sec) without year (common in bank SMS)
+            let mdTimePattern = #"(?<!\d)(\d{1,2})(?:月|[-/])(\d{1,2})日?\s*(\d{1,2}):(\d{2})(?::(\d{2}))?"#
+            if let re = try? NSRegularExpression(pattern: mdTimePattern),
+               let m = re.firstMatch(in: norm, range: NSRange(location: 0, length: ns.length)) {
+                let mo = Int(ns.substring(with: m.range(at: 1))) ?? 0
+                let da = Int(ns.substring(with: m.range(at: 2))) ?? 0
+                let hr = Int(ns.substring(with: m.range(at: 3))) ?? -1
+                let mi = Int(ns.substring(with: m.range(at: 4))) ?? -1
+                let sec = m.range(at: 5).location != NSNotFound ? (Int(ns.substring(with: m.range(at: 5))) ?? 0) : 0
+                if (1...12).contains(mo), (1...31).contains(da), (0...23).contains(hr), (0...59).contains(mi) {
+                    var c = DateComponents()
+                    c.year = currentYear
+                    c.month = mo
+                    c.day = da
+                    c.hour = hr
+                    c.minute = mi
+                    c.second = sec
+                    if var d = cal.date(from: c) {
+                        // If more than 2 days in the future, it's likely from last year
+                        if d.timeIntervalSinceNow > 2 * 86400 {
+                            c.year = currentYear - 1
+                            if let prev = cal.date(from: c) { d = prev }
+                        }
+                        if isPlausible(d) { return d }
                     }
                 }
             }
+
+            // 3) Full date only (fallback when screenshot hides clock time)
+            let dateOnlyPattern = #"(20\d{2})(?:年|[-/.])(\d{1,2})(?:月|[-/.])(\d{1,2})日?(?!\d)"#
+            if let re = try? NSRegularExpression(pattern: dateOnlyPattern),
+               let m = re.firstMatch(in: norm, range: NSRange(location: 0, length: ns.length)) {
+                var c = DateComponents()
+                c.year = Int(ns.substring(with: m.range(at: 1)))
+                c.month = Int(ns.substring(with: m.range(at: 2)))
+                c.day = Int(ns.substring(with: m.range(at: 3)))
+                c.hour = 12
+                c.minute = 0
+                c.second = 0
+                if let y = c.year, y >= minYear, y <= maxYear,
+                   let mo = c.month, (1...12).contains(mo),
+                   let da = c.day, (1...31).contains(da),
+                   let d = cal.date(from: c), isPlausible(d) {
+                    return d
+                }
+            }
+
+            return nil
         }
-        return nil
+
+        // Tier 1: explicit captured timeRaw
+        let trimmedRaw = timeRaw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedRaw.isEmpty, let d = parseFullDate(from: trimmedRaw) {
+            return d
+        }
+
+        // Tier 2: labeled payment-time lines across all major platforms (same line or next line for split-column OCR)
+        let timeLabels = [
+            "支付时间", "付款时间", "交易时间", "成交时间", "入账时间", "扣款时间",
+            "退款时间", "到账时间", "消费时间", "转账时间", "收款时间", "下单时间",
+            "创建时间", "订单时间"
+        ]
+        let lines = rawText
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .components(separatedBy: "\n")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        for (idx, line) in lines.enumerated() {
+            if let label = timeLabels.first(where: { line.contains($0) }) {
+                let after = line.components(separatedBy: label).dropFirst().joined(separator: " ")
+                if let d = parseFullDate(from: after) { return d }
+                if idx + 1 < lines.count, let d = parseFullDate(from: lines[idx + 1]) { return d }
+            }
+        }
+
+        // Tier 3: full rawText scan
+        return parseFullDate(from: rawText)
     }
 }

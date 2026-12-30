@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import UIKit
 
 struct AccountsView: View {
     @Environment(\.modelContext) private var context
@@ -21,6 +22,7 @@ struct AccountsView: View {
     }
 
     @State private var editorTarget: AccountEditorTarget? = nil
+    @State private var viewingAccount: Account? = nil
     @AppStorage("accounts_hide_balances") private var hideBalances = false
 
     private var totalAssets: Double {
@@ -104,6 +106,9 @@ struct AccountsView: View {
                             .font(.title3)
                     }
                 }
+            }
+            .navigationDestination(item: $viewingAccount) { acc in
+                AccountBillsDetailView(account: acc)
             }
             .sheet(item: $editorTarget) { target in
                 switch target {
@@ -193,15 +198,20 @@ struct AccountsView: View {
             LiquidGlassContainerView(spacing: 8) {
                 VStack(spacing: 8) {
                     ForEach(items, id: \.id) { acc in
-                        Button {
-                            editorTarget = .edit(acc)
-                        } label: {
+                        SwipeableAccountRow(
+                            onTap: {
+                                viewingAccount = acc
+                            },
+                            onEdit: {
+                                editorTarget = .edit(acc)
+                            },
+                            onConfirmDelete: {
+                                context.delete(acc)
+                                try? context.save()
+                            }
+                        ) {
                             accountRow(acc)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .liquidGlassInteractive(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                                .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                         }
-                        .buttonStyle(.plain)
                     }
                 }
             }
@@ -887,5 +897,325 @@ struct PlatformPickerSheet: View {
             .padding(.vertical, 2)
         }
         .buttonStyle(.plain)
+    }
+}
+
+private struct SwipeableAccountRow<Content: View>: View {
+    let onTap: () -> Void
+    let onEdit: () -> Void
+    let onConfirmDelete: () -> Void
+    @ViewBuilder let content: () -> Content
+
+    @State private var isOpen = false
+    @State private var isConfirmingDelete = false
+
+    private var deleteButtonWidth: CGFloat { isConfirmingDelete ? 80 : 62 }
+
+    var body: some View {
+        let cardShape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        LiquidGlassContainerView(spacing: 8) {
+            HStack(spacing: isOpen ? 8 : 0) {
+                content()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .liquidGlassInteractive(in: cardShape)
+                    .contentShape(cardShape)
+                    .overlay(
+                        HorizontalSwipeDetector(
+                            onTap: {
+                                if isOpen {
+                                    close()
+                                } else {
+                                    onTap()
+                                }
+                            },
+                            onSwipeLeft: {
+                                withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
+                                    isOpen = true
+                                }
+                            },
+                            onSwipeRight: {
+                                if isOpen { close() }
+                            }
+                        )
+                    )
+
+                if isOpen {
+                    HStack(spacing: 6) {
+                        Button {
+                            close()
+                            onEdit()
+                        } label: {
+                            VStack(spacing: 3) {
+                                Image(systemName: "pencil")
+                                    .font(.system(size: 15, weight: .semibold))
+                                Text("编辑")
+                                    .font(.caption2.weight(.semibold))
+                            }
+                            .foregroundStyle(.white)
+                            .frame(width: 60)
+                            .frame(maxHeight: .infinity)
+                            .liquidGlassInteractive(in: cardShape, tint: Color.accentColor)
+                            .contentShape(cardShape)
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            if isConfirmingDelete {
+                                let gen = UINotificationFeedbackGenerator()
+                                gen.notificationOccurred(.success)
+                                close()
+                                onConfirmDelete()
+                            } else {
+                                let gen = UIImpactFeedbackGenerator(style: .medium)
+                                gen.impactOccurred()
+                                withAnimation(.spring(response: 0.26, dampingFraction: 0.84)) {
+                                    isConfirmingDelete = true
+                                }
+                            }
+                        } label: {
+                            VStack(spacing: 3) {
+                                Image(systemName: isConfirmingDelete ? "trash.fill" : "trash")
+                                    .font(.system(size: 15, weight: .semibold))
+                                Text(isConfirmingDelete ? "确认删除" : "删除")
+                                    .font(.caption2.weight(.semibold))
+                            }
+                            .foregroundStyle(.white)
+                            .frame(width: deleteButtonWidth)
+                            .frame(maxHeight: .infinity)
+                            .liquidGlassInteractive(
+                                in: cardShape,
+                                tint: isConfirmingDelete ? Color(red: 0.85, green: 0.12, blue: 0.16) : .red
+                            )
+                            .contentShape(cardShape)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
+            }
+        }
+    }
+
+    private func close() {
+        withAnimation(.spring(response: 0.26, dampingFraction: 0.86)) {
+            isOpen = false
+            isConfirmingDelete = false
+        }
+    }
+}
+
+private struct AccountBillsDetailView: View {
+    @Environment(\.modelContext) private var context
+    @Query(sort: \BillRecord.date, order: .reverse) private var allBills: [BillRecord]
+    @Query(sort: \Account.createdAt) private var accounts: [Account]
+    @AppStorage("billing_month_start_day") private var billingMonthStartDay: Int = 1
+
+    let account: Account
+
+    @State private var editingBill: BillRecord? = nil
+    @State private var expandedMonths: Set<String> = []
+
+    private var accountBills: [BillRecord] {
+        allBills.filter { $0.accountId == account.id }
+    }
+
+    private var monthGroups: [MonthBillGroup] {
+        let cal = Calendar.current
+        var bucket: [String: (anchor: Date, title: String, items: [BillRecord])] = [:]
+        for bill in accountBills {
+            let anchor = BillingPeriod.anchorMonth(containing: bill.date, startDay: billingMonthStartDay)
+            let p = BillingPeriod(anchorMonth: anchor, startDay: billingMonthStartDay)
+            let comps = cal.dateComponents([.year, .month], from: anchor)
+            let key = String(format: "%04d-%02d", comps.year ?? 0, comps.month ?? 0)
+            if var existing = bucket[key] {
+                existing.items.append(bill)
+                bucket[key] = existing
+            } else {
+                bucket[key] = (anchor, p.title, [bill])
+            }
+        }
+        return bucket
+            .map { MonthBillGroup(key: $0.key, anchorMonth: $0.value.anchor, title: $0.value.title, items: $0.value.items) }
+            .sorted { $0.anchorMonth > $1.anchorMonth }
+    }
+
+    private var totalExpense: Double {
+        accountBills.filter { $0.direction == .expense }.reduce(0) { $0 + $1.effectiveCNYAmount }
+    }
+
+    private var totalIncome: Double {
+        accountBills.filter { $0.direction == .income }.reduce(0) { $0 + $1.effectiveCNYAmount }
+    }
+
+    private func dayHeaderTitle(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "zh_CN")
+        f.dateFormat = "M月d日 EEEE"
+        return f.string(from: date)
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 12) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("共 \(monthGroups.count) 个月 · \(accountBills.count) 笔")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.secondary)
+                        Text("当前余额 ¥\(account.balance, specifier: "%.2f")")
+                            .font(.caption)
+                            .foregroundStyle(account.balance < 0 ? .red : .secondary)
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 3) {
+                        Text("支 ¥\(totalExpense, specifier: "%.2f")")
+                            .font(.subheadline.bold())
+                            .foregroundStyle(.primary)
+                        Text("收 ¥\(totalIncome, specifier: "%.2f")")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.green)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .liquidGlassCard(cornerRadius: 18)
+
+                if monthGroups.isEmpty {
+                    ContentUnavailableView("该账户暂无关联账单", systemImage: "tray")
+                        .padding(.top, 48)
+                } else {
+                    ForEach(monthGroups) { group in
+                        let isExpanded = expandedMonths.contains(group.key)
+                        VStack(spacing: 10) {
+                            Button {
+                                withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
+                                    if isExpanded {
+                                        expandedMonths.remove(group.key)
+                                    } else {
+                                        expandedMonths.insert(group.key)
+                                    }
+                                }
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.secondary)
+                                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(group.title)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(.primary)
+                                        Text("\(group.items.count) 笔")
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    }
+
+                                    Spacer()
+
+                                    Text("¥\(group.total, specifier: "%.2f")")
+                                        .font(.subheadline.bold())
+                                        .foregroundStyle(.primary)
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 14)
+                                .liquidGlassInteractive(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                                .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+
+                            if isExpanded {
+                                VStack(spacing: 10) {
+                                    ForEach(group.dayGroups, id: \.0) { day, items in
+                                        let dayOut = items.filter { $0.direction == .expense }.reduce(0) { $0 + $1.effectiveCNYAmount }
+                                        let dayIn = items.filter { $0.direction == .income }.reduce(0) { $0 + $1.effectiveCNYAmount }
+                                        VStack(alignment: .leading, spacing: 8) {
+                                            HStack {
+                                                Text("\(dayHeaderTitle(day)) · \(items.count) 笔")
+                                                    .font(.caption.weight(.semibold))
+                                                    .foregroundStyle(.secondary)
+                                                Spacer()
+                                                if dayOut > 0 {
+                                                    Text("支 ¥\(dayOut, specifier: "%.2f")")
+                                                        .font(.caption)
+                                                        .foregroundStyle(.secondary)
+                                                }
+                                                if dayIn > 0 {
+                                                    Text("收 ¥\(dayIn, specifier: "%.2f")")
+                                                        .font(.caption)
+                                                        .foregroundStyle(.green)
+                                                }
+                                            }
+                                            .padding(.horizontal, 6)
+
+                                            ForEach(items) { bill in
+                                                SwipeToDeleteBillRow(
+                                                    onTap: {
+                                                        editingBill = bill
+                                                    },
+                                                    onConfirmDelete: {
+                                                        BookkeepingCoordinator.deleteBill(bill, context: context)
+                                                    }
+                                                ) {
+                                                    accountBillRow(bill)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                .transition(.opacity.combined(with: .move(edge: .top)))
+                            }
+                        }
+                    }
+                }
+            }
+            .padding()
+            .padding(.bottom, 108)
+        }
+        .background(LiquidAmbientBackground())
+        .scrollContentBackground(.hidden)
+        .navigationTitle(account.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $editingBill) { bill in
+            BillEditorSheet(existing: bill, accounts: accounts)
+        }
+    }
+
+    private func accountBillRow(_ bill: BillRecord) -> some View {
+        let meta = CategoryMeta.meta(for: bill.category, direction: bill.direction)
+        return HStack(spacing: 12) {
+            Image(systemName: meta.sfSymbol)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Color(hex: meta.colorHex))
+                .frame(width: 38, height: 38)
+                .background(Color(hex: meta.colorHex).opacity(0.14))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(bill.merchant)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                if !bill.note.isEmpty {
+                    Text(bill.note)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Text("\(bill.category) · \(bill.date.formatted(date: .omitted, time: .shortened))")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 8)
+
+            Text("\(bill.direction == .income ? "+" : "-")¥\(bill.effectiveCNYAmount, specifier: "%.2f")")
+                .font(.subheadline.bold())
+                .foregroundStyle(bill.direction == .income ? .green : .primary)
+                .fixedSize(horizontal: true, vertical: false)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
     }
 }

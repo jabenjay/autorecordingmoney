@@ -564,15 +564,15 @@ struct SwipeToDeleteBillRow<Content: View>: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .liquidGlassInteractive(in: cardShape)
                     .contentShape(cardShape)
-                    .onTapGesture {
-                        if isOpen {
-                            close()
-                        } else {
-                            onTap()
-                        }
-                    }
                     .overlay(
                         HorizontalSwipeDetector(
+                            onTap: {
+                                if isOpen {
+                                    close()
+                                } else {
+                                    onTap()
+                                }
+                            },
                             onSwipeLeft: {
                                 withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
                                     isOpen = true
@@ -631,12 +631,13 @@ struct SwipeToDeleteBillRow<Content: View>: View {
     }
 }
 
-private struct HorizontalSwipeDetector: UIViewRepresentable {
+struct HorizontalSwipeDetector: UIViewRepresentable {
+    var onTap: (() -> Void)? = nil
     let onSwipeLeft: () -> Void
     let onSwipeRight: () -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onSwipeLeft: onSwipeLeft, onSwipeRight: onSwipeRight)
+        Coordinator(onTap: onTap, onSwipeLeft: onSwipeLeft, onSwipeRight: onSwipeRight)
     }
 
     func makeUIView(context: Context) -> UIView {
@@ -647,31 +648,44 @@ private struct HorizontalSwipeDetector: UIViewRepresentable {
         pan.cancelsTouchesInView = false
         pan.delaysTouchesBegan = false
         view.addGestureRecognizer(pan)
+
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
+        tap.cancelsTouchesInView = false
+        tap.require(toFail: pan)
+        view.addGestureRecognizer(tap)
         return view
     }
 
     func updateUIView(_ uiView: UIView, context: Context) {
+        context.coordinator.onTap = onTap
         context.coordinator.onSwipeLeft = onSwipeLeft
         context.coordinator.onSwipeRight = onSwipeRight
     }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var onTap: (() -> Void)?
         var onSwipeLeft: () -> Void
         var onSwipeRight: () -> Void
 
-        init(onSwipeLeft: @escaping () -> Void, onSwipeRight: @escaping () -> Void) {
+        init(onTap: (() -> Void)?, onSwipeLeft: @escaping () -> Void, onSwipeRight: @escaping () -> Void) {
+            self.onTap = onTap
             self.onSwipeLeft = onSwipeLeft
             self.onSwipeRight = onSwipeRight
         }
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
+            guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return true }
             let vel = pan.velocity(in: pan.view)
             return abs(vel.x) > abs(vel.y) * 1.4 && abs(vel.x) > 12
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
             true
+        }
+
+        @objc func handleTap(_ tap: UITapGestureRecognizer) {
+            guard tap.state == .ended else { return }
+            onTap?()
         }
 
         @objc func handlePan(_ pan: UIPanGestureRecognizer) {

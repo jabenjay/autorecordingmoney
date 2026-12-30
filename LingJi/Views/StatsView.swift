@@ -235,7 +235,7 @@ struct StatsView: View {
 }
 
 @MainActor
-private struct MonthBillGroup: Identifiable {
+struct MonthBillGroup: Identifiable {
     let key: String
     let anchorMonth: Date
     let title: String
