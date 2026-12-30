@@ -553,79 +553,84 @@ struct SwipeToDeleteBillRow<Content: View>: View {
 
     @State private var isOpen = false
     @State private var isConfirming = false
+    @Namespace private var glassNS
 
-    private var deleteButtonWidth: CGFloat { isConfirming ? 92 : 72 }
+    private var deleteButtonWidth: CGFloat { isConfirming ? 88 : 70 }
+    private var gapToCard: CGFloat { 10 }
 
     var body: some View {
         let cardShape = RoundedRectangle(cornerRadius: 20, style: .continuous)
-        let revealWidth = deleteButtonWidth + 8
-        ZStack(alignment: .trailing) {
-            if isOpen {
-                Button {
-                    if isConfirming {
-                        let gen = UINotificationFeedbackGenerator()
-                        gen.notificationOccurred(.success)
-                        close()
-                        onConfirmDelete()
-                    } else {
-                        let gen = UIImpactFeedbackGenerator(style: .medium)
-                        gen.impactOccurred()
-                        withAnimation(.spring(response: 0.26, dampingFraction: 0.84)) {
-                            isConfirming = true
-                        }
-                    }
-                } label: {
-                    VStack(spacing: 3) {
-                        Image(systemName: isConfirming ? "trash.fill" : "trash")
-                            .font(.system(size: 16, weight: .semibold))
-                        Text(isConfirming ? "确认删除" : "删除")
-                            .font(.caption2.weight(.semibold))
-                    }
-                    .foregroundStyle(.white)
-                    .frame(width: deleteButtonWidth)
-                    .frame(maxHeight: .infinity)
-                    .background(
-                        isConfirming ? Color(red: 0.85, green: 0.12, blue: 0.16) : Color.red,
-                        in: cardShape
-                    )
+        let revealWidth = deleteButtonWidth + gapToCard
+        LiquidGlassContainerView(spacing: 16) {
+            ZStack(alignment: .trailing) {
+                content()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .liquidGlassInteractive(in: cardShape)
+                    .liquidGlassIdentity("bill-card", in: glassNS)
                     .contentShape(cardShape)
-                }
-                .buttonStyle(.plain)
-                .transition(.opacity)
-            }
-
-            content()
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .liquidGlassInteractive(in: cardShape)
-                .contentShape(cardShape)
-                .offset(x: isOpen ? -revealWidth : 0)
-                .overlay(
-                    HorizontalSwipeDetector(
-                        onTap: {
-                            if isOpen {
-                                close()
-                            } else {
-                                onTap()
+                    .offset(x: isOpen ? -revealWidth : 0)
+                    .overlay(
+                        HorizontalSwipeDetector(
+                            onTap: {
+                                if isOpen {
+                                    close()
+                                } else {
+                                    onTap()
+                                }
+                            },
+                            onSwipeLeft: {
+                                withAnimation(.spring(response: 0.36, dampingFraction: 0.78)) {
+                                    isOpen = true
+                                }
+                            },
+                            onSwipeRight: {
+                                if isOpen { close() }
                             }
-                        },
-                        onSwipeLeft: {
-                            withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
-                                isOpen = true
-                            }
-                        },
-                        onSwipeRight: {
-                            if isOpen { close() }
-                        }
+                        )
                     )
-                )
+                    .zIndex(1)
+
+                if isOpen {
+                    Button {
+                        if isConfirming {
+                            let gen = UINotificationFeedbackGenerator()
+                            gen.notificationOccurred(.success)
+                            close()
+                            onConfirmDelete()
+                        } else {
+                            let gen = UIImpactFeedbackGenerator(style: .medium)
+                            gen.impactOccurred()
+                            withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
+                                isConfirming = true
+                            }
+                        }
+                    } label: {
+                        VStack(spacing: 3) {
+                            Image(systemName: isConfirming ? "trash.fill" : "trash")
+                                .font(.system(size: 16, weight: .semibold))
+                            Text(isConfirming ? "确认删除" : "删除")
+                                .font(.caption2.weight(.semibold))
+                        }
+                        .foregroundStyle(.white)
+                        .frame(width: deleteButtonWidth)
+                        .frame(maxHeight: .infinity)
+                        .liquidGlassInteractive(
+                            in: cardShape,
+                            tint: isConfirming ? Color(red: 0.85, green: 0.12, blue: 0.16) : .red
+                        )
+                        .liquidGlassIdentity("bill-delete", in: glassNS)
+                        .liquidGlassMorphTransition()
+                        .contentShape(cardShape)
+                    }
+                    .buttonStyle(.plain)
+                    .zIndex(2)
+                }
+            }
         }
-        .clipShape(cardShape)
-        .animation(.spring(response: 0.28, dampingFraction: 0.84), value: isOpen)
-        .animation(.spring(response: 0.26, dampingFraction: 0.84), value: isConfirming)
     }
 
     private func close() {
-        withAnimation(.spring(response: 0.26, dampingFraction: 0.85)) {
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
             isOpen = false
             isConfirming = false
         }

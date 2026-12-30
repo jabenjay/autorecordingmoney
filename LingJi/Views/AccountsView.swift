@@ -908,99 +908,111 @@ private struct SwipeableAccountRow<Content: View>: View {
 
     @State private var isOpen = false
     @State private var isConfirmingDelete = false
+    @Namespace private var glassNS
 
     private var editButtonWidth: CGFloat { 60 }
     private var deleteButtonWidth: CGFloat { isConfirmingDelete ? 80 : 62 }
-    private var revealWidth: CGFloat { editButtonWidth + 6 + deleteButtonWidth + 8 }
+    private var actionSpacing: CGFloat { 8 }
+    private var gapToCard: CGFloat { 10 }
+    private var revealWidth: CGFloat { editButtonWidth + actionSpacing + deleteButtonWidth + gapToCard }
 
     var body: some View {
         let cardShape = RoundedRectangle(cornerRadius: 20, style: .continuous)
-        ZStack(alignment: .trailing) {
-            if isOpen {
-                HStack(spacing: 6) {
-                    Button {
-                        isOpen = false
-                        isConfirmingDelete = false
-                        onEdit()
-                    } label: {
-                        VStack(spacing: 3) {
-                            Image(systemName: "pencil")
-                                .font(.system(size: 15, weight: .semibold))
-                            Text("编辑")
-                                .font(.caption2.weight(.semibold))
-                        }
-                        .foregroundStyle(.white)
-                        .frame(width: editButtonWidth)
-                        .frame(maxHeight: .infinity)
-                        .background(Color.accentColor, in: cardShape)
-                        .contentShape(cardShape)
-                    }
-                    .buttonStyle(.plain)
-
-                    Button {
-                        if isConfirmingDelete {
-                            let gen = UINotificationFeedbackGenerator()
-                            gen.notificationOccurred(.success)
-                            close()
-                            onConfirmDelete()
-                        } else {
-                            let gen = UIImpactFeedbackGenerator(style: .medium)
-                            gen.impactOccurred()
-                            withAnimation(.spring(response: 0.26, dampingFraction: 0.84)) {
-                                isConfirmingDelete = true
+        LiquidGlassContainerView(spacing: 16) {
+            ZStack(alignment: .trailing) {
+                content()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .liquidGlassInteractive(in: cardShape)
+                    .liquidGlassIdentity("account-card", in: glassNS)
+                    .contentShape(cardShape)
+                    .offset(x: isOpen ? -revealWidth : 0)
+                    .overlay(
+                        HorizontalSwipeDetector(
+                            onTap: {
+                                if isOpen {
+                                    close()
+                                } else {
+                                    onTap()
+                                }
+                            },
+                            onSwipeLeft: {
+                                withAnimation(.spring(response: 0.36, dampingFraction: 0.78)) {
+                                    isOpen = true
+                                }
+                            },
+                            onSwipeRight: {
+                                if isOpen { close() }
                             }
-                        }
-                    } label: {
-                        VStack(spacing: 3) {
-                            Image(systemName: isConfirmingDelete ? "trash.fill" : "trash")
-                                .font(.system(size: 15, weight: .semibold))
-                            Text(isConfirmingDelete ? "确认删除" : "删除")
-                                .font(.caption2.weight(.semibold))
-                        }
-                        .foregroundStyle(.white)
-                        .frame(width: deleteButtonWidth)
-                        .frame(maxHeight: .infinity)
-                        .background(
-                            isConfirmingDelete ? Color(red: 0.85, green: 0.12, blue: 0.16) : Color.red,
-                            in: cardShape
                         )
-                        .contentShape(cardShape)
-                    }
-                    .buttonStyle(.plain)
-                }
-                .transition(.opacity)
-            }
-
-            content()
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .liquidGlassInteractive(in: cardShape)
-                .contentShape(cardShape)
-                .offset(x: isOpen ? -revealWidth : 0)
-                .overlay(
-                    HorizontalSwipeDetector(
-                        onTap: {
-                            if isOpen {
-                                close()
-                            } else {
-                                onTap()
-                            }
-                        },
-                        onSwipeLeft: {
-                            withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
-                                isOpen = true
-                            }
-                        },
-                        onSwipeRight: {
-                            if isOpen { close() }
-                        }
                     )
-                )
+                    .zIndex(1)
+
+                if isOpen {
+                    HStack(spacing: actionSpacing) {
+                        Button {
+                            let generator = UIImpactFeedbackGenerator(style: .light)
+                            generator.impactOccurred()
+                            isOpen = false
+                            isConfirmingDelete = false
+                            onEdit()
+                        } label: {
+                            VStack(spacing: 3) {
+                                Image(systemName: "pencil")
+                                    .font(.system(size: 15, weight: .semibold))
+                                Text("编辑")
+                                    .font(.caption2.weight(.semibold))
+                            }
+                            .foregroundStyle(.white)
+                            .frame(width: editButtonWidth)
+                            .frame(maxHeight: .infinity)
+                            .liquidGlassInteractive(in: cardShape, tint: Color.accentColor)
+                            .liquidGlassIdentity("account-edit", in: glassNS)
+                            .liquidGlassMorphTransition()
+                            .contentShape(cardShape)
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            if isConfirmingDelete {
+                                let gen = UINotificationFeedbackGenerator()
+                                gen.notificationOccurred(.success)
+                                close()
+                                onConfirmDelete()
+                            } else {
+                                let gen = UIImpactFeedbackGenerator(style: .medium)
+                                gen.impactOccurred()
+                                withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
+                                    isConfirmingDelete = true
+                                }
+                            }
+                        } label: {
+                            VStack(spacing: 3) {
+                                Image(systemName: isConfirmingDelete ? "trash.fill" : "trash")
+                                    .font(.system(size: 15, weight: .semibold))
+                                Text(isConfirmingDelete ? "确认删除" : "删除")
+                                    .font(.caption2.weight(.semibold))
+                            }
+                            .foregroundStyle(.white)
+                            .frame(width: deleteButtonWidth)
+                            .frame(maxHeight: .infinity)
+                            .liquidGlassInteractive(
+                                in: cardShape,
+                                tint: isConfirmingDelete ? Color(red: 0.85, green: 0.12, blue: 0.16) : .red
+                            )
+                            .liquidGlassIdentity("account-delete", in: glassNS)
+                            .liquidGlassMorphTransition()
+                            .contentShape(cardShape)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .zIndex(2)
+                }
+            }
         }
-        .clipShape(cardShape)
     }
 
     private func close() {
-        withAnimation(.spring(response: 0.26, dampingFraction: 0.86)) {
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
             isOpen = false
             isConfirmingDelete = false
         }

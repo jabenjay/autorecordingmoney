@@ -399,3 +399,35 @@ extension View {
             .background(LiquidAmbientBackground())
     }
 }
+
+extension View {
+    /// Assigns a native iOS 26 Liquid Glass identity inside a `GlassEffectContainer`
+    /// so sibling glass lenses morph and separate cleanly without tint bleeding.
+    @ViewBuilder
+    func liquidGlassIdentity<ID: Hashable & Sendable>(_ id: ID, in namespace: Namespace.ID) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            self.glassEffectID(id, in: namespace)
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
+
+    /// Applies the native iOS 26 matched-geometry Liquid Glass transition
+    /// so revealed action buttons pull apart with native sticky/gooey physics.
+    @ViewBuilder
+    func liquidGlassMorphTransition() -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            self.glassEffectTransition(.matchedGeometry)
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
+}
