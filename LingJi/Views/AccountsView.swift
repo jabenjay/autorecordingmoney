@@ -190,21 +190,21 @@ struct AccountsView: View {
             }
             .padding(.horizontal, 4)
 
-            VStack(spacing: 0) {
-                ForEach(Array(items.enumerated()), id: \.element.id) { idx, acc in
-                    Button {
-                        editorTarget = .edit(acc)
-                    } label: {
-                        accountRow(acc)
-                    }
-                    .buttonStyle(.plain)
-
-                    if idx < items.count - 1 {
-                        Divider().padding(.leading, 62)
+            LiquidGlassContainerView(spacing: 8) {
+                VStack(spacing: 8) {
+                    ForEach(items, id: \.id) { acc in
+                        Button {
+                            editorTarget = .edit(acc)
+                        } label: {
+                            accountRow(acc)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .liquidGlassInteractive(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                                .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
             }
-            .liquidGlassCard(cornerRadius: 22)
         }
     }
 
@@ -399,12 +399,12 @@ struct AccountEditorSheet: View {
 
                 Section("基本信息") {
                     TextField("账户名称（如 招商银行储蓄卡 / 微信零钱）", text: $name)
-                    Picker("账户类型", selection: $type) {
-                        ForEach(AccountType.allCases) { t in
-                            Text(t.displayName).tag(t)
-                        }
-                    }
-                    .pickerStyle(.segmented)
+                    LiquidGlassSegmentedPicker(
+                        options: Array(AccountType.allCases),
+                        title: { $0.displayName },
+                        selection: $type
+                    )
+                    .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
                     VStack(alignment: .leading, spacing: 6) {
                         TextField("卡尾号（多卡共享额度可填 6315和1115/7160）", text: $tail)
                             .keyboardType(.default)
@@ -484,6 +484,7 @@ struct AccountEditorSheet: View {
                     }
                 }
             }
+            .liquidGlassFormBackground()
             .navigationTitle(existing == nil ? "添加账户" : "编辑账户")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -703,25 +704,57 @@ struct PlatformPickerSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                let wallets = filtered(PlatformIconCatalog.walletPresets)
-                if !wallets.isEmpty {
-                    Section("通用 / 电子钱包") {
-                        ForEach(wallets) { spec in
-                            row(spec)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 16) {
+                    let wallets = filtered(PlatformIconCatalog.walletPresets)
+                    if !wallets.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("通用 / 电子钱包")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 6)
+                            LiquidGlassContainerView(spacing: 8) {
+                                LazyVStack(spacing: 8) {
+                                    ForEach(wallets) { spec in
+                                        row(spec)
+                                            .padding(.horizontal, 14)
+                                            .padding(.vertical, 10)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .liquidGlassInteractive(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                    }
+                                }
+                            }
                         }
                     }
-                }
 
-                let banks = filtered(PlatformIconCatalog.bankPresets)
-                if !banks.isEmpty {
-                    Section("银行（\(banks.count) 家）") {
-                        ForEach(banks) { spec in
-                            row(spec)
+                    let banks = filtered(PlatformIconCatalog.bankPresets)
+                    if !banks.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("银行（\(banks.count) 家）")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 6)
+                            LiquidGlassContainerView(spacing: 8) {
+                                LazyVStack(spacing: 8) {
+                                    ForEach(banks) { spec in
+                                        row(spec)
+                                            .padding(.horizontal, 14)
+                                            .padding(.vertical, 10)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .liquidGlassInteractive(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                    }
+                                }
+                            }
                         }
                     }
                 }
+                .padding(.horizontal)
+                .padding(.top, 8)
+                .padding(.bottom, 32)
             }
+            .liquidGlassFormBackground()
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索银行或钱包（如 华夏、江苏、js）")
             .navigationTitle("选择银行 / 电子钱包")
             .navigationBarTitleDisplayMode(.inline)

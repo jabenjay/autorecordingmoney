@@ -153,6 +153,7 @@ struct RulesLibraryView: View {
                 }
             }
         }
+            .liquidGlassFormBackground()
             .navigationTitle("正则规则库")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

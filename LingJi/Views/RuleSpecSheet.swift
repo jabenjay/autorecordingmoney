@@ -29,6 +29,7 @@ struct RuleSpecSheet: View {
                         .textSelection(.enabled)
                 }
             }
+            .liquidGlassFormBackground()
             .navigationTitle("正则编写规范")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

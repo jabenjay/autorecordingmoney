@@ -7,6 +7,7 @@ struct SettingsHomeView: View {
     @Query private var rules: [RegexRule]
     @Query private var bills: [BillRecord]
     @Query private var merchantRules: [MerchantRule]
+    @Query private var accounts: [Account]
 
     @State private var aiEnabled = AISettings.isEnabled
     @State private var baseURL = AISettings.baseURL
@@ -22,6 +23,12 @@ struct SettingsHomeView: View {
     @StateObject private var fx = ExchangeRateService.shared
     @State private var fxStatusMessage = ""
     @AppStorage("billing_month_start_day") private var billingMonthStartDay: Int = 1
+    @AppStorage("last_manual_icloud_sync_text") private var lastSyncText: String = ""
+    @AppStorage("last_manual_icloud_pull_text") private var lastPullText: String = ""
+    @State private var isUploadingCloud = false
+    @State private var isDownloadingCloud = false
+    @State private var cloudSyncMessage = ""
+    @State private var cloudSyncOK = false
 
     private var autoBillsCount: Int {
         bills.filter { $0.source != .manual }.count
@@ -373,7 +380,79 @@ struct SettingsHomeView: View {
                             rowDivider
                             infoRow("银行短信自动化", value: "调用「解析账单文本记账」")
                             rowDivider
-                            infoRow("数据同步", value: "iCloud (SwiftData + CloudKit)")
+                            let status = SharedContainer.uploadStatus(context: context, bills: bills, accounts: accounts, rules: rules)
+                            infoRow("数据同步", value: SharedContainer.isCloudKitActive ? "iCloud (已连接)" : "仅本地存储")
+                            rowDivider
+                            HStack {
+                                Text("上传状态")
+                                    .foregroundStyle(.primary)
+                                Spacer()
+                                Label(status.label, systemImage: status.isSynced ? "checkmark.icloud.fill" : "icloud.and.arrow.up")
+                                    .foregroundStyle(status.isSynced ? .green : .orange)
+                                    .font(.subheadline.weight(.medium))
+                            }
+                            .font(.subheadline)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 13)
+                            if !lastSyncText.isEmpty {
+                                rowDivider
+                                infoRow("上次上传", value: lastSyncText)
+                            }
+                            if !lastPullText.isEmpty {
+                                rowDivider
+                                infoRow("上次下载", value: lastPullText)
+                            }
+                            rowDivider
+                            LiquidGlassContainerView(spacing: 12) {
+                                HStack(spacing: 12) {
+                                    Button {
+                                        runManualCloudDownload()
+                                    } label: {
+                                        HStack(spacing: 6) {
+                                            if isDownloadingCloud {
+                                                ProgressView().controlSize(.small)
+                                            } else {
+                                                Image(systemName: "icloud.and.arrow.down")
+                                            }
+                                            Text(isDownloadingCloud ? "下载中..." : "从 iCloud 下载")
+                                                .fontWeight(.medium)
+                                        }
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 4)
+                                    }
+                                    .liquidGlassButtonStyle()
+                                    .disabled(isDownloadingCloud || isUploadingCloud)
+
+                                    Button {
+                                        runManualCloudSync()
+                                    } label: {
+                                        HStack(spacing: 6) {
+                                            if isUploadingCloud {
+                                                ProgressView().controlSize(.small)
+                                            } else {
+                                                Image(systemName: "icloud.and.arrow.up")
+                                            }
+                                            Text(isUploadingCloud ? "上传中..." : "上传到 iCloud")
+                                                .fontWeight(.semibold)
+                                        }
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 4)
+                                    }
+                                    .liquidGlassProminentButtonStyle()
+                                    .disabled(isUploadingCloud || isDownloadingCloud)
+                                }
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
+                            if !cloudSyncMessage.isEmpty {
+                                rowDivider
+                                Label(cloudSyncMessage, systemImage: cloudSyncOK ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                                    .font(.caption)
+                                    .foregroundStyle(cloudSyncOK ? .green : .orange)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 10)
+                            }
                         }
                         .liquidGlassCard(cornerRadius: 22)
                     }
@@ -422,6 +501,41 @@ struct SettingsHomeView: View {
     private var rowDivider: some View {
         Divider()
             .padding(.leading, 16)
+    }
+
+    private func runManualCloudSync() {
+        isUploadingCloud = true
+        cloudSyncMessage = ""
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            let res = SharedContainer.triggerManualSync(
+                context: context,
+                billCount: bills.count,
+                accountCount: accounts.count,
+                ruleCount: rules.count
+            )
+            cloudSyncOK = res.ok
+            cloudSyncMessage = res.message
+            if res.ok {
+                lastSyncText = res.timestamp
+            }
+            isUploadingCloud = false
+        }
+    }
+
+    private func runManualCloudDownload() {
+        isDownloadingCloud = true
+        cloudSyncMessage = ""
+        Task {
+            let res = await SharedContainer.triggerManualDownload(context: context)
+            await MainActor.run {
+                cloudSyncOK = res.ok
+                cloudSyncMessage = res.message
+                if res.ok {
+                    lastPullText = res.timestamp
+                }
+                isDownloadingCloud = false
+            }
+        }
     }
 
     private func testAPIConnection() {

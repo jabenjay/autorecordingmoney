@@ -80,6 +80,7 @@ struct CategoriesBudgetView: View {
                 }
             }
         }
+            .liquidGlassFormBackground()
             .navigationTitle("分类与预算")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

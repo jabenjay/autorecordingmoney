@@ -52,11 +52,11 @@ struct StatsView: View {
                     .padding(.horizontal, 6)
                     .liquidGlassCapsule()
 
-                    Picker("统计类型", selection: $selectedDirection) {
-                        Text("支出").tag(BillDirection.expense)
-                        Text("收入").tag(BillDirection.income)
-                    }
-                    .pickerStyle(.segmented)
+                    LiquidGlassSegmentedPicker(
+                        options: [BillDirection.expense, BillDirection.income],
+                        title: { $0.shortName },
+                        selection: $selectedDirection
+                    )
 
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {

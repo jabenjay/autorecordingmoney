@@ -290,7 +290,57 @@ struct LiquidGlassListRowBackground: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        Rectangle().fill(colorScheme == .dark ? Color(.secondarySystemGroupedBackground) : Color(.secondarySystemGroupedBackground))
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            Color.clear
+                .glassEffect(.regular, in: Rectangle())
+        } else {
+            Rectangle().fill(.ultraThinMaterial)
+        }
+        #else
+        Rectangle().fill(.ultraThinMaterial)
+        #endif
+    }
+}
+
+/// Pure native iOS 26 Liquid Glass segmented picker — translucent optical glass BOTH at rest and while animating.
+struct LiquidGlassSegmentedPicker<Option: Hashable>: View {
+    let options: [Option]
+    let title: (Option) -> String
+    @Binding var selection: Option
+    @Namespace private var thumbNS
+
+    var body: some View {
+        LiquidGlassContainerView(spacing: 4) {
+            HStack(spacing: 4) {
+                ForEach(options, id: \.self) { option in
+                    let isSelected = selection == option
+                    Button {
+                        withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                            selection = option
+                        }
+                    } label: {
+                        Text(title(option))
+                            .font(.subheadline.weight(isSelected ? .semibold : .medium))
+                            .foregroundStyle(isSelected ? Color.primary : Color.secondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .background {
+                                if isSelected {
+                                    Capsule()
+                                        .fill(Color.clear)
+                                        .liquidGlassInteractive(in: Capsule(), tint: Color.white.opacity(0.18))
+                                        .matchedGeometryEffect(id: "lg_seg_thumb", in: thumbNS)
+                                }
+                            }
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(4)
+            .liquidGlassCard(cornerRadius: 999, showShadow: false)
+        }
     }
 }
 
@@ -339,5 +389,11 @@ extension View {
 
     func liquidGlassRow() -> some View {
         listRowBackground(LiquidGlassListRowBackground())
+    }
+
+    func liquidGlassFormBackground() -> some View {
+        self
+            .scrollContentBackground(.hidden)
+            .background(LiquidAmbientBackground())
     }
 }
