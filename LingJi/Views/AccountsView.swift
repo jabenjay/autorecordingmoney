@@ -319,9 +319,7 @@ struct AccountEditorSheet: View {
         self.allAccounts = allAccounts
         self.prefill = prefill
         self.onSaved = onSaved
-        let savedAccount: Account
         if let existing {
-            savedAccount = existing
             _name = State(initialValue: existing.name)
             _tail = State(initialValue: existing.tail)
             _bankKeyword = State(initialValue: existing.bankKeyword)
@@ -658,7 +656,9 @@ struct AccountEditorSheet: View {
             }
         }
 
+        let savedAccount: Account
         if let existing {
+            savedAccount = existing
             let finalKw = kw.isEmpty ? trimmedName : kw
             existing.name = trimmedName
             existing.tail = cleanedTail
