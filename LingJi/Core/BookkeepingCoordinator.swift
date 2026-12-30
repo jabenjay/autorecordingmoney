@@ -59,6 +59,10 @@ enum BookkeepingCoordinator {
             }
         }
 
+        let preDetectedCurrency = ExchangeRateService.detectCurrency(in: candidate.rawText)
+        if !isCNY(preDetectedCurrency) {
+            _ = await ExchangeRateService.shared.refreshNow()
+        }
         return try commitCandidate(candidate, usedAI: usedAI, learnedRuleName: learnedRuleName, context: context)
     }
 
@@ -153,9 +157,6 @@ enum BookkeepingCoordinator {
         let parsedDate = BillDetailEnricher.bestPaymentDate(rawText: candidate.rawText, timeRaw: candidate.timeRaw) ?? Date()
 
         let detectedCurrency = ExchangeRateService.detectCurrency(in: candidate.rawText)
-        if !isCNY(detectedCurrency) {
-            _ = await ExchangeRateService.shared.refreshNow()
-        }
         let resolvedRate = ExchangeRateService.shared.rateToCNY(for: detectedCurrency)
         let resolvedSettlement = isCNY(detectedCurrency)
             ? candidate.amount
