@@ -249,8 +249,8 @@ struct StatsView: View {
             .navigationTitle("收支统计")
             .sheet(isPresented: $showDateRangeSheet) {
                 DateRangeFilterSheet(
-                    initialStart: customStartDate ?? activePeriod.startDate,
-                    initialEnd: customEndDate ?? Calendar.current.date(byAdding: .day, value: -1, to: activePeriod.endDate) ?? Date(),
+                    initialStart: customStartDate ?? activePeriod.start,
+                    initialEnd: customEndDate ?? activePeriod.inclusiveEnd,
                     isShowingAll: selectedScope == .all,
                     onApplyRange: { start, end in
                         selectedScope = .month

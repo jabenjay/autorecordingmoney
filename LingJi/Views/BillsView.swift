@@ -123,8 +123,9 @@ struct BillsView: View {
                         if groupedDays.isEmpty {
                             emptyStateView
                         } else {
-                            ForEach(groupedDays, id: \.0) { day, items in
-                                daySection(day: day, items: items)
+                            let sections = groupedDays
+                            ForEach(sections, id: \.0) { entry in
+                                daySection(day: entry.0, items: entry.1)
                             }
                         }
                     }
@@ -179,8 +180,8 @@ struct BillsView: View {
             }
             .sheet(isPresented: $showDateRangeSheet) {
                 DateRangeFilterSheet(
-                    initialStart: customStartDate ?? activePeriod.startDate,
-                    initialEnd: customEndDate ?? Calendar.current.date(byAdding: .day, value: -1, to: activePeriod.endDate) ?? Date(),
+                    initialStart: customStartDate ?? activePeriod.start,
+                    initialEnd: customEndDate ?? activePeriod.inclusiveEnd,
                     isShowingAll: isShowingAllDates,
                     onApplyRange: { start, end in
                         isShowingAllDates = false
