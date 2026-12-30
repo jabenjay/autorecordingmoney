@@ -1097,7 +1097,7 @@ private struct AccountBillsDetailView: View {
         .navigationTitle(account.name)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editingBill) { bill in
-            BillEditorSheet(existing: bill, accounts: accounts)
+            BillEditorSheet(existingBill: bill, accounts: accounts)
         }
     }
 
@@ -1105,7 +1105,7 @@ private struct AccountBillsDetailView: View {
     @ViewBuilder
     private func monthSection(_ group: MonthBillGroup) -> some View {
         let isExpanded = expandedMonths.contains(group.key)
-        let groupTotalText = String(format: "¥%.2f", group.total)
+        let groupTotalText = String(format: "¥%.2f", group.totalAmount)
         VStack(spacing: 10) {
             Button {
                 withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
@@ -1146,7 +1146,7 @@ private struct AccountBillsDetailView: View {
 
             if isExpanded {
                 VStack(spacing: 10) {
-                    ForEach(group.dayGroups, id: \.0) { day, items in
+                    ForEach(group.dailyGroups, id: \.0) { day, items in
                         daySection(day: day, items: items)
                     }
                 }

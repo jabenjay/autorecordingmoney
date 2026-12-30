@@ -1,5 +1,6 @@
 import AppIntents
 import Foundation
+import UIKit
 
 enum IntentBillSource: String, AppEnum {
     case sms
@@ -22,7 +23,7 @@ enum IntentBillSource: String, AppEnum {
 
 struct ParseBillTextIntent: AppIntent {
     static var title: LocalizedStringResource = "解析账单文本记账"
-    static var description = IntentDescription("接收银行短信、通知或 OCR 纯文本，优先匹配正则规则，未命中自动调用 AI 识别并写入 iCloud 账本。")
+    static var description = IntentDescription("接收银行短信、通知或 OCR 纯文本后立即返回，后台优先匹配正则规则（未命中自动调用 AI 识别），通过系统通知告知结果。")
     static var openAppWhenRun: Bool = false
 
     @Parameter(title: "账单文本")
@@ -32,17 +33,30 @@ struct ParseBillTextIntent: AppIntent {
     var source: IntentBillSource
 
     @MainActor
-    func perform() async throws -> some IntentResult & ProvidesDialog {
-        let context = SharedContainer.shared.mainContext
-        SharedContainer.seedIfNeeded(context: context)
+    func perform() async throws -> some IntentResult {
+        let rawText = text
+        let preferredSource = source.toBillSource
+        let bgTask = UIApplication.shared.beginBackgroundTask(withName: "LingJiParseText")
 
-        let res = try await BookkeepingCoordinator.processText(text, preferredSource: source.toBillSource, context: context)
-        let sign = res.bill.direction == .income ? "+" : "-"
-        let tag: String = {
-            if res.deduplicated { return "（已自动去重合并）" }
-            if let learned = res.learnedRuleName { return "（AI 已学习新规则「\(learned)」）" }
-            return res.usedAI ? "（AI识别记账成功）" : ""
-        }()
-        return .result(dialog: "已记账\(tag)：\(res.bill.merchant) \(sign)¥\(String(format: "%.2f", res.bill.amount))")
+        Task { @MainActor in
+            defer {
+                if bgTask != .invalid {
+                    UIApplication.shared.endBackgroundTask(bgTask)
+                }
+            }
+            let context = SharedContainer.shared.mainContext
+            SharedContainer.seedIfNeeded(context: context)
+            do {
+                _ = try await BookkeepingCoordinator.processText(rawText, preferredSource: preferredSource, context: context)
+            } catch {
+                NotificationManager.sendStatus(
+                    id: "lingji_err_\(UUID().uuidString)",
+                    title: "文本记账未完成",
+                    body: error.localizedDescription
+                )
+            }
+        }
+
+        return .result()
     }
 }
