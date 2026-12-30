@@ -327,7 +327,7 @@ struct BillsView: View {
                 Spacer(minLength: 8)
                 CompactDateRangePill(
                     title: monthTitle,
-                    isLightOnDark: true,
+                    isLightOnDark: false,
                     onPrevMonth: {
                         isShowingAllDates = false
                         customStartDate = nil
@@ -974,13 +974,10 @@ struct CompactDateRangePill: View {
             }
             .buttonStyle(.plain)
         }
-        .foregroundStyle(isLightOnDark ? Color.white : Color.primary)
+        .foregroundStyle(Color.primary)
         .padding(.horizontal, 4)
         .padding(.vertical, 2)
-        .liquidGlassInteractive(
-            in: Capsule(),
-            tint: isLightOnDark ? Color.white.opacity(0.16) : nil
-        )
+        .liquidGlassInteractive(in: Capsule())
     }
 }
 
@@ -1126,33 +1123,53 @@ struct DateRangeFilterSheet: View {
         .presentationDetents([.medium])
         .sheet(isPresented: $showStartPicker) {
             NavigationStack {
-                DatePicker("开始日期", selection: $startDate, displayedComponents: .date)
-                    .datePickerStyle(.graphical)
-                    .padding()
-                    .navigationTitle("选择开始日期")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("完成") { showStartPicker = false }
-                        }
+                VStack(spacing: 0) {
+                    DatePicker("开始日期", selection: $startDate, displayedComponents: .date)
+                        .datePickerStyle(.graphical)
+                        .labelsHidden()
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 336, alignment: .top)
+                        .clipped()
+                        .padding(.horizontal, 12)
+                        .padding(.top, 4)
+                        .transaction { $0.animation = nil }
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .navigationTitle("选择开始日期")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("完成") { showStartPicker = false }
                     }
+                }
             }
-            .presentationDetents([.medium])
+            .presentationDetents([.height(412)])
         }
         .sheet(isPresented: $showEndPicker) {
             NavigationStack {
-                DatePicker("结束日期", selection: $endDate, displayedComponents: .date)
-                    .datePickerStyle(.graphical)
-                    .padding()
-                    .navigationTitle("选择结束日期")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("完成") { showEndPicker = false }
-                        }
+                VStack(spacing: 0) {
+                    DatePicker("结束日期", selection: $endDate, displayedComponents: .date)
+                        .datePickerStyle(.graphical)
+                        .labelsHidden()
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 336, alignment: .top)
+                        .clipped()
+                        .padding(.horizontal, 12)
+                        .padding(.top, 4)
+                        .transaction { $0.animation = nil }
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .navigationTitle("选择结束日期")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("完成") { showEndPicker = false }
                     }
+                }
             }
-            .presentationDetents([.medium])
+            .presentationDetents([.height(412)])
         }
     }
 

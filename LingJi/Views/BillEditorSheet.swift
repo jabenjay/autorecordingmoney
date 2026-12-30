@@ -526,33 +526,53 @@ struct BillEditorSheet: View {
             }
             .sheet(isPresented: $showDatePickerSheet) {
                 NavigationStack {
-                    DatePicker("选择日期", selection: $date, displayedComponents: .date)
-                        .datePickerStyle(.graphical)
-                        .padding()
-                        .navigationTitle("选择日期")
-                        .navigationBarTitleDisplayMode(.inline)
-                        .toolbar {
-                            ToolbarItem(placement: .confirmationAction) {
-                                Button("完成") { showDatePickerSheet = false }
-                            }
+                    VStack(spacing: 0) {
+                        DatePicker("选择日期", selection: $date, displayedComponents: .date)
+                            .datePickerStyle(.graphical)
+                            .labelsHidden()
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 336, alignment: .top)
+                            .clipped()
+                            .padding(.horizontal, 12)
+                            .padding(.top, 4)
+                            .transaction { $0.animation = nil }
+                        Spacer(minLength: 0)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .navigationTitle("选择日期")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("完成") { showDatePickerSheet = false }
                         }
+                    }
                 }
-                .presentationDetents([.medium])
+                .presentationDetents([.height(412)])
             }
             .sheet(isPresented: $showVoucherExpiryPickerSheet) {
                 NavigationStack {
-                    DatePicker("到期日期", selection: $voucherExpiryDate, displayedComponents: .date)
-                        .datePickerStyle(.graphical)
-                        .padding()
-                        .navigationTitle("选择到期日期")
-                        .navigationBarTitleDisplayMode(.inline)
-                        .toolbar {
-                            ToolbarItem(placement: .confirmationAction) {
-                                Button("完成") { showVoucherExpiryPickerSheet = false }
-                            }
+                    VStack(spacing: 0) {
+                        DatePicker("到期日期", selection: $voucherExpiryDate, displayedComponents: .date)
+                            .datePickerStyle(.graphical)
+                            .labelsHidden()
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 336, alignment: .top)
+                            .clipped()
+                            .padding(.horizontal, 12)
+                            .padding(.top, 4)
+                            .transaction { $0.animation = nil }
+                        Spacer(minLength: 0)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .navigationTitle("选择到期日期")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("完成") { showVoucherExpiryPickerSheet = false }
                         }
+                    }
                 }
-                .presentationDetents([.medium])
+                .presentationDetents([.height(412)])
             }
             .sheet(isPresented: $showTimePickerSheet) {
                 NavigationStack {
