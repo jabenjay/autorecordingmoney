@@ -36,6 +36,8 @@ struct BillEditorSheet: View {
     // Refund reconciliation state (refund bills)
     @State private var selectedRefundOriginalId: String? = nil
     @State private var showMatchingOrdersSheet: Bool = false
+    @State private var showDatePickerSheet: Bool = false
+    @State private var showTimePickerSheet: Bool = false
 
     // Foreign-currency CNY settlement state
     @State private var settlementText: String = ""
@@ -51,22 +53,20 @@ struct BillEditorSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
-                    // 方向与金额卡片
-                    VStack(spacing: 0) {
-                        LiquidGlassSegmentedPicker(
-                            options: Array(BillDirection.allCases),
-                            title: { $0.displayName },
-                            selection: $direction
-                        )
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 10)
-                        .onChange(of: direction) { _, newDir in
-                            if !CategoryMeta.list(for: newDir).contains(where: { $0.name == category }) && !customCategories.contains(where: { $0.direction == newDir && $0.name == category }) {
-                                category = CategoryMeta.list(for: newDir).first?.name ?? "未分类"
-                            }
+                    // 独立原生液态玻璃方向切换（不再嵌套在金额卡片内避免叠层）
+                    LiquidGlassSegmentedPicker(
+                        options: Array(BillDirection.allCases),
+                        title: { $0.displayName },
+                        selection: $direction
+                    )
+                    .onChange(of: direction) { _, newDir in
+                        if !CategoryMeta.list(for: newDir).contains(where: { $0.name == category }) && !customCategories.contains(where: { $0.direction == newDir && $0.name == category }) {
+                            category = CategoryMeta.list(for: newDir).first?.name ?? "未分类"
                         }
+                    }
 
-                        editorDivider
+                    // 金额卡片
+                    VStack(spacing: 0) {
 
                         HStack {
                             Picker("币种", selection: $currency) {
@@ -266,10 +266,36 @@ struct BillEditorSheet: View {
                             .padding(.horizontal, 16)
                             .padding(.vertical, 9)
                             editorDivider
-                            DatePicker("时间", selection: $date)
-                                .font(.subheadline)
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 9)
+                            HStack(spacing: 8) {
+                                Text("时间")
+                                    .font(.subheadline)
+                                Spacer()
+                                Button {
+                                    showDatePickerSheet = true
+                                } label: {
+                                    Text(date.formatted(.dateTime.year().month(.defaultDigits).day(.defaultDigits)))
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(.primary)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 6)
+                                        .liquidGlassInteractive(in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+
+                                Button {
+                                    showTimePickerSheet = true
+                                } label: {
+                                    Text(date.formatted(date: .omitted, time: .shortened))
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(.primary)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 6)
+                                        .liquidGlassInteractive(in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
                             editorDivider
                             TextField("备注（选填）", text: $note)
                                 .font(.subheadline)
@@ -477,6 +503,37 @@ struct BillEditorSheet: View {
                     }
                     selectedRefundOriginalId = chosen.id.uuidString
                 }
+            }
+            .sheet(isPresented: $showDatePickerSheet) {
+                NavigationStack {
+                    DatePicker("选择日期", selection: $date, displayedComponents: .date)
+                        .datePickerStyle(.graphical)
+                        .padding()
+                        .navigationTitle("选择日期")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("完成") { showDatePickerSheet = false }
+                            }
+                        }
+                }
+                .presentationDetents([.medium])
+            }
+            .sheet(isPresented: $showTimePickerSheet) {
+                NavigationStack {
+                    DatePicker("选择时间", selection: $date, displayedComponents: .hourAndMinute)
+                        .datePickerStyle(.wheel)
+                        .labelsHidden()
+                        .padding()
+                        .navigationTitle("选择时间")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("完成") { showTimePickerSheet = false }
+                            }
+                        }
+                }
+                .presentationDetents([.fraction(0.38)])
             }
             .onAppear {
                 if let b = existingBill {

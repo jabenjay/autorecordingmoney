@@ -1147,7 +1147,7 @@ private struct AccountBillsDetailView: View {
         let groupTotalText = String(format: "¥%.2f", group.totalAmount)
         VStack(spacing: 10) {
             Button {
-                withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
+                withAnimation(.easeInOut(duration: 0.24)) {
                     if isExpanded {
                         expandedMonths.remove(group.key)
                     } else {
@@ -1189,7 +1189,8 @@ private struct AccountBillsDetailView: View {
                         daySection(day: day, items: items)
                     }
                 }
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                .clipped()
+                .transition(.opacity)
             }
         }
     }

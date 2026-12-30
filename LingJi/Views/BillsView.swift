@@ -25,6 +25,10 @@ struct BillsView: View {
     @Query(sort: \Account.createdAt) private var accounts: [Account]
 
     @State private var selectedMonth: Date = Date()
+    @State private var customStartDate: Date? = nil
+    @State private var customEndDate: Date? = nil
+    @State private var isShowingAllDates: Bool = false
+    @State private var showDateRangeSheet: Bool = false
     @State private var didAlignPeriod = false
     @State private var searchText: String = ""
     @State private var activeSheet: BillsSheet? = nil
@@ -43,8 +47,17 @@ struct BillsView: View {
 
     private var monthBills: [BillRecord] {
         let period = activePeriod
+        let cal = Calendar.current
         return bills.filter { bill in
-            guard period.contains(bill.date) else { return false }
+            if isShowingAllDates {
+                // no date filter
+            } else if let s = customStartDate, let e = customEndDate {
+                let startDay = cal.startOfDay(for: min(s, e))
+                let endDay = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: max(s, e))) ?? max(s, e)
+                guard bill.date >= startDay && bill.date < endDay else { return false }
+            } else {
+                guard period.contains(bill.date) else { return false }
+            }
             let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
             if q.isEmpty { return true }
             return bill.merchant.localizedCaseInsensitiveContains(q)
@@ -73,7 +86,15 @@ struct BillsView: View {
     }
 
     private var monthTitle: String {
-        activePeriod.title
+        if isShowingAllDates {
+            return "全部"
+        }
+        if let s = customStartDate, let e = customEndDate {
+            let df = DateFormatter()
+            df.dateFormat = "M/d"
+            return "\(df.string(from: min(s, e)))-\(df.string(from: max(s, e)))"
+        }
+        return activePeriod.title
     }
 
     var body: some View {
@@ -81,7 +102,6 @@ struct BillsView: View {
             ZStack(alignment: .bottomTrailing) {
                 ScrollView {
                     VStack(spacing: 14) {
-                        monthSwitcher
                         summaryCard
 
                         if !suggestionStore.items.isEmpty {
@@ -173,6 +193,29 @@ struct BillsView: View {
                     }
                 }
             }
+            .sheet(isPresented: $showDateRangeSheet) {
+                DateRangeFilterSheet(
+                    initialStart: customStartDate ?? activePeriod.startDate,
+                    initialEnd: customEndDate ?? Calendar.current.date(byAdding: .day, value: -1, to: activePeriod.endDate) ?? Date(),
+                    isShowingAll: isShowingAllDates,
+                    onApplyRange: { start, end in
+                        isShowingAllDates = false
+                        customStartDate = start
+                        customEndDate = end
+                    },
+                    onSelectMonth: { monthAnchor in
+                        isShowingAllDates = false
+                        customStartDate = nil
+                        customEndDate = nil
+                        selectedMonth = BillingPeriod.anchorMonth(containing: monthAnchor, startDay: billingMonthStartDay)
+                    },
+                    onSelectAll: {
+                        isShowingAllDates = true
+                        customStartDate = nil
+                        customEndDate = nil
+                    }
+                )
+            }
             .onAppear {
                 suggestionStore.load()
                 suggestionStore.pruneExisting(accounts: accounts)
@@ -262,14 +305,31 @@ struct BillsView: View {
 
     private var summaryCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("\(monthTitle) 支出")
+            HStack(alignment: .center) {
+                Text(isShowingAllDates ? "全部支出" : (customStartDate != nil ? "区间支出" : "\(monthTitle) 支出"))
                     .font(.caption)
-                    .foregroundStyle(.white.opacity(0.85))
-                Spacer()
-                Label("iCloud 私有库", systemImage: "icloud.fill")
-                    .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(.white.opacity(0.88))
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                CompactDateRangePill(
+                    title: monthTitle,
+                    isLightOnDark: true,
+                    onPrevMonth: {
+                        isShowingAllDates = false
+                        customStartDate = nil
+                        customEndDate = nil
+                        selectedMonth = Calendar.current.date(byAdding: .month, value: -1, to: selectedMonth) ?? selectedMonth
+                    },
+                    onNextMonth: {
+                        isShowingAllDates = false
+                        customStartDate = nil
+                        customEndDate = nil
+                        selectedMonth = Calendar.current.date(byAdding: .month, value: 1, to: selectedMonth) ?? selectedMonth
+                    },
+                    onTapTitle: {
+                        showDateRangeSheet = true
+                    }
+                )
             }
 
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -302,7 +362,7 @@ struct BillsView: View {
 
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("本月收入（含退款）")
+                    Text(isShowingAllDates ? "全部收入（含退款）" : (customStartDate != nil ? "区间收入（含退款）" : "本月收入（含退款）"))
                         .font(.caption2)
                         .foregroundStyle(.white.opacity(0.8))
                     Text("+¥\(monthIncome, specifier: "%.2f")")
@@ -311,7 +371,7 @@ struct BillsView: View {
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text("本月结余")
+                    Text(isShowingAllDates ? "全部结余" : (customStartDate != nil ? "区间结余" : "本月结余"))
                         .font(.caption2)
                         .foregroundStyle(.white.opacity(0.8))
                     let net = monthIncome - monthExpense
@@ -817,7 +877,8 @@ struct HorizontalSwipeDetector: UIViewRepresentable {
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return true }
-            let vel = pan.velocity(in: pan.view)
+            let refView = pan.view?.window ?? pan.view?.superview ?? pan.view
+            let vel = pan.velocity(in: refView)
             return abs(vel.x) > abs(vel.y) * 1.1 && abs(vel.x) > 8
         }
 
@@ -834,9 +895,12 @@ struct HorizontalSwipeDetector: UIViewRepresentable {
         }
 
         @objc func handlePan(_ pan: UIPanGestureRecognizer) {
-            let dx = pan.translation(in: pan.view).x
-            let dy = pan.translation(in: pan.view).y
-            let vx = pan.velocity(in: pan.view).x
+            // CRITICAL: measure translation/velocity in the stationary window coordinate space,
+            // NOT `pan.view` (which moves with the card's `.offset(x:)` and causes feedback oscillation!).
+            let refView = pan.view?.window ?? pan.view?.superview ?? pan.view
+            let dx = pan.translation(in: refView).x
+            let dy = pan.translation(in: refView).y
+            let vx = pan.velocity(in: refView).x
             switch pan.state {
             case .began, .changed:
                 onDragChanged?(dx)
@@ -854,5 +918,176 @@ struct HorizontalSwipeDetector: UIViewRepresentable {
                 break
             }
         }
+    }
+}
+
+
+struct CompactDateRangePill: View {
+    let title: String
+    var isLightOnDark: Bool = false
+    let onPrevMonth: () -> Void
+    let onNextMonth: () -> Void
+    let onTapTitle: () -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Button(action: onPrevMonth) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 11, weight: .bold))
+                    .frame(width: 24, height: 24)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+
+            Button(action: onTapTitle) {
+                Text(title)
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .padding(.horizontal, 4)
+                    .frame(height: 24)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Button(action: onNextMonth) {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .bold))
+                    .frame(width: 24, height: 24)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+        }
+        .foregroundStyle(isLightOnDark ? Color.white : Color.primary)
+        .padding(.horizontal, 4)
+        .padding(.vertical, 2)
+        .background(
+            isLightOnDark ? Color.white.opacity(0.20) : Color.primary.opacity(0.06),
+            in: Capsule()
+        )
+    }
+}
+
+struct DateRangeFilterSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var startDate: Date
+    @State private var endDate: Date
+
+    let isShowingAll: Bool
+    let onApplyRange: (Date, Date) -> Void
+    let onSelectMonth: (Date) -> Void
+    let onSelectAll: () -> Void
+
+    init(
+        initialStart: Date,
+        initialEnd: Date,
+        isShowingAll: Bool,
+        onApplyRange: @escaping (Date, Date) -> Void,
+        onSelectMonth: @escaping (Date) -> Void,
+        onSelectAll: @escaping () -> Void
+    ) {
+        _startDate = State(initialValue: min(initialStart, initialEnd))
+        _endDate = State(initialValue: max(initialStart, initialEnd))
+        self.isShowingAll = isShowingAll
+        self.onApplyRange = onApplyRange
+        self.onSelectMonth = onSelectMonth
+        self.onSelectAll = onSelectAll
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 16) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("快捷筛选")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 4)
+
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 74))], spacing: 8) {
+                            quickButton("本月") {
+                                onSelectMonth(Date())
+                                dismiss()
+                            }
+                            quickButton("近7天") {
+                                let cal = Calendar.current
+                                let end = cal.startOfDay(for: Date())
+                                let start = cal.date(byAdding: .day, value: -6, to: end) ?? end
+                                onApplyRange(start, end)
+                                dismiss()
+                            }
+                            quickButton("近30天") {
+                                let cal = Calendar.current
+                                let end = cal.startOfDay(for: Date())
+                                let start = cal.date(byAdding: .day, value: -29, to: end) ?? end
+                                onApplyRange(start, end)
+                                dismiss()
+                            }
+                            quickButton("今年") {
+                                let cal = Calendar.current
+                                let y = cal.component(.year, from: Date())
+                                let start = cal.date(from: DateComponents(year: y, month: 1, day: 1)) ?? Date()
+                                let end = cal.date(from: DateComponents(year: y, month: 12, day: 31)) ?? Date()
+                                onApplyRange(start, end)
+                                dismiss()
+                            }
+                            quickButton("全部", highlighted: isShowingAll) {
+                                onSelectAll()
+                                dismiss()
+                            }
+                        }
+                    }
+
+                    VStack(spacing: 0) {
+                        DatePicker("开始日期", selection: $startDate, displayedComponents: .date)
+                            .font(.subheadline)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
+                        Divider().padding(.leading, 16)
+                        DatePicker("结束日期", selection: $endDate, displayedComponents: .date)
+                            .font(.subheadline)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
+                    }
+                    .liquidGlassCard(cornerRadius: 20)
+
+                    Button {
+                        onApplyRange(min(startDate, endDate), max(startDate, endDate))
+                        dismiss()
+                    } label: {
+                        Text("按此时间段筛选")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 13)
+                            .liquidGlassActionButton(in: RoundedRectangle(cornerRadius: 18, style: .continuous), tint: Color.accentColor)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(16)
+            }
+            .liquidGlassFormBackground()
+            .navigationTitle("筛选时间范围")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+
+    @ViewBuilder
+    private func quickButton(_ title: String, highlighted: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+                .foregroundStyle(highlighted ? Color.white : Color.primary)
+                .liquidGlassInteractive(in: Capsule(), tint: highlighted ? Color.accentColor : nil)
+        }
+        .buttonStyle(.plain)
     }
 }

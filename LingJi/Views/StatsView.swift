@@ -20,6 +20,9 @@ struct StatsView: View {
     @State private var selectedScope: StatsScope = .month
     @State private var selectedDirection: BillDirection = .expense
     @State private var selectedMonth: Date = Date()
+    @State private var customStartDate: Date? = nil
+    @State private var customEndDate: Date? = nil
+    @State private var showDateRangeSheet: Bool = false
     @AppStorage("billing_month_start_day") private var billingMonthStartDay: Int = 1
 
     private var activePeriod: BillingPeriod {
@@ -27,19 +30,36 @@ struct StatsView: View {
     }
 
     private var scopeTitle: String {
-        selectedScope == .month ? activePeriod.title : "全部"
+        if selectedScope == .all { return "全部" }
+        if let s = customStartDate, let e = customEndDate {
+            let df = DateFormatter()
+            df.dateFormat = "M/d"
+            return "\(df.string(from: min(s, e)))-\(df.string(from: max(s, e)))"
+        }
+        return activePeriod.title
+    }
+
+    private var activeCustomRange: (start: Date, end: Date)? {
+        guard selectedScope != .all, let s = customStartDate, let e = customEndDate else { return nil }
+        return (min(s, e), max(s, e))
     }
 
     private var scopedBills: [BillRecord] {
-        switch selectedScope {
-        case .month:
-            let period = activePeriod
-            return bills.filter {
-                period.contains($0.date) &&
-                $0.direction == selectedDirection
-            }
-        case .all:
+        let cal = Calendar.current
+        if selectedScope == .all {
             return bills.filter { $0.direction == selectedDirection }
+        }
+        if let range = activeCustomRange {
+            let startDay = cal.startOfDay(for: range.start)
+            let endDay = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: range.end)) ?? range.end
+            return bills.filter {
+                $0.date >= startDay && $0.date < endDay && $0.direction == selectedDirection
+            }
+        }
+        let period = activePeriod
+        return bills.filter {
+            period.contains($0.date) &&
+            $0.direction == selectedDirection
         }
     }
 
@@ -64,66 +84,48 @@ struct StatsView: View {
             ScrollView {
                 VStack(spacing: 16) {
                     LiquidGlassSegmentedPicker(
-                        options: Array(StatsScope.allCases),
-                        title: { $0.title },
-                        selection: $selectedScope
-                    )
-
-                    if selectedScope == .month {
-                        HStack {
-                            Spacer()
-                            HStack(spacing: 12) {
-                                Button {
-                                    selectedMonth = Calendar.current.date(byAdding: .month, value: -1, to: selectedMonth) ?? selectedMonth
-                                } label: {
-                                    Image(systemName: "chevron.left")
-                                        .font(.subheadline.weight(.semibold))
-                                        .frame(width: 30, height: 30)
-                                        .contentShape(Circle())
-                                }
-                                .buttonStyle(.plain)
-
-                                Text(activePeriod.title)
-                                    .font(.subheadline.weight(.semibold))
-                                    .lineLimit(1)
-                                    .fixedSize(horizontal: true, vertical: false)
-
-                                Button {
-                                    selectedMonth = Calendar.current.date(byAdding: .month, value: 1, to: selectedMonth) ?? selectedMonth
-                                } label: {
-                                    Image(systemName: "chevron.right")
-                                        .font(.subheadline.weight(.semibold))
-                                        .frame(width: 30, height: 30)
-                                        .contentShape(Circle())
-                                }
-                                .buttonStyle(.plain)
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                            .liquidGlassCapsule()
-                            Spacer()
-                        }
-                    }
-
-                    LiquidGlassSegmentedPicker(
                         options: [BillDirection.expense, BillDirection.income],
                         title: { $0.shortName },
                         selection: $selectedDirection
                     )
 
                     VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text(selectedScope == .month
-                                 ? "本月总\(selectedDirection.shortName)（CNY）"
-                                 : "全部总\(selectedDirection.shortName)（CNY · 共 \(scopedBills.count) 笔）")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            if foreignCount > 0 {
-                                Text("含 \(foreignCount) 笔外币折算")
-                                    .font(.caption2)
-                                    .foregroundStyle(.orange)
+                        HStack(alignment: .center) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(selectedScope == .all
+                                     ? "全部总\(selectedDirection.shortName)（CNY）"
+                                     : (activeCustomRange != nil
+                                        ? "区间总\(selectedDirection.shortName)（CNY）"
+                                        : "本月总\(selectedDirection.shortName)（CNY）"))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                if foreignCount > 0 {
+                                    Text("含 \(foreignCount) 笔外币折算")
+                                        .font(.caption2)
+                                        .foregroundStyle(.orange)
+                                }
                             }
+                            Spacer(minLength: 8)
+                            CompactDateRangePill(
+                                title: scopeTitle,
+                                isLightOnDark: false,
+                                onPrevMonth: {
+                                    selectedScope = .month
+                                    customStartDate = nil
+                                    customEndDate = nil
+                                    selectedMonth = Calendar.current.date(byAdding: .month, value: -1, to: selectedMonth) ?? selectedMonth
+                                },
+                                onNextMonth: {
+                                    selectedScope = .month
+                                    customStartDate = nil
+                                    customEndDate = nil
+                                    selectedMonth = Calendar.current.date(byAdding: .month, value: 1, to: selectedMonth) ?? selectedMonth
+                                },
+                                onTapTitle: {
+                                    showDateRangeSheet = true
+                                }
+                            )
                         }
                         Text("¥\(total, specifier: "%.2f")")
                             .font(.title2.bold())
@@ -150,8 +152,9 @@ struct StatsView: View {
                                 StatsBillsDetailView(
                                     title: "\(scopeTitle)\(selectedDirection.shortName)明细",
                                     direction: selectedDirection,
-                                    period: selectedScope == .month ? activePeriod : nil,
-                                    category: nil
+                                    period: (selectedScope == .month && activeCustomRange == nil) ? activePeriod : nil,
+                                    category: nil,
+                                    customRange: activeCustomRange
                                 )
                             } label: {
                                 HStack {
@@ -186,8 +189,9 @@ struct StatsView: View {
                                     StatsBillsDetailView(
                                         title: "\(row.category)明细",
                                         direction: selectedDirection,
-                                        period: selectedScope == .month ? activePeriod : nil,
-                                        category: row.category
+                                        period: (selectedScope == .month && activeCustomRange == nil) ? activePeriod : nil,
+                                        category: row.category,
+                                        customRange: activeCustomRange
                                     )
                                 } label: {
                                     VStack(spacing: 6) {
@@ -230,6 +234,29 @@ struct StatsView: View {
             .background(LiquidAmbientBackground())
             .scrollContentBackground(.hidden)
             .navigationTitle("收支统计")
+            .sheet(isPresented: $showDateRangeSheet) {
+                DateRangeFilterSheet(
+                    initialStart: customStartDate ?? activePeriod.startDate,
+                    initialEnd: customEndDate ?? Calendar.current.date(byAdding: .day, value: -1, to: activePeriod.endDate) ?? Date(),
+                    isShowingAll: selectedScope == .all,
+                    onApplyRange: { start, end in
+                        selectedScope = .month
+                        customStartDate = start
+                        customEndDate = end
+                    },
+                    onSelectMonth: { monthAnchor in
+                        selectedScope = .month
+                        customStartDate = nil
+                        customEndDate = nil
+                        selectedMonth = BillingPeriod.anchorMonth(containing: monthAnchor, startDay: billingMonthStartDay)
+                    },
+                    onSelectAll: {
+                        selectedScope = .all
+                        customStartDate = nil
+                        customEndDate = nil
+                    }
+                )
+            }
         }
     }
 }
@@ -272,14 +299,22 @@ private struct StatsBillsDetailView: View {
     let direction: BillDirection
     let period: BillingPeriod?
     let category: String?
+    var customRange: (start: Date, end: Date)? = nil
 
     @State private var editingBill: BillRecord? = nil
     @State private var expandedMonths: Set<String> = []
 
     private var filteredBills: [BillRecord] {
-        allBills.filter { bill in
+        let cal = Calendar.current
+        return allBills.filter { bill in
             guard bill.direction == direction else { return false }
-            if let period, !period.contains(bill.date) { return false }
+            if let range = customRange {
+                let startDay = cal.startOfDay(for: range.start)
+                let endDay = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: range.end)) ?? range.end
+                if bill.date < startDay || bill.date >= endDay { return false }
+            } else if let period, !period.contains(bill.date) {
+                return false
+            }
             if let category, bill.category != category { return false }
             return true
         }
@@ -333,7 +368,7 @@ private struct StatsBillsDetailView: View {
                         let isExpanded = expandedMonths.contains(group.key)
                         VStack(spacing: 10) {
                             Button {
-                                withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
+                                withAnimation(.easeInOut(duration: 0.24)) {
                                     if isExpanded {
                                         expandedMonths.remove(group.key)
                                     } else {
@@ -377,7 +412,8 @@ private struct StatsBillsDetailView: View {
                                     }
                                 }
                                 .padding(.bottom, 6)
-                                .transition(.opacity.combined(with: .move(edge: .top)))
+                                .clipped()
+                                .transition(.opacity)
                             }
                         }
                     }
