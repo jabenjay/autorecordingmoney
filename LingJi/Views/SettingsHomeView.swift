@@ -24,6 +24,14 @@ struct SettingsHomeView: View {
     @StateObject private var updateChecker = UpdateChecker.shared
     @State private var fxStatusMessage = ""
     @AppStorage("billing_month_start_day") private var billingMonthStartDay: Int = 1
+    @AppStorage(RecordingMode.storageKey) private var recordingModeRaw: String = RecordingMode.both.rawValue
+
+    private var recordingModeBinding: Binding<RecordingMode> {
+        Binding(
+            get: { RecordingMode(rawValue: recordingModeRaw) ?? .both },
+            set: { recordingModeRaw = $0.rawValue }
+        )
+    }
     @AppStorage("last_manual_icloud_sync_text") private var lastSyncText: String = ""
     @AppStorage("last_manual_icloud_pull_text") private var lastPullText: String = ""
     @State private var isUploadingCloud = false
@@ -61,6 +69,22 @@ struct SettingsHomeView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
+                    // 记账模式选择
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("记账模式")
+                            .font(.subheadline.weight(.semibold))
+                        LiquidGlassSegmentedPicker(
+                            options: Array(RecordingMode.allCases),
+                            title: { $0.title },
+                            selection: recordingModeBinding
+                        )
+                        Text((RecordingMode(rawValue: recordingModeRaw) ?? .both).summary)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(14)
+                    .liquidGlassCard(cornerRadius: 22)
+
                     // 正则规则库入口卡片
                     NavigationLink {
                         RulesLibraryView()

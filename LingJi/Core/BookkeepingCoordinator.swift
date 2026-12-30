@@ -112,6 +112,12 @@ enum BookkeepingCoordinator {
     }
 
     static func commitCandidate(_ candidate: ParsedBillCandidate, usedAI: Bool, learnedRuleName: String? = nil, context: ModelContext) throws -> RecordingResult {
+        let mode = RecordingMode.current
+        if !mode.allows(candidate.direction) {
+            let reason = "当前为「\(mode.title)」，已跳过\(candidate.direction.shortName)记录"
+            NotificationManager.sendStatus(id: "lingji_mode_skip", title: "已按记账模式跳过", body: "\(reason)：\(candidate.merchant) ¥\(String(format: "%.2f", candidate.amount))", silent: true)
+            throw NSError(domain: "LingJi", code: 1001, userInfo: [NSLocalizedDescriptionKey: reason])
+        }
         let accounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
         let merchantRules = (try? context.fetch(FetchDescriptor<MerchantRule>())) ?? []
 

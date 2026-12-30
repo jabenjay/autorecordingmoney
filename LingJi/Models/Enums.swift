@@ -201,3 +201,42 @@ enum CurrencyCatalog {
         return all.first(where: { $0.code == up })?.symbol ?? "\(up) "
     }
 }
+
+enum RecordingMode: String, CaseIterable, Identifiable {
+    case expenseOnly = "expense_only"
+    case incomeOnly = "income_only"
+    case both = "both"
+
+    static let storageKey = "recording_mode"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .expenseOnly: return "支出模式"
+        case .incomeOnly: return "收入模式"
+        case .both: return "常规记账"
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .expenseOnly: return "当前仅记录支出账单，自动识别到收入/退款时将跳过"
+        case .incomeOnly: return "当前仅记录收入/退款账单，自动识别到支出时将跳过"
+        case .both: return "正常记录所有支出、收入与退款账单"
+        }
+    }
+
+    func allows(_ direction: BillDirection) -> Bool {
+        switch self {
+        case .expenseOnly: return direction == .expense
+        case .incomeOnly: return direction == .income
+        case .both: return true
+        }
+    }
+
+    static var current: RecordingMode {
+        let raw = UserDefaults.standard.string(forKey: storageKey) ?? RecordingMode.both.rawValue
+        return RecordingMode(rawValue: raw) ?? .both
+    }
+}

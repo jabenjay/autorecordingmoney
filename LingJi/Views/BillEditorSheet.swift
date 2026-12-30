@@ -570,6 +570,15 @@ struct BillEditorSheet: View {
                     DispatchQueue.main.async {
                         isSuppressingSettlementEdit = false
                     }
+                } else {
+                    let mode = RecordingMode.current
+                    if mode == .incomeOnly {
+                        direction = .income
+                        category = CategoryMeta.list(for: .income).first?.name ?? "工资"
+                    } else if mode == .expenseOnly {
+                        direction = .expense
+                        category = CategoryMeta.list(for: .expense).first?.name ?? "餐饮"
+                    }
                 }
             }
         }
