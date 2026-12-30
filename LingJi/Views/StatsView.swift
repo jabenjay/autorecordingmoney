@@ -234,6 +234,7 @@ struct StatsView: View {
     }
 }
 
+@MainActor
 private struct MonthBillGroup: Identifiable {
     let key: String
     let anchorMonth: Date
