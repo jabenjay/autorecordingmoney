@@ -39,8 +39,8 @@
     </array>
     <key>LSApplicationQueriesSchemes</key>
     <array>
+        <string>nsk-sign</string>
         <string>esign</string>
-        <string>ESign</string>
     </array>
     <key>UILaunchScreen</key>
     <dict/>

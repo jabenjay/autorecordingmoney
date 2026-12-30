@@ -109,18 +109,20 @@ final class UpdateChecker: ObservableObject {
     func copyLinkAndOpenESign(_ update: AppUpdateInfo) {
         UIPasteboard.general.string = update.downloadURL
         lastCheckMessage = "已复制下载链接，正在打开全能签..."
-        let schemes = ["esign://", "ESign://"]
-        for scheme in schemes {
-            if let url = URL(string: scheme) {
-                UIApplication.shared.open(url, options: [:]) { success in
-                    if !success, let fallback = URL(string: update.releaseURL) {
-                        Task { @MainActor in
-                            self.lastCheckMessage = "已复制下载链接，请手动打开全能签粘贴安装"
-                        }
-                        _ = fallback
-                    }
+        let schemes = ["nsk-sign://", "esign://"]
+        openFirstAvailable(schemes: schemes, index: 0)
+    }
+
+    private func openFirstAvailable(schemes: [String], index: Int) {
+        guard index < schemes.count, let url = URL(string: schemes[index]) else {
+            lastCheckMessage = "已复制下载链接，请手动打开全能签粘贴安装"
+            return
+        }
+        UIApplication.shared.open(url, options: [:]) { success in
+            if !success {
+                Task { @MainActor in
+                    self.openFirstAvailable(schemes: schemes, index: index + 1)
                 }
-                return
             }
         }
     }
