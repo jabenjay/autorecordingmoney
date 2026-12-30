@@ -3,15 +3,13 @@ import SwiftData
 
 private enum VoucherWalletFilter: String, CaseIterable, Hashable {
     case unused = "unused"
-    case used = "used"
-    case refunded = "refunded"
+    case inactive = "inactive"
     case all = "all"
 
     var title: String {
         switch self {
         case .unused: return "待使用"
-        case .used: return "已使用"
-        case .refunded: return "已退款"
+        case .inactive: return "已失效"
         case .all: return "全部"
         }
     }
@@ -42,21 +40,32 @@ struct VoucherWalletView: View {
         }
     }
 
+    private func isInactive(_ bill: BillRecord) -> Bool {
+        if bill.voucherStatusRaw == "used" || bill.voucherStatusRaw == "refunded" || bill.refundedByBillId != nil {
+            return true
+        }
+        if let exp = bill.voucherExpiryDate {
+            let cal = Calendar.current
+            if cal.startOfDay(for: exp) < cal.startOfDay(for: Date()) {
+                return true
+            }
+        }
+        return false
+    }
+
     private var filteredVouchers: [BillRecord] {
         switch filter {
         case .unused:
-            return allVoucherBills.filter { $0.voucherStatusRaw == "unused" && $0.refundedByBillId == nil }
-        case .used:
-            return allVoucherBills.filter { $0.voucherStatusRaw == "used" }
-        case .refunded:
-            return allVoucherBills.filter { $0.voucherStatusRaw == "refunded" || $0.refundedByBillId != nil }
+            return allVoucherBills.filter { !isInactive($0) }
+        case .inactive:
+            return allVoucherBills.filter { isInactive($0) }
         case .all:
             return allVoucherBills
         }
     }
 
     private var unusedCount: Int {
-        allVoucherBills.filter { $0.voucherStatusRaw == "unused" && $0.refundedByBillId == nil }.count
+        allVoucherBills.filter { !isInactive($0) }.count
     }
 
     var body: some View {
@@ -116,8 +125,7 @@ struct VoucherWalletView: View {
     private var emptyTitle: String {
         switch filter {
         case .unused: return "暂无待使用的消费券"
-        case .used: return "暂无已使用的消费券"
-        case .refunded: return "暂无已退款的消费券"
+        case .inactive: return "暂无已失效的消费券"
         case .all: return "券包还是空的"
         }
     }
@@ -127,16 +135,18 @@ struct VoucherWalletView: View {
         let titleText = bill.goodsName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? bill.merchant
             : bill.goodsName
+        let meta = CategoryMeta.meta(for: bill.category, direction: bill.direction)
+        let catColor = Color(hex: meta.colorHex)
         let badge = statusBadge(for: bill)
-        let isUnused = bill.voucherStatusRaw == "unused" && bill.refundedByBillId == nil
+        let isUnused = !isInactive(bill)
 
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "ticket.fill")
+                Image(systemName: meta.sfSymbol)
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(badge.color)
-                    .frame(width: 36, height: 36)
-                    .background(badge.color.opacity(0.14), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .foregroundStyle(catColor)
+                    .frame(width: 38, height: 38)
+                    .background(catColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(titleText)

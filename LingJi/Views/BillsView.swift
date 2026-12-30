@@ -127,7 +127,7 @@ struct BillsView: View {
                                 ZStack(alignment: .topTrailing) {
                                     Image(systemName: "ticket.fill")
                                         .font(.system(size: 16, weight: .semibold))
-                                        .foregroundStyle(Color.accentColor)
+                                        .foregroundStyle(Color.primary)
                                         .frame(width: 40, height: 40)
                                         .liquidGlassInteractive(in: Circle())
                                     if urgentVoucherCount > 0 {
