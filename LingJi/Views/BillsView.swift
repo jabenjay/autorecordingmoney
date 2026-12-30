@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import SwiftData
 import PhotosUI
 import UIKit
@@ -546,22 +547,48 @@ struct BillsView: View {
     }
 }
 
+@MainActor
+final class SwipeRowCoordinator: ObservableObject {
+    static let shared = SwipeRowCoordinator()
+    @Published var activeRowID: String? = nil
+
+    func open(_ id: String) {
+        withAnimation(.spring(response: 0.36, dampingFraction: 0.78)) {
+            activeRowID = id
+        }
+    }
+
+    func close(_ id: String) {
+        guard activeRowID == id else { return }
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+            activeRowID = nil
+        }
+    }
+
+    func closeImmediately(_ id: String) {
+        guard activeRowID == id else { return }
+        activeRowID = nil
+    }
+}
+
 struct SwipeToDeleteBillRow<Content: View>: View {
     let onTap: () -> Void
     let onConfirmDelete: () -> Void
     @ViewBuilder let content: () -> Content
 
-    @State private var isOpen = false
+    @ObservedObject private var coordinator = SwipeRowCoordinator.shared
+    @State private var rowID = UUID().uuidString
     @State private var isConfirming = false
     @Namespace private var glassNS
 
+    private var isOpen: Bool { coordinator.activeRowID == rowID }
     private var deleteButtonWidth: CGFloat { isConfirming ? 88 : 70 }
-    private var gapToCard: CGFloat { 10 }
+    private var gapToCard: CGFloat { 12 }
 
     var body: some View {
         let cardShape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         let revealWidth = deleteButtonWidth + gapToCard
-        LiquidGlassContainerView(spacing: 16) {
+        LiquidGlassContainerView(spacing: 4) {
             ZStack(alignment: .trailing) {
                 content()
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -573,18 +600,16 @@ struct SwipeToDeleteBillRow<Content: View>: View {
                         HorizontalSwipeDetector(
                             onTap: {
                                 if isOpen {
-                                    close()
+                                    coordinator.close(rowID)
                                 } else {
                                     onTap()
                                 }
                             },
                             onSwipeLeft: {
-                                withAnimation(.spring(response: 0.36, dampingFraction: 0.78)) {
-                                    isOpen = true
-                                }
+                                coordinator.open(rowID)
                             },
                             onSwipeRight: {
-                                if isOpen { close() }
+                                if isOpen { coordinator.close(rowID) }
                             }
                         )
                     )
@@ -595,7 +620,7 @@ struct SwipeToDeleteBillRow<Content: View>: View {
                         if isConfirming {
                             let gen = UINotificationFeedbackGenerator()
                             gen.notificationOccurred(.success)
-                            close()
+                            coordinator.close(rowID)
                             onConfirmDelete()
                         } else {
                             let gen = UIImpactFeedbackGenerator(style: .medium)
@@ -627,12 +652,10 @@ struct SwipeToDeleteBillRow<Content: View>: View {
                 }
             }
         }
-    }
-
-    private func close() {
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
-            isOpen = false
-            isConfirming = false
+        .onChange(of: isOpen) { _, newValue in
+            if !newValue && isConfirming {
+                isConfirming = false
+            }
         }
     }
 }

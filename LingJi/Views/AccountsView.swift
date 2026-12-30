@@ -906,19 +906,21 @@ private struct SwipeableAccountRow<Content: View>: View {
     let onConfirmDelete: () -> Void
     @ViewBuilder let content: () -> Content
 
-    @State private var isOpen = false
+    @ObservedObject private var coordinator = SwipeRowCoordinator.shared
+    @State private var rowID = UUID().uuidString
     @State private var isConfirmingDelete = false
     @Namespace private var glassNS
 
+    private var isOpen: Bool { coordinator.activeRowID == rowID }
     private var editButtonWidth: CGFloat { 60 }
     private var deleteButtonWidth: CGFloat { isConfirmingDelete ? 80 : 62 }
-    private var actionSpacing: CGFloat { 8 }
-    private var gapToCard: CGFloat { 10 }
+    private var actionSpacing: CGFloat { 10 }
+    private var gapToCard: CGFloat { 12 }
     private var revealWidth: CGFloat { editButtonWidth + actionSpacing + deleteButtonWidth + gapToCard }
 
     var body: some View {
         let cardShape = RoundedRectangle(cornerRadius: 20, style: .continuous)
-        LiquidGlassContainerView(spacing: 16) {
+        LiquidGlassContainerView(spacing: 4) {
             ZStack(alignment: .trailing) {
                 content()
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -930,18 +932,16 @@ private struct SwipeableAccountRow<Content: View>: View {
                         HorizontalSwipeDetector(
                             onTap: {
                                 if isOpen {
-                                    close()
+                                    coordinator.close(rowID)
                                 } else {
                                     onTap()
                                 }
                             },
                             onSwipeLeft: {
-                                withAnimation(.spring(response: 0.36, dampingFraction: 0.78)) {
-                                    isOpen = true
-                                }
+                                coordinator.open(rowID)
                             },
                             onSwipeRight: {
-                                if isOpen { close() }
+                                if isOpen { coordinator.close(rowID) }
                             }
                         )
                     )
@@ -952,7 +952,7 @@ private struct SwipeableAccountRow<Content: View>: View {
                         Button {
                             let generator = UIImpactFeedbackGenerator(style: .light)
                             generator.impactOccurred()
-                            isOpen = false
+                            coordinator.closeImmediately(rowID)
                             isConfirmingDelete = false
                             onEdit()
                         } label: {
@@ -976,7 +976,7 @@ private struct SwipeableAccountRow<Content: View>: View {
                             if isConfirmingDelete {
                                 let gen = UINotificationFeedbackGenerator()
                                 gen.notificationOccurred(.success)
-                                close()
+                                coordinator.close(rowID)
                                 onConfirmDelete()
                             } else {
                                 let gen = UIImpactFeedbackGenerator(style: .medium)
@@ -1009,12 +1009,10 @@ private struct SwipeableAccountRow<Content: View>: View {
                 }
             }
         }
-    }
-
-    private func close() {
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
-            isOpen = false
-            isConfirmingDelete = false
+        .onChange(of: isOpen) { _, newValue in
+            if !newValue && isConfirmingDelete {
+                isConfirmingDelete = false
+            }
         }
     }
 }
