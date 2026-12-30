@@ -401,6 +401,22 @@ extension View {
 }
 
 extension View {
+
+    /// Native iOS 26 touch-reactive Liquid Glass styling for action buttons
+    /// (safe because swipe action buttons are only interactive once revealed, never during vertical scroll).
+    @ViewBuilder
+    func liquidGlassActionButton<S: Shape>(in shape: S, tint: Color) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.regular.tint(tint).interactive(), in: shape)
+        } else {
+            self.liquidGlassInteractive(in: shape, tint: tint)
+        }
+        #else
+        self.liquidGlassInteractive(in: shape, tint: tint)
+        #endif
+    }
+
     /// Assigns a native iOS 26 Liquid Glass identity inside a `GlassEffectContainer`
     /// so sibling glass lenses morph and separate cleanly without tint bleeding.
     @ViewBuilder

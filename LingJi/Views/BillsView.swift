@@ -553,14 +553,21 @@ final class SwipeRowCoordinator: ObservableObject {
     @Published var activeRowID: String? = nil
 
     func open(_ id: String) {
-        withAnimation(.spring(response: 0.36, dampingFraction: 0.78)) {
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
             activeRowID = id
         }
     }
 
     func close(_ id: String) {
         guard activeRowID == id else { return }
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+        withAnimation(.spring(response: 0.30, dampingFraction: 0.88)) {
+            activeRowID = nil
+        }
+    }
+
+    func closeOtherIfNeeded(for id: String) {
+        guard let current = activeRowID, current != id else { return }
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.90)) {
             activeRowID = nil
         }
     }
@@ -571,6 +578,18 @@ final class SwipeRowCoordinator: ObservableObject {
     }
 }
 
+/// Computes native iOS 26 rubber-banded card offset during horizontal drag.
+func rubberBandCardOffset(base: CGFloat, translation: CGFloat, maxReveal: CGFloat) -> CGFloat {
+    let raw = base + translation
+    if raw > 0 {
+        return sqrt(raw) * 2.2
+    } else if raw < -maxReveal {
+        let extra = abs(raw + maxReveal)
+        return -maxReveal - sqrt(extra) * 2.8
+    }
+    return raw
+}
+
 struct SwipeToDeleteBillRow<Content: View>: View {
     let onTap: () -> Void
     let onConfirmDelete: () -> Void
@@ -579,6 +598,8 @@ struct SwipeToDeleteBillRow<Content: View>: View {
     @ObservedObject private var coordinator = SwipeRowCoordinator.shared
     @State private var rowID = UUID().uuidString
     @State private var isConfirming = false
+    @State private var dragDelta: CGFloat = 0
+    @State private var isDragging = false
     @Namespace private var glassNS
 
     private var isOpen: Bool { coordinator.activeRowID == rowID }
@@ -588,6 +609,14 @@ struct SwipeToDeleteBillRow<Content: View>: View {
     var body: some View {
         let cardShape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         let revealWidth = deleteButtonWidth + gapToCard
+        let hiddenActionOffset = revealWidth + 28
+        let baseOffset: CGFloat = isOpen ? -revealWidth : 0
+        let cardOffset: CGFloat = isDragging
+            ? rubberBandCardOffset(base: baseOffset, translation: dragDelta, maxReveal: revealWidth)
+            : baseOffset
+        let progress = max(0, min(1, -cardOffset / revealWidth))
+        let actionOffset = (1 - progress) * hiddenActionOffset
+
         LiquidGlassContainerView(spacing: 4) {
             ZStack(alignment: .trailing) {
                 content()
@@ -595,7 +624,7 @@ struct SwipeToDeleteBillRow<Content: View>: View {
                     .liquidGlassInteractive(in: cardShape)
                     .liquidGlassIdentity("bill-card", in: glassNS)
                     .contentShape(cardShape)
-                    .offset(x: isOpen ? -revealWidth : 0)
+                    .offset(x: cardOffset)
                     .overlay(
                         HorizontalSwipeDetector(
                             onTap: {
@@ -610,46 +639,63 @@ struct SwipeToDeleteBillRow<Content: View>: View {
                             },
                             onSwipeRight: {
                                 if isOpen { coordinator.close(rowID) }
+                            },
+                            onDragChanged: { dx in
+                                if !isDragging {
+                                    coordinator.closeOtherIfNeeded(for: rowID)
+                                    isDragging = true
+                                }
+                                dragDelta = dx
+                            },
+                            onDragEnded: { dx, vx in
+                                let finalOffset = rubberBandCardOffset(base: baseOffset, translation: dx, maxReveal: revealWidth)
+                                isDragging = false
+                                dragDelta = 0
+                                if finalOffset < -revealWidth * 0.35 || vx < -280 {
+                                    coordinator.open(rowID)
+                                } else {
+                                    coordinator.close(rowID)
+                                }
                             }
                         )
                     )
                     .zIndex(1)
 
-                if isOpen {
-                    Button {
-                        if isConfirming {
-                            let gen = UINotificationFeedbackGenerator()
-                            gen.notificationOccurred(.success)
-                            coordinator.close(rowID)
-                            onConfirmDelete()
-                        } else {
-                            let gen = UIImpactFeedbackGenerator(style: .medium)
-                            gen.impactOccurred()
-                            withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
-                                isConfirming = true
-                            }
+                Button {
+                    if isConfirming {
+                        let gen = UINotificationFeedbackGenerator()
+                        gen.notificationOccurred(.success)
+                        coordinator.close(rowID)
+                        onConfirmDelete()
+                    } else {
+                        let gen = UIImpactFeedbackGenerator(style: .medium)
+                        gen.impactOccurred()
+                        withAnimation(.spring(response: 0.30, dampingFraction: 0.84)) {
+                            isConfirming = true
                         }
-                    } label: {
-                        VStack(spacing: 3) {
-                            Image(systemName: isConfirming ? "trash.fill" : "trash")
-                                .font(.system(size: 16, weight: .semibold))
-                            Text(isConfirming ? "确认删除" : "删除")
-                                .font(.caption2.weight(.semibold))
-                        }
-                        .foregroundStyle(.white)
-                        .frame(width: deleteButtonWidth)
-                        .frame(maxHeight: .infinity)
-                        .liquidGlassInteractive(
-                            in: cardShape,
-                            tint: isConfirming ? Color(red: 0.85, green: 0.12, blue: 0.16) : .red
-                        )
-                        .liquidGlassIdentity("bill-delete", in: glassNS)
-                        .liquidGlassMorphTransition()
-                        .contentShape(cardShape)
                     }
-                    .buttonStyle(.plain)
-                    .zIndex(2)
+                } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: isConfirming ? "trash.fill" : "trash")
+                            .font(.system(size: 16, weight: .semibold))
+                        Text(isConfirming ? "确认删除" : "删除")
+                            .font(.caption2.weight(.semibold))
+                    }
+                    .foregroundStyle(.white)
+                    .frame(width: deleteButtonWidth)
+                    .frame(maxHeight: .infinity)
+                    .liquidGlassActionButton(
+                        in: cardShape,
+                        tint: isConfirming ? Color(red: 0.85, green: 0.12, blue: 0.16) : .red
+                    )
+                    .liquidGlassIdentity("bill-delete", in: glassNS)
+                    .contentShape(cardShape)
                 }
+                .buttonStyle(.plain)
+                .offset(x: actionOffset)
+                .allowsHitTesting(isOpen && !isDragging)
+                .accessibilityHidden(!isOpen)
+                .zIndex(2)
             }
         }
         .onChange(of: isOpen) { _, newValue in
@@ -664,9 +710,17 @@ struct HorizontalSwipeDetector: UIViewRepresentable {
     var onTap: (() -> Void)? = nil
     let onSwipeLeft: () -> Void
     let onSwipeRight: () -> Void
+    var onDragChanged: ((CGFloat) -> Void)? = nil
+    var onDragEnded: ((CGFloat, CGFloat) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onTap: onTap, onSwipeLeft: onSwipeLeft, onSwipeRight: onSwipeRight)
+        Coordinator(
+            onTap: onTap,
+            onSwipeLeft: onSwipeLeft,
+            onSwipeRight: onSwipeRight,
+            onDragChanged: onDragChanged,
+            onDragEnded: onDragEnded
+        )
     }
 
     func makeUIView(context: Context) -> UIView {
@@ -689,17 +743,29 @@ struct HorizontalSwipeDetector: UIViewRepresentable {
         context.coordinator.onTap = onTap
         context.coordinator.onSwipeLeft = onSwipeLeft
         context.coordinator.onSwipeRight = onSwipeRight
+        context.coordinator.onDragChanged = onDragChanged
+        context.coordinator.onDragEnded = onDragEnded
     }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var onTap: (() -> Void)?
         var onSwipeLeft: () -> Void
         var onSwipeRight: () -> Void
+        var onDragChanged: ((CGFloat) -> Void)?
+        var onDragEnded: ((CGFloat, CGFloat) -> Void)?
 
-        init(onTap: (() -> Void)?, onSwipeLeft: @escaping () -> Void, onSwipeRight: @escaping () -> Void) {
+        init(
+            onTap: (() -> Void)?,
+            onSwipeLeft: @escaping () -> Void,
+            onSwipeRight: @escaping () -> Void,
+            onDragChanged: ((CGFloat) -> Void)?,
+            onDragEnded: ((CGFloat, CGFloat) -> Void)?
+        ) {
             self.onTap = onTap
             self.onSwipeLeft = onSwipeLeft
             self.onSwipeRight = onSwipeRight
+            self.onDragChanged = onDragChanged
+            self.onDragEnded = onDragEnded
         }
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
@@ -721,14 +787,24 @@ struct HorizontalSwipeDetector: UIViewRepresentable {
         }
 
         @objc func handlePan(_ pan: UIPanGestureRecognizer) {
-            guard pan.state == .ended || pan.state == .cancelled else { return }
             let dx = pan.translation(in: pan.view).x
             let dy = pan.translation(in: pan.view).y
             let vx = pan.velocity(in: pan.view).x
-            if (dx < -22 && abs(dx) > abs(dy)) || vx < -260 {
-                onSwipeLeft()
-            } else if (dx > 20 && abs(dx) > abs(dy)) || vx > 260 {
-                onSwipeRight()
+            switch pan.state {
+            case .began, .changed:
+                onDragChanged?(dx)
+            case .ended, .cancelled, .failed:
+                if let onDragEnded {
+                    onDragEnded(dx, vx)
+                } else {
+                    if (dx < -22 && abs(dx) > abs(dy)) || vx < -260 {
+                        onSwipeLeft()
+                    } else if (dx > 20 && abs(dx) > abs(dy)) || vx > 260 {
+                        onSwipeRight()
+                    }
+                }
+            default:
+                break
             }
         }
     }
