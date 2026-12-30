@@ -23,6 +23,20 @@ final class BillRecord {
     var exchangeRate: Double = 1.0
     var isSettlementManual: Bool = false
     var tagsCSV: String = ""
+    var voucherExpiryDate: Date? = nil
+    var voucherValidityDays: Int? = nil
+    /// "" = ordinary bill, "unused" = pending voucher, "used" = redeemed/kept, "refunded" = offset by refund
+    var voucherStatusRaw: String = ""
+    /// Expense bill points to the refund bill that offset it
+    var refundedByBillId: String? = nil
+    /// Refund bill points to the original expense bill it offset
+    var refundsBillId: String? = nil
+    // Rich order fingerprint fields for high-precision refund reconciliation
+    var tradeNo: String = ""
+    var merchantOrderNo: String = ""
+    var voucherCode: String = ""
+    var goodsName: String = ""
+    var fullMerchantName: String = ""
     var createdAt: Date = Date()
 
     init(
@@ -46,6 +60,16 @@ final class BillRecord {
         exchangeRate: Double = 1.0,
         isSettlementManual: Bool = false,
         tagsCSV: String = "",
+        voucherExpiryDate: Date? = nil,
+        voucherValidityDays: Int? = nil,
+        voucherStatusRaw: String = "",
+        refundedByBillId: String? = nil,
+        refundsBillId: String? = nil,
+        tradeNo: String = "",
+        merchantOrderNo: String = "",
+        voucherCode: String = "",
+        goodsName: String = "",
+        fullMerchantName: String = "",
         createdAt: Date = Date()
     ) {
         self.id = id
@@ -68,6 +92,16 @@ final class BillRecord {
         self.exchangeRate = exchangeRate
         self.isSettlementManual = isSettlementManual
         self.tagsCSV = tagsCSV
+        self.voucherExpiryDate = voucherExpiryDate
+        self.voucherValidityDays = voucherValidityDays
+        self.voucherStatusRaw = voucherStatusRaw
+        self.refundedByBillId = refundedByBillId
+        self.refundsBillId = refundsBillId
+        self.tradeNo = tradeNo
+        self.merchantOrderNo = merchantOrderNo
+        self.voucherCode = voucherCode
+        self.goodsName = goodsName
+        self.fullMerchantName = fullMerchantName
         self.createdAt = createdAt
     }
 
@@ -120,5 +154,39 @@ final class BillRecord {
 
     var currencySymbol: String {
         CurrencyCatalog.symbol(for: currency)
+    }
+
+    var isVoucher: Bool {
+        voucherExpiryDate != nil || voucherStatusRaw == "unused" || voucherStatusRaw == "used"
+    }
+
+    var isRefunded: Bool {
+        voucherStatusRaw == "refunded" || refundedByBillId != nil
+    }
+
+    var isRefundEntry: Bool {
+        direction == .income && (category == "退款" || merchant.contains("退款") || rawText.contains("退款"))
+    }
+
+    var voucherDaysRemaining: Int? {
+        guard let expiry = voucherExpiryDate else { return nil }
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        let target = cal.startOfDay(for: expiry)
+        return cal.dateComponents([.day], from: today, to: target).day
+    }
+
+    /// All distinct order/trade/merchant/voucher identifiers (length >= 6) for cross-matching refunds.
+    var allOrderIdentifiers: [String] {
+        var seen = Set<String>()
+        var result: [String] = []
+        for raw in [orderNo, merchantOrderNo, tradeNo, voucherCode] {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.count >= 6 && !seen.contains(trimmed) {
+                seen.insert(trimmed)
+                result.append(trimmed)
+            }
+        }
+        return result
     }
 }

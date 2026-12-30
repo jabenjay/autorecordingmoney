@@ -5,6 +5,7 @@ struct BillEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @Query(sort: \CustomCategory.createdAt) private var customCategories: [CustomCategory]
+    @Query(sort: \BillRecord.date, order: .reverse) private var allBills: [BillRecord]
     @StateObject private var fx = ExchangeRateService.shared
 
     let existingBill: BillRecord?
@@ -20,6 +21,21 @@ struct BillEditorSheet: View {
     @State private var note: String = ""
     @State private var currency: String = "CNY"
     @State private var tagsText: String = ""
+    @State private var orderNo: String = ""
+    @State private var tradeNo: String = ""
+    @State private var merchantOrderNo: String = ""
+    @State private var voucherCode: String = ""
+    @State private var goodsName: String = ""
+    @State private var fullMerchantName: String = ""
+
+    // Voucher expiry reminder state (expense bills)
+    @State private var hasVoucherExpiry: Bool = false
+    @State private var voucherExpiryDate: Date = Calendar.current.date(byAdding: .day, value: 30, to: Date()) ?? Date()
+    @State private var voucherStatusRaw: String = "unused"
+
+    // Refund reconciliation state (refund bills)
+    @State private var selectedRefundOriginalId: String? = nil
+    @State private var showMatchingOrdersSheet: Bool = false
 
     // Foreign-currency CNY settlement state
     @State private var settlementText: String = ""
@@ -264,8 +280,153 @@ struct BillEditorSheet: View {
                                 .font(.subheadline)
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 13)
+                            editorDivider
+                            TextField("订单号（选填，用于退款冲销）", text: $orderNo)
+                                .font(.subheadline)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 13)
+                            if !tradeNo.isEmpty || !merchantOrderNo.isEmpty || !voucherCode.isEmpty || !goodsName.isEmpty || !fullMerchantName.isEmpty {
+                                editorDivider
+                                VStack(alignment: .leading, spacing: 4) {
+                                    if !tradeNo.isEmpty {
+                                        Text("交易单号：\(tradeNo)").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                    if !merchantOrderNo.isEmpty {
+                                        Text("商户单号：\(merchantOrderNo)").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                    if !voucherCode.isEmpty {
+                                        Text("券码：\(voucherCode)").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                    if !goodsName.isEmpty {
+                                        Text("商品说明：\(goodsName)").font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                                    }
+                                    if !fullMerchantName.isEmpty {
+                                        Text("商户全称：\(fullMerchantName)").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 10)
+                            }
                         }
                         .liquidGlassCard(cornerRadius: 22)
+                    }
+
+                    if direction == .expense {
+                        editorSection("团购券 / 到期提醒") {
+                            VStack(spacing: 0) {
+                                Toggle("开启券到期提醒", isOn: $hasVoucherExpiry)
+                                    .font(.subheadline)
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 11)
+
+                                if hasVoucherExpiry {
+                                    editorDivider
+                                    DatePicker("到期日期", selection: $voucherExpiryDate, displayedComponents: .date)
+                                        .font(.subheadline)
+                                        .padding(.horizontal, 16)
+                                        .padding(.vertical, 9)
+
+                                    editorDivider
+                                    HStack(spacing: 8) {
+                                        ForEach([7, 15, 30, 90], id: \.self) { days in
+                                            Button("+\(days)天") {
+                                                if let d = Calendar.current.date(byAdding: .day, value: days, to: Calendar.current.startOfDay(for: date)) {
+                                                    voucherExpiryDate = d
+                                                }
+                                            }
+                                            .font(.caption.weight(.semibold))
+                                            .frame(maxWidth: .infinity)
+                                            .padding(.vertical, 7)
+                                            .liquidGlassInteractive(in: Capsule(), tint: Color.accentColor.opacity(0.14))
+                                            .foregroundStyle(Color.accentColor)
+                                        }
+                                    }
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 10)
+
+                                    editorDivider
+                                    Picker("券状态", selection: $voucherStatusRaw) {
+                                        Text("待使用").tag("unused")
+                                        Text("已使用").tag("used")
+                                        Text("已退款").tag("refunded")
+                                    }
+                                    .pickerStyle(.segmented)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 10)
+                                }
+                            }
+                            .liquidGlassCard(cornerRadius: 22)
+                        }
+                    }
+
+                    if direction == .income && (category == "退款" || merchant.contains("退款") || (existingBill?.isRefundEntry == true)) {
+                        let linkedOriginal = selectedRefundOriginalId.flatMap { idStr in
+                            allBills.first(where: { $0.id.uuidString == idStr })
+                        }
+                        let currentAmount = TextNormalizer.parseAmount(amountText) ?? (existingBill?.amount ?? 0)
+                        let matchingCount = allBills.filter {
+                            $0.id != existingBill?.id &&
+                            $0.direction == .expense &&
+                            $0.refundedByBillId == nil &&
+                            abs($0.amount - currentAmount) < 0.015
+                        }.count
+
+                        editorSection("退款冲销关联") {
+                            VStack(spacing: 0) {
+                                if let orig = linkedOriginal {
+                                    HStack(spacing: 12) {
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text("已关联原消费")
+                                                .font(.caption2.weight(.semibold))
+                                                .foregroundStyle(.green)
+                                            Text(orig.merchant)
+                                                .font(.subheadline.weight(.semibold))
+                                                .lineLimit(1)
+                                            Text("\(orig.date.formatted(date: .abbreviated, time: .omitted)) · ¥\(String(format: "%.2f", orig.amount))")
+                                                .font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        Spacer()
+                                        Button("解除") {
+                                            if let b = existingBill {
+                                                BookkeepingCoordinator.unlinkRefund(refund: b, context: context)
+                                            }
+                                            selectedRefundOriginalId = nil
+                                        }
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.red)
+                                    }
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 12)
+                                } else {
+                                    Button {
+                                        showMatchingOrdersSheet = true
+                                    } label: {
+                                        HStack {
+                                            Image(systemName: "link.badge.plus")
+                                                .foregroundStyle(Color.accentColor)
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text("手动选择对应订单（冲销）")
+                                                    .font(.subheadline.weight(.semibold))
+                                                    .foregroundStyle(.primary)
+                                                Text(matchingCount > 0 ? "找到 \(matchingCount) 笔同金额未退款消费" : "暂未找到同金额未退款消费")
+                                                    .font(.caption2)
+                                                    .foregroundStyle(matchingCount > 0 ? Color.orange : Color.secondary)
+                                            }
+                                            Spacer()
+                                            Image(systemName: "chevron.right")
+                                                .font(.caption.weight(.semibold))
+                                                .foregroundStyle(.tertiary)
+                                        }
+                                        .padding(.horizontal, 16)
+                                        .padding(.vertical, 12)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .liquidGlassCard(cornerRadius: 22)
+                        }
                     }
 
                     if let existingBill {
@@ -299,6 +460,24 @@ struct BillEditorSheet: View {
                         .disabled((TextNormalizer.parseAmount(amountText) ?? 0) <= 0)
                 }
             }
+            .sheet(isPresented: $showMatchingOrdersSheet) {
+                let targetAmount = TextNormalizer.parseAmount(amountText) ?? (existingBill?.amount ?? 0)
+                let candidates = allBills.filter {
+                    $0.id != existingBill?.id &&
+                    $0.direction == .expense &&
+                    $0.refundedByBillId == nil &&
+                    abs($0.amount - targetAmount) < 0.015
+                }.sorted { $0.date > $1.date }
+                MatchingOrdersPickerSheet(amount: targetAmount, candidates: candidates) { chosen in
+                    if let b = existingBill {
+                        BookkeepingCoordinator.linkRefund(refund: b, to: chosen, context: context)
+                        if selectedAccountId == nil, let origAccId = chosen.accountId {
+                            selectedAccountId = origAccId
+                        }
+                    }
+                    selectedRefundOriginalId = chosen.id.uuidString
+                }
+            }
             .onAppear {
                 if let b = existingBill {
                     isSuppressingSettlementEdit = true
@@ -311,6 +490,18 @@ struct BillEditorSheet: View {
                     note = b.note
                     currency = b.currency
                     tagsText = b.tagsCSV
+                    orderNo = b.orderNo
+                    tradeNo = b.tradeNo
+                    merchantOrderNo = b.merchantOrderNo
+                    voucherCode = b.voucherCode
+                    goodsName = b.goodsName
+                    fullMerchantName = b.fullMerchantName
+                    hasVoucherExpiry = (b.voucherExpiryDate != nil)
+                    if let exp = b.voucherExpiryDate {
+                        voucherExpiryDate = exp
+                    }
+                    voucherStatusRaw = b.voucherStatusRaw.isEmpty ? "unused" : b.voucherStatusRaw
+                    selectedRefundOriginalId = b.refundsBillId
                     isSettlementManual = b.isSettlementManual
                     if b.isForeignCurrency {
                         currentRate = (b.exchangeRate > 0 && b.exchangeRate != 1.0) ? b.exchangeRate : fx.rateToCNY(for: b.currency)
@@ -420,6 +611,106 @@ struct BillEditorSheet: View {
                 context: context
             )
         }
+
+        // Persist orderNo, voucher expiry, reminder scheduling & refund linking
+        if let targetBill = existingBill ?? allBills.first(where: { abs($0.amount - amount) < 0.001 && $0.merchant == merchant && abs($0.date.timeIntervalSince(date)) < 2 }) {
+            targetBill.orderNo = orderNo.trimmingCharacters(in: .whitespacesAndNewlines)
+            if direction == .expense {
+                if hasVoucherExpiry {
+                    targetBill.voucherExpiryDate = voucherExpiryDate
+                    let days = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: date), to: Calendar.current.startOfDay(for: voucherExpiryDate)).day
+                    targetBill.voucherValidityDays = days.flatMap { $0 > 0 ? $0 : nil }
+                    targetBill.voucherStatusRaw = voucherStatusRaw
+                    if voucherStatusRaw == "unused" {
+                        NotificationManager.scheduleVoucherReminder(for: targetBill)
+                    } else {
+                        NotificationManager.cancelVoucherReminder(for: targetBill.id.uuidString)
+                    }
+                } else if targetBill.refundedByBillId == nil {
+                    targetBill.voucherExpiryDate = nil
+                    targetBill.voucherValidityDays = nil
+                    targetBill.voucherStatusRaw = ""
+                    NotificationManager.cancelVoucherReminder(for: targetBill.id.uuidString)
+                }
+            } else if let chosenId = selectedRefundOriginalId,
+                      targetBill.refundsBillId != chosenId,
+                      let orig = allBills.first(where: { $0.id.uuidString == chosenId }) {
+                BookkeepingCoordinator.linkRefund(refund: targetBill, to: orig, context: context)
+            }
+            try? context.save()
+        }
         dismiss()
+    }
+}
+
+private struct MatchingOrdersPickerSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let amount: Double
+    let candidates: [BillRecord]
+    let onSelect: (BillRecord) -> Void
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if candidates.isEmpty {
+                    ContentUnavailableView(
+                        "暂无同金额待冲销订单",
+                        systemImage: "doc.text.magnifyingglass",
+                        description: Text("未找到金额为 ¥\(String(format: "%.2f", amount)) 且尚未退款的消费记录")
+                    )
+                } else {
+                    List(candidates, id: \.id) { item in
+                        Button {
+                            onSelect(item)
+                            dismiss()
+                        } label: {
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HStack(spacing: 6) {
+                                        Text(item.merchant)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(.primary)
+                                            .lineLimit(1)
+                                        if item.voucherStatusRaw == "unused" {
+                                            Text("待用券")
+                                                .font(.system(size: 10, weight: .semibold))
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(Color.accentColor.opacity(0.14))
+                                                .foregroundStyle(Color.accentColor)
+                                                .clipShape(Capsule())
+                                        }
+                                    }
+                                    Text("\(item.date.formatted(date: .abbreviated, time: .shortened)) · \(item.accountNameSnapshot)")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                    if !item.orderNo.isEmpty {
+                                        Text("订单号: \(item.orderNo)")
+                                            .font(.caption2)
+                                            .foregroundStyle(.tertiary)
+                                            .lineLimit(1)
+                                    }
+                                }
+                                Spacer()
+                                Text("¥\(item.amount, specifier: "%.2f")")
+                                    .font(.subheadline.bold())
+                                    .foregroundStyle(.primary)
+                            }
+                            .padding(.vertical, 2)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .listStyle(.insetGrouped)
+                }
+            }
+            .navigationTitle("选择同金额订单")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }

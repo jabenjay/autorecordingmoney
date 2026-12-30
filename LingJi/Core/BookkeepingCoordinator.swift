@@ -155,6 +155,15 @@ enum BookkeepingCoordinator {
         let enrichedMerchant = BillDetailEnricher.bestMerchant(rawText: candidate.rawText, candidateMerchant: candidate.merchant, fallback: resolvedCategory)
         let enrichedNote = BillDetailEnricher.bestOrderNote(rawText: candidate.rawText, merchant: enrichedMerchant, learnedRuleName: learnedRuleName)
         let parsedDate = BillDetailEnricher.bestPaymentDate(rawText: candidate.rawText, timeRaw: candidate.timeRaw) ?? Date()
+        let orderMeta = BillDetailEnricher.extractOrderMetadata(from: candidate.rawText)
+        let enrichedOrderNo = !candidate.orderNo.isEmpty
+            ? candidate.orderNo
+            : (!orderMeta.orderNo.isEmpty
+                ? orderMeta.orderNo
+                : (!orderMeta.merchantOrderNo.isEmpty ? orderMeta.merchantOrderNo : orderMeta.tradeNo))
+        let voucherInfo = candidate.direction == .expense
+            ? BillDetailEnricher.bestVoucherExpiry(from: candidate.rawText, purchaseDate: parsedDate)
+            : (date: nil, validityDays: nil)
 
         let detectedCurrency = ExchangeRateService.detectCurrency(in: candidate.rawText)
         let resolvedRate = ExchangeRateService.shared.rateToCNY(for: detectedCurrency)
@@ -173,14 +182,22 @@ enum BookkeepingCoordinator {
             cardTail: candidate.cardTail.isEmpty ? AccountMatcher.extractCardTail(from: candidate.rawText) : candidate.cardTail,
             source: candidate.source,
             platform: candidate.platform,
-            orderNo: candidate.orderNo,
+            orderNo: enrichedOrderNo,
             note: enrichedNote,
             rawText: candidate.rawText,
             currency: detectedCurrency,
             settlementAmount: resolvedSettlement,
             settlementCurrency: "CNY",
             exchangeRate: resolvedRate,
-            isSettlementManual: false
+            isSettlementManual: false,
+            voucherExpiryDate: voucherInfo.date,
+            voucherValidityDays: voucherInfo.validityDays,
+            voucherStatusRaw: voucherInfo.date != nil ? "unused" : "",
+            tradeNo: orderMeta.tradeNo,
+            merchantOrderNo: orderMeta.merchantOrderNo,
+            voucherCode: orderMeta.voucherCode,
+            goodsName: orderMeta.goodsName,
+            fullMerchantName: orderMeta.fullMerchantName
         )
 
         context.insert(bill)
@@ -190,6 +207,14 @@ enum BookkeepingCoordinator {
             } else {
                 acc.balance = ((acc.balance + bill.signedCNYAmount) * 100).rounded() / 100
             }
+        }
+
+        if bill.voucherExpiryDate != nil && bill.direction == .expense {
+            NotificationManager.scheduleVoucherReminder(for: bill)
+        }
+
+        if bill.isRefundEntry {
+            _ = reconcileRefund(bill, allBills: allBills, accounts: accounts, context: context)
         }
 
         try context.save()
@@ -345,10 +370,193 @@ enum BookkeepingCoordinator {
 
     static func deleteBill(_ bill: BillRecord, context: ModelContext) {
         let accounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
+        let allBills = (try? context.fetch(FetchDescriptor<BillRecord>())) ?? []
         if let oldId = bill.accountId, let oldAcc = accounts.first(where: { $0.id == oldId }) {
             oldAcc.balance = ((oldAcc.balance - bill.signedCNYAmount) * 100).rounded() / 100
         }
+        NotificationManager.cancelVoucherReminder(for: bill.id.uuidString)
+
+        if let origIdStr = bill.refundsBillId,
+           let orig = allBills.first(where: { $0.id.uuidString == origIdStr }) {
+            orig.refundedByBillId = nil
+            orig.voucherStatusRaw = orig.voucherExpiryDate != nil ? "unused" : ""
+            if orig.voucherExpiryDate != nil {
+                NotificationManager.scheduleVoucherReminder(for: orig)
+            }
+        }
+        if let refIdStr = bill.refundedByBillId,
+           let ref = allBills.first(where: { $0.id.uuidString == refIdStr }) {
+            ref.refundsBillId = nil
+        }
+
         context.delete(bill)
+        try? context.save()
+    }
+
+    /// 3-tier automatic reconciliation for refund bills:
+    /// 1) Exact / contained orderNo match
+    /// 2) Voucher + same amount + merchant similarity
+    /// 3) Same amount + merchant similarity
+    @discardableResult
+    static func reconcileRefund(
+        _ refund: BillRecord,
+        allBills: [BillRecord],
+        accounts: [Account],
+        context: ModelContext
+    ) -> BillRecord? {
+        guard refund.isRefundEntry, refund.refundsBillId == nil else { return nil }
+        let candidates = allBills.filter {
+            $0.id != refund.id &&
+            $0.direction == .expense &&
+            $0.refundedByBillId == nil
+        }
+        guard !candidates.isEmpty else { return nil }
+
+        let refundIDs = refund.allOrderIdentifiers
+        var matched: BillRecord? = nil
+
+        // Tier 1: Cross-match ALL order identifiers (orderNo / merchantOrderNo / tradeNo / voucherCode)
+        // Auto-match ONLY when unique.
+        if !refundIDs.isEmpty {
+            let orderMatches = candidates.filter { orig in
+                let origIDs = orig.allOrderIdentifiers
+                for rid in refundIDs {
+                    for oid in origIDs {
+                        if oid == rid || oid.contains(rid) || rid.contains(oid) {
+                            return true
+                        }
+                    }
+                }
+                return false
+            }
+            if orderMatches.count == 1 {
+                matched = orderMatches.first
+            } else if orderMatches.count > 1 {
+                NotificationManager.sendRefundNeedsManualSelection(refund: refund, candidateCount: orderMatches.count)
+                return nil
+            }
+        }
+
+        // Helper for merchant similarity
+        func merchantMatches(_ a: String, _ b: String) -> Bool {
+            let cleanA = a.lowercased().replacingOccurrences(of: "退款", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let cleanB = b.lowercased().replacingOccurrences(of: "退款", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !cleanA.isEmpty, !cleanB.isEmpty else { return false }
+            if cleanA == cleanB || cleanA.contains(cleanB) || cleanB.contains(cleanA) {
+                return true
+            }
+            let charsA = Array(cleanA)
+            if charsA.count >= 2 {
+                for i in 0..<(charsA.count - 1) {
+                    let gram = String(charsA[i...(i + 1)])
+                    if gram.trimmingCharacters(in: .whitespaces).count == 2 && cleanB.contains(gram) {
+                        return true
+                    }
+                }
+            }
+            return false
+        }
+
+        let sameAmount = candidates
+            .filter { abs($0.amount - refund.amount) < 0.015 }
+            .sorted { $0.date > $1.date }
+
+        // Tier 2: Pending voucher (including early manual refund before expiry!) + same amount
+        // Auto-match ONLY if a unique match is found; if multiple match, ask user to pick manually.
+        if matched == nil {
+            let unusedVouchers = sameAmount.filter { $0.voucherStatusRaw == "unused" }
+            let voucherMerchantMatches = unusedVouchers.filter { (merchantMatches($0.merchant, refund.merchant) || merchantMatches($0.goodsName, refund.goodsName) || merchantMatches($0.fullMerchantName, refund.fullMerchantName) || merchantMatches($0.goodsName, refund.merchant) || merchantMatches($0.merchant, refund.goodsName)) }
+            if voucherMerchantMatches.count == 1 {
+                matched = voucherMerchantMatches.first
+            } else if voucherMerchantMatches.count > 1 {
+                NotificationManager.sendRefundNeedsManualSelection(refund: refund, candidateCount: voucherMerchantMatches.count)
+                return nil
+            } else if unusedVouchers.count == 1 {
+                matched = unusedVouchers.first
+            } else if unusedVouchers.count > 1 {
+                NotificationManager.sendRefundNeedsManualSelection(refund: refund, candidateCount: unusedVouchers.count)
+                return nil
+            }
+        }
+
+        // Tier 3: Any unrefunded expense with same amount + merchant similarity (unique match only)
+        if matched == nil {
+            let merchantSameAmount = sameAmount.filter { (merchantMatches($0.merchant, refund.merchant) || merchantMatches($0.goodsName, refund.goodsName) || merchantMatches($0.fullMerchantName, refund.fullMerchantName) || merchantMatches($0.goodsName, refund.merchant) || merchantMatches($0.merchant, refund.goodsName)) }
+            if merchantSameAmount.count == 1 {
+                matched = merchantSameAmount.first
+            } else if merchantSameAmount.count > 1 {
+                NotificationManager.sendRefundNeedsManualSelection(refund: refund, candidateCount: merchantSameAmount.count)
+                return nil
+            }
+        }
+
+        // Tier 4: Ambiguous or unmatched same-amount orders exist -> notify user to pick manually
+        if matched == nil && !sameAmount.isEmpty {
+            NotificationManager.sendRefundNeedsManualSelection(refund: refund, candidateCount: sameAmount.count)
+            return nil
+        }
+
+        guard let original = matched else { return nil }
+
+        // Apply link & inherit account if refund didn't match one
+        original.voucherStatusRaw = "refunded"
+        original.refundedByBillId = refund.id.uuidString
+        refund.refundsBillId = original.id.uuidString
+        NotificationManager.cancelVoucherReminder(for: original.id.uuidString)
+
+        if refund.accountId == nil, let origAccId = original.accountId,
+           let origAcc = accounts.first(where: { $0.id == origAccId }) {
+            refund.accountId = origAcc.id
+            refund.accountNameSnapshot = origAcc.name
+            if refund.cardTail.isEmpty { refund.cardTail = original.cardTail }
+            origAcc.balance = ((origAcc.balance + refund.signedCNYAmount) * 100).rounded() / 100
+        }
+
+        NotificationManager.sendRefundMatched(refund: refund, original: original)
+        return original
+    }
+
+    static func linkRefund(refund: BillRecord, to original: BillRecord, context: ModelContext) {
+        let accounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
+        let allBills = (try? context.fetch(FetchDescriptor<BillRecord>())) ?? []
+
+        // Unlink previous original if any
+        if let prevId = refund.refundsBillId, prevId != original.id.uuidString,
+           let prev = allBills.first(where: { $0.id.uuidString == prevId }) {
+            prev.refundedByBillId = nil
+            prev.voucherStatusRaw = prev.voucherExpiryDate != nil ? "unused" : ""
+            if prev.voucherExpiryDate != nil {
+                NotificationManager.scheduleVoucherReminder(for: prev)
+            }
+        }
+
+        original.voucherStatusRaw = "refunded"
+        original.refundedByBillId = refund.id.uuidString
+        refund.refundsBillId = original.id.uuidString
+        NotificationManager.cancelVoucherReminder(for: original.id.uuidString)
+
+        if refund.accountId == nil, let origAccId = original.accountId,
+           let origAcc = accounts.first(where: { $0.id == origAccId }) {
+            refund.accountId = origAcc.id
+            refund.accountNameSnapshot = origAcc.name
+            if refund.cardTail.isEmpty { refund.cardTail = original.cardTail }
+            origAcc.balance = ((origAcc.balance + refund.signedCNYAmount) * 100).rounded() / 100
+        }
+
+        try? context.save()
+    }
+
+    static func unlinkRefund(refund: BillRecord, context: ModelContext) {
+        let allBills = (try? context.fetch(FetchDescriptor<BillRecord>())) ?? []
+        if let origId = refund.refundsBillId,
+           let orig = allBills.first(where: { $0.id.uuidString == origId }) {
+            orig.refundedByBillId = nil
+            orig.voucherStatusRaw = orig.voucherExpiryDate != nil ? "unused" : ""
+            if orig.voucherExpiryDate != nil {
+                NotificationManager.scheduleVoucherReminder(for: orig)
+            }
+        }
+        refund.refundsBillId = nil
         try? context.save()
     }
 }
@@ -623,5 +831,182 @@ enum BillDetailEnricher {
 
         // Tier 3: full rawText scan
         return parseFullDate(from: rawText)
+    }
+
+    static func bestOrderNumber(from rawText: String) -> String {
+        let lines = rawText.components(separatedBy: .newlines).map { cleanLine($0) }.filter { !$0.isEmpty }
+        let labels = ["订单编号", "订单号", "交易单号", "商户单号", "流水号", "券码", "核销码", "券号"]
+        let codePattern = #"[A-Za-z0-9\-]{8,40}"#
+        guard let re = try? NSRegularExpression(pattern: codePattern) else { return "" }
+
+        for (idx, line) in lines.enumerated() {
+            for label in labels where line.contains(label) {
+                let tail = line.replacingOccurrences(of: label, with: "")
+                    .replacingOccurrences(of: ":", with: "")
+                    .replacingOccurrences(of: "：", with: "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let nsTail = tail as NSString
+                if let m = re.firstMatch(in: tail, range: NSRange(location: 0, length: nsTail.length)) {
+                    let hit = nsTail.substring(with: m.range)
+                    if hit.rangeOfCharacter(from: .decimalDigits) != nil {
+                        return hit
+                    }
+                }
+                if idx + 1 < lines.count {
+                    let next = lines[idx + 1]
+                    let nsNext = next as NSString
+                    if let m = re.firstMatch(in: next, range: NSRange(location: 0, length: nsNext.length)) {
+                        let hit = nsNext.substring(with: m.range)
+                        if hit.rangeOfCharacter(from: .decimalDigits) != nil {
+                            return hit
+                        }
+                    }
+                }
+            }
+        }
+        return ""
+    }
+
+    static func bestVoucherExpiry(from rawText: String, purchaseDate: Date) -> (date: Date?, validityDays: Int?) {
+        let cal = Calendar.current
+        let norm = rawText
+            .replacingOccurrences(of: "：", with: ":")
+            .replacingOccurrences(of: "／", with: "/")
+            .replacingOccurrences(of: "－", with: "-")
+
+        let lines = norm.components(separatedBy: .newlines).map { cleanLine($0) }.filter { !$0.isEmpty }
+        let expiryKeywords = ["有效期至", "到期时间", "到期日期", "使用截止", "截止日期", "最晚使用", "过期时间", "过期日期", "有效期到", "有效至", "可用至", "有效期"]
+
+        // 1) Explicit expiry date near keyword
+        let fullDatePat = #"(20\d{2})(?:年|[-/.])(\d{1,2})(?:月|[-/.])(\d{1,2})日?"#
+        let mdDatePat = #"(?<!\d)(\d{1,2})月(\d{1,2})日"#
+        let fullRe = try? NSRegularExpression(pattern: fullDatePat)
+        let mdRe = try? NSRegularExpression(pattern: mdDatePat)
+
+        func makeDate(year: Int, month: Int, day: Int) -> Date? {
+            guard (1...12).contains(month), (1...31).contains(day) else { return nil }
+            var c = DateComponents()
+            c.year = year
+            c.month = month
+            c.day = day
+            c.hour = 23
+            c.minute = 59
+            c.second = 0
+            return cal.date(from: c)
+        }
+
+        for (idx, line) in lines.enumerated() {
+            guard expiryKeywords.contains(where: { line.contains($0) }) else { continue }
+            let window = [line, idx + 1 < lines.count ? lines[idx + 1] : ""].joined(separator: " ")
+            let ns = window as NSString
+
+            if let fullRe, let m = fullRe.firstMatch(in: window, range: NSRange(location: 0, length: ns.length)) {
+                if let y = Int(ns.substring(with: m.range(at: 1))),
+                   let mo = Int(ns.substring(with: m.range(at: 2))),
+                   let da = Int(ns.substring(with: m.range(at: 3))),
+                   let d = makeDate(year: y, month: mo, day: da) {
+                    let days = cal.dateComponents([.day], from: cal.startOfDay(for: purchaseDate), to: cal.startOfDay(for: d)).day
+                    return (d, days.flatMap { $0 > 0 ? $0 : nil })
+                }
+            }
+            if let mdRe, let m = mdRe.firstMatch(in: window, range: NSRange(location: 0, length: ns.length)) {
+                if let mo = Int(ns.substring(with: m.range(at: 1))),
+                   let da = Int(ns.substring(with: m.range(at: 2))) {
+                    let y = cal.component(.year, from: purchaseDate)
+                    if var d = makeDate(year: y, month: mo, day: da) {
+                        if d < purchaseDate {
+                            d = makeDate(year: y + 1, month: mo, day: da) ?? d
+                        }
+                        let days = cal.dateComponents([.day], from: cal.startOfDay(for: purchaseDate), to: cal.startOfDay(for: d)).day
+                        return (d, days.flatMap { $0 > 0 ? $0 : nil })
+                    }
+                }
+            }
+        }
+
+        // 2) Relative validity days e.g. "购买后30天内有效" / "有效期30天" / "下单后7日内有效"
+        let relPat = #"(?:购买后|下单后|有效期|有效期限|自购买起|自下单起)[^\d\n]{0,6}(\d{1,3})\s*(?:天|日)(?:内)?(?:有效)?"#
+        if let relRe = try? NSRegularExpression(pattern: relPat) {
+            let ns = norm as NSString
+            if let m = relRe.firstMatch(in: norm, range: NSRange(location: 0, length: ns.length)),
+               let days = Int(ns.substring(with: m.range(at: 1))), (1...730).contains(days),
+               let expiry = cal.date(byAdding: .day, value: days, to: cal.startOfDay(for: purchaseDate)) {
+                return (expiry, days)
+            }
+        }
+
+        return (nil, nil)
+    }
+
+    struct OrderMetadata {
+        var orderNo: String = ""
+        var tradeNo: String = ""
+        var merchantOrderNo: String = ""
+        var voucherCode: String = ""
+        var goodsName: String = ""
+        var fullMerchantName: String = ""
+    }
+
+    static func extractOrderMetadata(from rawText: String) -> OrderMetadata {
+        let lines = rawText.components(separatedBy: .newlines).map { cleanLine($0) }.filter { !$0.isEmpty }
+        var meta = OrderMetadata()
+        let codeRe = try? NSRegularExpression(pattern: #"[A-Za-z0-9\-]{6,48}"#)
+
+        func valueAfterLabel(_ labels: [String], in line: String, nextLine: String?) -> String {
+            for label in labels where line.contains(label) {
+                let tail = line.replacingOccurrences(of: label, with: "")
+                    .replacingOccurrences(of: ":", with: "")
+                    .replacingOccurrences(of: "：", with: "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if !tail.isEmpty { return tail }
+                if let nextLine, !nextLine.isEmpty { return nextLine }
+            }
+            return ""
+        }
+
+        func extractCode(from text: String) -> String {
+            guard !text.isEmpty, let codeRe else { return "" }
+            let ns = text as NSString
+            if let m = codeRe.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)) {
+                let hit = ns.substring(with: m.range)
+                if hit.rangeOfCharacter(from: .decimalDigits) != nil {
+                    return hit
+                }
+            }
+            return ""
+        }
+
+        for (idx, line) in lines.enumerated() {
+            let nextLine = idx + 1 < lines.count ? lines[idx + 1] : nil
+            if meta.merchantOrderNo.isEmpty {
+                let v = extractCode(from: valueAfterLabel(["商户单号", "商家单号", "商户订单号"], in: line, nextLine: nextLine))
+                if !v.isEmpty { meta.merchantOrderNo = v }
+            }
+            if meta.tradeNo.isEmpty {
+                let v = extractCode(from: valueAfterLabel(["交易单号", "交易号", "支付单号", "流水号", "参考号"], in: line, nextLine: nextLine))
+                if !v.isEmpty { meta.tradeNo = v }
+            }
+            if meta.orderNo.isEmpty {
+                let v = extractCode(from: valueAfterLabel(["订单编号", "订单号"], in: line, nextLine: nextLine))
+                if !v.isEmpty { meta.orderNo = v }
+            }
+            if meta.voucherCode.isEmpty {
+                let v = extractCode(from: valueAfterLabel(["券码", "核销码", "券号", "团购券码"], in: line, nextLine: nextLine))
+                if !v.isEmpty { meta.voucherCode = v }
+            }
+            if meta.goodsName.isEmpty {
+                let v = valueAfterLabel(["商品说明", "商品名称", "商品详情", "购买商品", "商品"], in: line, nextLine: nextLine)
+                if !v.isEmpty && !isGarbage(v) && v.count <= 80 {
+                    meta.goodsName = v
+                }
+            }
+            if meta.fullMerchantName.isEmpty {
+                let v = valueAfterLabel(["商户全称", "收款方全称", "商家全称"], in: line, nextLine: nextLine)
+                if !v.isEmpty && !isGarbage(v) && v.count <= 80 {
+                    meta.fullMerchantName = v
+                }
+            }
+        }
+        return meta
     }
 }

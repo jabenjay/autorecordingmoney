@@ -383,6 +383,49 @@ struct BillsView: View {
                             .foregroundStyle(.orange)
                             .clipShape(Capsule())
                     }
+                    if bill.isRefunded {
+                        Text("已退款")
+                            .font(.system(size: 10, weight: .semibold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.red.opacity(0.14))
+                            .foregroundStyle(.red)
+                            .clipShape(Capsule())
+                    } else if bill.voucherStatusRaw == "used" {
+                        Text("已使用")
+                            .font(.system(size: 10, weight: .semibold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.green.opacity(0.14))
+                            .foregroundStyle(.green)
+                            .clipShape(Capsule())
+                    } else if bill.voucherStatusRaw == "unused", let days = bill.voucherDaysRemaining {
+                        let label = days < 0 ? "已过期" : (days == 0 ? "今日到期" : "剩\(days)天")
+                        let tint: Color = days <= 3 ? .red : (days <= 7 ? .orange : Color.accentColor)
+                        Text(label)
+                            .font(.system(size: 10, weight: .semibold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(tint.opacity(0.14))
+                            .foregroundStyle(tint)
+                            .clipShape(Capsule())
+                    } else if bill.isRefundEntry && bill.refundsBillId == nil {
+                        let matchCount = allBills.filter {
+                            $0.id != bill.id &&
+                            $0.direction == .expense &&
+                            $0.refundedByBillId == nil &&
+                            abs($0.amount - bill.amount) < 0.015
+                        }.count
+                        if matchCount > 0 {
+                            Text(matchCount > 1 ? "待手选(\(matchCount))" : "待关联原单")
+                                .font(.system(size: 10, weight: .semibold))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color.orange.opacity(0.14))
+                                .foregroundStyle(.orange)
+                                .clipShape(Capsule())
+                        }
+                    }
                 }
                 if !bill.tags.isEmpty {
                     HStack(spacing: 4) {

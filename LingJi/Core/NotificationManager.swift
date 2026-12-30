@@ -55,4 +55,90 @@ enum NotificationManager {
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [id])
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id])
     }
+
+    static func scheduleVoucherReminder(for bill: BillRecord) {
+        cancelVoucherReminder(for: bill.id.uuidString)
+        guard bill.direction == .expense,
+              bill.voucherStatusRaw == "unused",
+              let expiry = bill.voucherExpiryDate else {
+            return
+        }
+
+        let center = UNUserNotificationCenter.current()
+        let cal = Calendar.current
+        let df = DateFormatter()
+        df.dateFormat = "yyyy年M月d日"
+        let expiryText = df.string(from: expiry)
+        let amountText = String(format: "%.2f", bill.amount)
+
+        let schedules: [(suffix: String, daysBefore: Int, title: String, body: String)] = [
+            (
+                "3d",
+                3,
+                "团购券即将到期",
+                "「\(bill.merchant)」¥\(amountText) 将于 \(expiryText) 到期（剩 3 天），如未使用记得申请退款"
+            ),
+            (
+                "0d",
+                0,
+                "团购券今日到期",
+                "「\(bill.merchant)」¥\(amountText) 今天到期，如未使用请尽快核销或退款"
+            )
+        ]
+
+        for item in schedules {
+            guard let targetDay = cal.date(byAdding: .day, value: -item.daysBefore, to: expiry) else { continue }
+            var comps = cal.dateComponents([.year, .month, .day], from: targetDay)
+            comps.hour = 9
+            comps.minute = 0
+            comps.second = 0
+            guard let fireDate = cal.date(from: comps), fireDate > Date() else { continue }
+
+            let content = UNMutableNotificationContent()
+            content.title = item.title
+            content.body = item.body
+            content.sound = .default
+            content.userInfo = ["billId": bill.id.uuidString, "type": "voucher_expiry"]
+
+            let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+            let req = UNNotificationRequest(
+                identifier: "lingji.voucher.\(bill.id.uuidString).\(item.suffix)",
+                content: content,
+                trigger: trigger
+            )
+            center.add(req, withCompletionHandler: nil)
+        }
+    }
+
+    static func cancelVoucherReminder(for billId: String) {
+        let ids = ["lingji.voucher.\(billId).3d", "lingji.voucher.\(billId).0d"]
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids)
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ids)
+    }
+
+    static func sendRefundMatched(refund: BillRecord, original: BillRecord) {
+        let content = UNMutableNotificationContent()
+        content.title = "退款已自动冲销原消费"
+        content.body = "「\(original.merchant)」¥\(String(format: "%.2f", refund.amount)) 已标记为已退款，并记入原账户收入"
+        content.sound = .default
+        let req = UNNotificationRequest(
+            identifier: "lingji.refund.\(refund.id.uuidString)",
+            content: content,
+            trigger: nil
+        )
+        UNUserNotificationCenter.current().add(req, withCompletionHandler: nil)
+    }
+
+    static func sendRefundNeedsManualSelection(refund: BillRecord, candidateCount: Int) {
+        let content = UNMutableNotificationContent()
+        content.title = "退款需手动关联原订单"
+        content.body = "「\(refund.merchant)」¥\(String(format: "%.2f", refund.amount)) 找到 \(candidateCount) 笔同金额未退款消费，请打开灵记手动选择要冲销哪一笔"
+        content.sound = .default
+        let req = UNNotificationRequest(
+            identifier: "lingji.refund.manual.\(refund.id.uuidString)",
+            content: content,
+            trigger: nil
+        )
+        UNUserNotificationCenter.current().add(req, withCompletionHandler: nil)
+    }
 }
