@@ -1085,87 +1085,7 @@ private struct AccountBillsDetailView: View {
                         .padding(.top, 48)
                 } else {
                     ForEach(monthGroups) { group in
-                        let isExpanded = expandedMonths.contains(group.key)
-                        VStack(spacing: 10) {
-                            Button {
-                                withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
-                                    if isExpanded {
-                                        expandedMonths.remove(group.key)
-                                    } else {
-                                        expandedMonths.insert(group.key)
-                                    }
-                                }
-                            } label: {
-                                HStack(spacing: 10) {
-                                    Image(systemName: "chevron.right")
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(.secondary)
-                                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
-
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(group.title)
-                                            .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(.primary)
-                                        Text("\(group.items.count) 笔")
-                                            .font(.caption2)
-                                            .foregroundStyle(.secondary)
-                                    }
-
-                                    Spacer()
-
-                                    Text("¥\(group.total, specifier: "%.2f")")
-                                        .font(.subheadline.bold())
-                                        .foregroundStyle(.primary)
-                                }
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 14)
-                                .liquidGlassInteractive(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                                .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                            }
-                            .buttonStyle(.plain)
-
-                            if isExpanded {
-                                VStack(spacing: 10) {
-                                    ForEach(group.dayGroups, id: \.0) { day, items in
-                                        let dayOut = items.filter { $0.direction == .expense }.reduce(0) { $0 + $1.effectiveCNYAmount }
-                                        let dayIn = items.filter { $0.direction == .income }.reduce(0) { $0 + $1.effectiveCNYAmount }
-                                        VStack(alignment: .leading, spacing: 8) {
-                                            HStack {
-                                                Text("\(dayHeaderTitle(day)) · \(items.count) 笔")
-                                                    .font(.caption.weight(.semibold))
-                                                    .foregroundStyle(.secondary)
-                                                Spacer()
-                                                if dayOut > 0 {
-                                                    Text("支 ¥\(dayOut, specifier: "%.2f")")
-                                                        .font(.caption)
-                                                        .foregroundStyle(.secondary)
-                                                }
-                                                if dayIn > 0 {
-                                                    Text("收 ¥\(dayIn, specifier: "%.2f")")
-                                                        .font(.caption)
-                                                        .foregroundStyle(.green)
-                                                }
-                                            }
-                                            .padding(.horizontal, 6)
-
-                                            ForEach(items) { bill in
-                                                SwipeToDeleteBillRow(
-                                                    onTap: {
-                                                        editingBill = bill
-                                                    },
-                                                    onConfirmDelete: {
-                                                        BookkeepingCoordinator.deleteBill(bill, context: context)
-                                                    }
-                                                ) {
-                                                    accountBillRow(bill)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                                .transition(.opacity.combined(with: .move(edge: .top)))
-                            }
-                        }
+                        monthSection(group)
                     }
                 }
             }
@@ -1178,6 +1098,98 @@ private struct AccountBillsDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editingBill) { bill in
             BillEditorSheet(existing: bill, accounts: accounts)
+        }
+    }
+
+
+    @ViewBuilder
+    private func monthSection(_ group: MonthBillGroup) -> some View {
+        let isExpanded = expandedMonths.contains(group.key)
+        let groupTotalText = String(format: "¥%.2f", group.total)
+        VStack(spacing: 10) {
+            Button {
+                withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
+                    if isExpanded {
+                        expandedMonths.remove(group.key)
+                    } else {
+                        expandedMonths.insert(group.key)
+                    }
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(group.title)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Text("\(group.items.count) 笔")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Spacer()
+
+                    Text(groupTotalText)
+                        .font(.subheadline.bold())
+                        .foregroundStyle(.primary)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                .liquidGlassInteractive(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            }
+            .buttonStyle(.plain)
+
+            if isExpanded {
+                VStack(spacing: 10) {
+                    ForEach(group.dayGroups, id: \.0) { day, items in
+                        daySection(day: day, items: items)
+                    }
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func daySection(day: Date, items: [BillRecord]) -> some View {
+        let dayOut = items.filter { $0.direction == .expense }.reduce(0.0) { $0 + $1.effectiveCNYAmount }
+        let dayIn = items.filter { $0.direction == .income }.reduce(0.0) { $0 + $1.effectiveCNYAmount }
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("\(dayHeaderTitle(day)) · \(items.count) 笔")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                if dayOut > 0 {
+                    Text(String(format: "支 ¥%.2f", dayOut))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                if dayIn > 0 {
+                    Text(String(format: "收 ¥%.2f", dayIn))
+                        .font(.caption)
+                        .foregroundStyle(.green)
+                }
+            }
+            .padding(.horizontal, 6)
+
+            ForEach(items) { bill in
+                SwipeToDeleteBillRow(
+                    onTap: {
+                        editingBill = bill
+                    },
+                    onConfirmDelete: {
+                        BookkeepingCoordinator.deleteBill(bill, context: context)
+                    }
+                ) {
+                    accountBillRow(bill)
+                }
+            }
         }
     }
 
