@@ -70,20 +70,13 @@ struct SettingsHomeView: View {
             ScrollView {
                 VStack(spacing: 18) {
                     // 记账模式选择
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("记账模式")
-                            .font(.subheadline.weight(.semibold))
+                    settingsSection("记账模式") {
                         LiquidGlassSegmentedPicker(
                             options: Array(RecordingMode.allCases),
                             title: { $0.title },
                             selection: recordingModeBinding
                         )
-                        Text((RecordingMode(rawValue: recordingModeRaw) ?? .both).summary)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
                     }
-                    .padding(14)
-                    .liquidGlassCard(cornerRadius: 22)
 
                     // 正则规则库入口卡片
                     NavigationLink {

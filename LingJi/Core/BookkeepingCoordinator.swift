@@ -810,10 +810,29 @@ enum BillDetailEnricher {
             return nil
         }
 
-        // Tier 1: explicit captured timeRaw
+        let lines = rawText
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .components(separatedBy: "\n")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        let nonPaymentDateKeywords = [
+            "到期", "有效期", "有效至", "有效到", "可用至", "过期", "截止",
+            "最晚使用", "失效", "保级", "前有效", "前使用", "前核销", "前兑换", "前消费"
+        ]
+
+        func isExpiryLine(_ line: String) -> Bool {
+            nonPaymentDateKeywords.contains(where: { line.contains($0) })
+        }
+
+        // Tier 1: explicit captured timeRaw (ignore if it actually came from an expiry/membership line)
         let trimmedRaw = timeRaw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmedRaw.isEmpty, let d = parseFullDate(from: trimmedRaw) {
-            return d
+        if !trimmedRaw.isEmpty, !isExpiryLine(trimmedRaw), let d = parseFullDate(from: trimmedRaw) {
+            let matchingExpiryLine = lines.contains { line in
+                isExpiryLine(line) && line.contains(trimmedRaw)
+            }
+            if !matchingExpiryLine {
+                return d
+            }
         }
 
         // Tier 2: labeled payment-time lines across all major platforms (same line or next line for split-column OCR)
@@ -822,21 +841,17 @@ enum BillDetailEnricher {
             "退款时间", "到账时间", "消费时间", "转账时间", "收款时间", "下单时间",
             "创建时间", "订单时间"
         ]
-        let lines = rawText
-            .replacingOccurrences(of: "\r\n", with: "\n")
-            .components(separatedBy: "\n")
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
         for (idx, line) in lines.enumerated() {
             if let label = timeLabels.first(where: { line.contains($0) }) {
                 let after = line.components(separatedBy: label).dropFirst().joined(separator: " ")
-                if let d = parseFullDate(from: after) { return d }
-                if idx + 1 < lines.count, let d = parseFullDate(from: lines[idx + 1]) { return d }
+                if !isExpiryLine(after), let d = parseFullDate(from: after) { return d }
+                if idx + 1 < lines.count, !isExpiryLine(lines[idx + 1]), let d = parseFullDate(from: lines[idx + 1]) { return d }
             }
         }
 
-        // Tier 3: full rawText scan
-        return parseFullDate(from: rawText)
+        // Tier 3: full rawText scan excluding expiry/validity/membership-deadline lines
+        let filteredRaw = lines.filter { !isExpiryLine($0) }.joined(separator: "\n")
+        return filteredRaw.isEmpty ? nil : parseFullDate(from: filteredRaw)
     }
 
     static func bestOrderNumber(from rawText: String) -> String {
@@ -879,11 +894,18 @@ enum BillDetailEnricher {
             .replacingOccurrences(of: "：", with: ":")
             .replacingOccurrences(of: "／", with: "/")
             .replacingOccurrences(of: "－", with: "-")
+            .replacingOccurrences(of: "—", with: "-")
+            .replacingOccurrences(of: "–", with: "-")
 
         let lines = norm.components(separatedBy: .newlines).map { cleanLine($0) }.filter { !$0.isEmpty }
-        let expiryKeywords = ["有效期至", "到期时间", "到期日期", "使用截止", "截止日期", "最晚使用", "过期时间", "过期日期", "有效期到", "有效至", "可用至", "有效期"]
+        // Ignore membership/tier deadline lines (e.g. "保级截止时间: 2026年12月31日")
+        let ignoreKeywords = ["保级", "成长值", "会员到期", "等级"]
+        let expiryKeywords = [
+            "有效期至", "到期时间", "到期日期", "使用截止", "截止日期", "最晚使用",
+            "过期时间", "过期日期", "有效期到", "有效至", "可用至", "有效期",
+            "到期", "过期", "失效", "截止", "前有效", "前使用", "前核销", "前兑换", "前消费"
+        ]
 
-        // 1) Explicit expiry date near keyword
         let fullDatePat = #"(20\d{2})(?:年|[-/.])(\d{1,2})(?:月|[-/.])(\d{1,2})日?"#
         let mdDatePat = #"(?<!\d)(\d{1,2})月(\d{1,2})日"#
         let fullRe = try? NSRegularExpression(pattern: fullDatePat)
@@ -897,16 +919,13 @@ enum BillDetailEnricher {
             c.day = day
             c.hour = 23
             c.minute = 59
-            c.second = 0
+            c.second = 59
             return cal.date(from: c)
         }
 
-        for (idx, line) in lines.enumerated() {
-            guard expiryKeywords.contains(where: { line.contains($0) }) else { continue }
-            let window = [line, idx + 1 < lines.count ? lines[idx + 1] : ""].joined(separator: " ")
-            let ns = window as NSString
-
-            if let fullRe, let m = fullRe.firstMatch(in: window, range: NSRange(location: 0, length: ns.length)) {
+        func extractDate(from text: String) -> (date: Date?, validityDays: Int?)? {
+            let ns = text as NSString
+            if let fullRe, let m = fullRe.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)) {
                 if let y = Int(ns.substring(with: m.range(at: 1))),
                    let mo = Int(ns.substring(with: m.range(at: 2))),
                    let da = Int(ns.substring(with: m.range(at: 3))),
@@ -915,7 +934,7 @@ enum BillDetailEnricher {
                     return (d, days.flatMap { $0 > 0 ? $0 : nil })
                 }
             }
-            if let mdRe, let m = mdRe.firstMatch(in: window, range: NSRange(location: 0, length: ns.length)) {
+            if let mdRe, let m = mdRe.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)) {
                 if let mo = Int(ns.substring(with: m.range(at: 1))),
                    let da = Int(ns.substring(with: m.range(at: 2))) {
                     let y = cal.component(.year, from: purchaseDate)
@@ -928,16 +947,45 @@ enum BillDetailEnricher {
                     }
                 }
             }
+            return nil
         }
 
-        // 2) Relative validity days e.g. "购买后30天内有效" / "有效期30天" / "下单后7日内有效"
-        let relPat = #"(?:购买后|下单后|有效期|有效期限|自购买起|自下单起)[^\d\n]{0,6}(\d{1,3})\s*(?:天|日)(?:内)?(?:有效)?"#
-        if let relRe = try? NSRegularExpression(pattern: relPat) {
-            let ns = norm as NSString
-            if let m = relRe.firstMatch(in: norm, range: NSRange(location: 0, length: ns.length)),
-               let days = Int(ns.substring(with: m.range(at: 1))), (1...730).contains(days),
-               let expiry = cal.date(byAdding: .day, value: days, to: cal.startOfDay(for: purchaseDate)) {
-                return (expiry, days)
+        // 1) Explicit expiry date on same line FIRST (handles "待使用 2027-03-30 23:59:59 到期" where date precedes keyword),
+        //    then fall back to checking the next line for split-column OCR.
+        for (idx, line) in lines.enumerated() {
+            if ignoreKeywords.contains(where: { line.contains($0) }) { continue }
+            guard expiryKeywords.contains(where: { line.contains($0) }) else { continue }
+            if let hit = extractDate(from: line) { return hit }
+            if idx + 1 < lines.count, !ignoreKeywords.contains(where: { lines[idx + 1].contains($0) }) {
+                if let hit = extractDate(from: lines[idx + 1]) { return hit }
+            }
+        }
+
+        // 2) Relative validity period e.g. "购买后30天内有效" / "有效期30天" / "7天内有效" / "有效期3个月"
+        let filteredText = lines.filter { line in
+            !ignoreKeywords.contains(where: { line.contains($0) })
+        }.joined(separator: "\n")
+        let relPatterns: [(pattern: String, isMonths: Bool)] = [
+            (#"(?:购买后|下单后|领取后|激活后|自购买(?:之?日)?起|自下单(?:之?日)?起|有效期(?:限|为|是)?|有效)[^\d\n]{0,8}(\d{1,2})\s*(?:个?月)(?:内)?(?:有效)?"#, true),
+            (#"(?:购买后|下单后|领取后|激活后|自购买(?:之?日)?起|自下单(?:之?日)?起|有效期(?:限|为|是)?|有效)[^\d\n]{0,8}(\d{1,3})\s*(?:天|日)(?:内)?(?:有效)?"#, false),
+            (#"(\d{1,3})\s*(?:天|日)(?:内)?有效"#, false)
+        ]
+        for entry in relPatterns {
+            if let relRe = try? NSRegularExpression(pattern: entry.pattern) {
+                let ns = filteredText as NSString
+                if let m = relRe.firstMatch(in: filteredText, range: NSRange(location: 0, length: ns.length)),
+                   let val = Int(ns.substring(with: m.range(at: 1))), val > 0 {
+                    if entry.isMonths, (1...36).contains(val),
+                       let rawExp = cal.date(byAdding: .month, value: val, to: cal.startOfDay(for: purchaseDate)) {
+                        let exp = cal.date(bySettingHour: 23, minute: 59, second: 59, of: rawExp) ?? rawExp
+                        let days = cal.dateComponents([.day], from: cal.startOfDay(for: purchaseDate), to: cal.startOfDay(for: exp)).day
+                        return (exp, days)
+                    } else if !entry.isMonths, (1...730).contains(val),
+                              let rawExp = cal.date(byAdding: .day, value: val, to: cal.startOfDay(for: purchaseDate)) {
+                        let exp = cal.date(bySettingHour: 23, minute: 59, second: 59, of: rawExp) ?? rawExp
+                        return (exp, val)
+                    }
+                }
             }
         }
 

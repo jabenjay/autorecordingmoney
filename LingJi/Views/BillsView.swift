@@ -743,9 +743,7 @@ struct SwipeToDeleteBillRow<Content: View>: View {
                 content()
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .liquidGlassInteractive(in: cardShape)
-                    .liquidGlassIdentity("bill-card", in: glassNS)
                     .contentShape(cardShape)
-                    .offset(x: cardOffset)
                     .overlay(
                         HorizontalSwipeDetector(
                             onTap: {
@@ -770,17 +768,21 @@ struct SwipeToDeleteBillRow<Content: View>: View {
                             },
                             onDragEnded: { dx, vx in
                                 let finalOffset = rubberBandCardOffset(base: baseOffset, translation: dx, maxReveal: revealWidth)
-                                isDragging = false
-                                dragDelta = 0
-                                if finalOffset < -revealWidth * 0.35 || vx < -280 {
-                                    coordinator.open(rowID)
-                                } else {
-                                    coordinator.close(rowID)
+                                let shouldOpen = finalOffset < -revealWidth * 0.35 || vx < -280
+                                withAnimation(.spring(response: 0.30, dampingFraction: 0.88)) {
+                                    isDragging = false
+                                    dragDelta = 0
+                                    if shouldOpen {
+                                        coordinator.activeRowID = rowID
+                                    } else if coordinator.activeRowID == rowID {
+                                        coordinator.activeRowID = nil
+                                    }
                                 }
                             }
                         )
                     )
-                    .zIndex(1)
+                    .offset(x: cardOffset)
+                    .zIndex(2)
 
                 Button {
                     if isConfirming {
@@ -802,21 +804,21 @@ struct SwipeToDeleteBillRow<Content: View>: View {
                         Text(isConfirming ? "确认删除" : "删除")
                             .font(.caption2.weight(.semibold))
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.red)
                     .frame(width: deleteButtonWidth)
                     .frame(maxHeight: .infinity)
                     .liquidGlassActionButton(
                         in: cardShape,
-                        tint: isConfirming ? Color(red: 0.85, green: 0.12, blue: 0.16) : .red
+                        tint: isConfirming ? .red.opacity(0.24) : .red.opacity(0.14)
                     )
-                    .liquidGlassIdentity("bill-delete", in: glassNS)
                     .contentShape(cardShape)
                 }
                 .buttonStyle(.plain)
                 .offset(x: actionOffset)
+                .opacity(progress > 0.01 ? 1 : 0)
                 .allowsHitTesting(isOpen && !isDragging)
                 .accessibilityHidden(!isOpen)
-                .zIndex(2)
+                .zIndex(0)
             }
         }
         .onChange(of: isOpen) { _, newValue in
@@ -975,9 +977,9 @@ struct CompactDateRangePill: View {
         .foregroundStyle(isLightOnDark ? Color.white : Color.primary)
         .padding(.horizontal, 4)
         .padding(.vertical, 2)
-        .background(
-            isLightOnDark ? Color.white.opacity(0.20) : Color.primary.opacity(0.06),
-            in: Capsule()
+        .liquidGlassInteractive(
+            in: Capsule(),
+            tint: isLightOnDark ? Color.white.opacity(0.16) : nil
         )
     }
 }
@@ -986,6 +988,8 @@ struct DateRangeFilterSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var startDate: Date
     @State private var endDate: Date
+    @State private var showStartPicker = false
+    @State private var showEndPicker = false
 
     let isShowingAll: Bool
     let onApplyRange: (Date, Date) -> Void
@@ -1053,15 +1057,45 @@ struct DateRangeFilterSheet: View {
                     }
 
                     VStack(spacing: 0) {
-                        DatePicker("开始日期", selection: $startDate, displayedComponents: .date)
-                            .font(.subheadline)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 12)
+                        HStack {
+                            Text("开始日期")
+                                .font(.subheadline)
+                            Spacer()
+                            Button {
+                                showStartPicker = true
+                            } label: {
+                                Text(startDate.formatted(.dateTime.year().month(.defaultDigits).day(.defaultDigits)))
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(.primary)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 6)
+                                    .liquidGlassInteractive(in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+
                         Divider().padding(.leading, 16)
-                        DatePicker("结束日期", selection: $endDate, displayedComponents: .date)
-                            .font(.subheadline)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 12)
+
+                        HStack {
+                            Text("结束日期")
+                                .font(.subheadline)
+                            Spacer()
+                            Button {
+                                showEndPicker = true
+                            } label: {
+                                Text(endDate.formatted(.dateTime.year().month(.defaultDigits).day(.defaultDigits)))
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(.primary)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 6)
+                                    .liquidGlassInteractive(in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
                     }
                     .liquidGlassCard(cornerRadius: 20)
 
@@ -1090,6 +1124,36 @@ struct DateRangeFilterSheet: View {
             }
         }
         .presentationDetents([.medium])
+        .sheet(isPresented: $showStartPicker) {
+            NavigationStack {
+                DatePicker("开始日期", selection: $startDate, displayedComponents: .date)
+                    .datePickerStyle(.graphical)
+                    .padding()
+                    .navigationTitle("选择开始日期")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("完成") { showStartPicker = false }
+                        }
+                    }
+            }
+            .presentationDetents([.medium])
+        }
+        .sheet(isPresented: $showEndPicker) {
+            NavigationStack {
+                DatePicker("结束日期", selection: $endDate, displayedComponents: .date)
+                    .datePickerStyle(.graphical)
+                    .padding()
+                    .navigationTitle("选择结束日期")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("完成") { showEndPicker = false }
+                        }
+                    }
+            }
+            .presentationDetents([.medium])
+        }
     }
 
     @ViewBuilder

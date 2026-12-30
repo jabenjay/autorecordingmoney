@@ -190,16 +190,20 @@ struct StatsView: View {
                             ContentUnavailableView("暂无统计数据", systemImage: "chart.pie")
                                 .frame(height: 150)
                         } else {
-                            Chart(categoryRows, id: \.category) { row in
-                                let meta = CategoryMeta.meta(for: row.category, direction: selectedDirection)
-                                SectorMark(
-                                    angle: .value("金额", row.amount),
-                                    innerRadius: .ratio(0.62),
-                                    angularInset: 1.5
-                                )
-                                .foregroundStyle(Color(hex: meta.colorHex))
-                            }
-                            .frame(height: 158)
+                            LiquidGlassDonutChart(
+                                slices: categoryRows.map { row in
+                                    let meta = CategoryMeta.meta(for: row.category, direction: selectedDirection)
+                                    return DonutSliceData(
+                                        id: row.category,
+                                        value: row.amount,
+                                        color: Color(hex: meta.colorHex)
+                                    )
+                                },
+                                centerTitle: "\(scopedBills.count) 笔",
+                                centerSubtitle: "\(selectedDirection.shortName)占比"
+                            )
+                            .frame(height: 164)
+                            .frame(maxWidth: .infinity)
 
                             Divider()
                                 .padding(.vertical, 2)
@@ -541,5 +545,98 @@ private struct StatsBillsDetailView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
+    }
+}
+
+
+private struct DonutSliceData: Identifiable {
+    let id: String
+    let value: Double
+    let color: Color
+}
+
+private struct DonutArcShape: Shape {
+    let startAngle: Angle
+    let endAngle: Angle
+    let innerRatio: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        let outerRadius = min(rect.width, rect.height) * 0.5
+        let innerRadius = outerRadius * innerRatio
+
+        var path = Path()
+        path.addArc(center: center, radius: outerRadius, startAngle: startAngle, endAngle: endAngle, clockwise: false)
+        path.addArc(center: center, radius: innerRadius, startAngle: endAngle, endAngle: startAngle, clockwise: true)
+        path.closeSubpath()
+        return path
+    }
+}
+
+private struct LiquidGlassDonutChart: View {
+    let slices: [DonutSliceData]
+    let centerTitle: String
+    let centerSubtitle: String
+
+    private var computedArcs: [(slice: DonutSliceData, start: Angle, end: Angle)] {
+        let sum = slices.reduce(0.0) { $0 + max(0, $1.value) }
+        guard sum > 0 else { return [] }
+        let gapDeg: Double = slices.count > 1 ? 2.2 : 0.0
+        var cursorDeg: Double = -90.0
+        var out: [(DonutSliceData, Angle, Angle)] = []
+        for s in slices where s.value > 0 {
+            let sweep = (s.value / sum) * 360.0
+            let halfGap = min(gapDeg * 0.5, sweep * 0.22)
+            let start = Angle(degrees: cursorDeg + halfGap)
+            let end = Angle(degrees: cursorDeg + sweep - halfGap)
+            if end.degrees > start.degrees {
+                out.append((s, start, end))
+            }
+            cursorDeg += sweep
+        }
+        return out
+    }
+
+    var body: some View {
+        let arcs = computedArcs
+        ZStack {
+            ForEach(arcs, id: \.slice.id) { item in
+                let arcShape = DonutArcShape(startAngle: item.start, endAngle: item.end, innerRatio: 0.60)
+                #if compiler(>=6.2)
+                if #available(iOS 26.0, *) {
+                    arcShape
+                        .fill(item.slice.color.opacity(0.62))
+                        .glassEffect(.regular.tint(item.slice.color.opacity(0.52)), in: arcShape)
+                        .overlay {
+                            arcShape.stroke(Color.white.opacity(0.42), lineWidth: 0.7)
+                        }
+                } else {
+                    arcShape
+                        .fill(item.slice.color.opacity(0.75))
+                        .overlay {
+                            arcShape.stroke(Color.white.opacity(0.55), lineWidth: 0.8)
+                        }
+                }
+                #else
+                arcShape
+                    .fill(item.slice.color.opacity(0.75))
+                    .overlay {
+                        arcShape.stroke(Color.white.opacity(0.55), lineWidth: 0.8)
+                    }
+                #endif
+            }
+
+            VStack(spacing: 1) {
+                Text(centerTitle)
+                    .font(.headline.bold())
+                    .foregroundStyle(.primary)
+                Text(centerSubtitle)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+        }
+        .aspectRatio(1, contentMode: .fit)
     }
 }

@@ -38,6 +38,7 @@ struct BillEditorSheet: View {
     @State private var showMatchingOrdersSheet: Bool = false
     @State private var showDatePickerSheet: Bool = false
     @State private var showTimePickerSheet: Bool = false
+    @State private var showVoucherExpiryPickerSheet: Bool = false
 
     // Foreign-currency CNY settlement state
     @State private var settlementText: String = ""
@@ -348,10 +349,24 @@ struct BillEditorSheet: View {
 
                                 if hasVoucherExpiry {
                                     editorDivider
-                                    DatePicker("到期日期", selection: $voucherExpiryDate, displayedComponents: .date)
-                                        .font(.subheadline)
-                                        .padding(.horizontal, 16)
-                                        .padding(.vertical, 9)
+                                    HStack {
+                                        Text("到期日期")
+                                            .font(.subheadline)
+                                        Spacer()
+                                        Button {
+                                            showVoucherExpiryPickerSheet = true
+                                        } label: {
+                                            Text(voucherExpiryDate.formatted(.dateTime.year().month(.defaultDigits).day(.defaultDigits)))
+                                                .font(.subheadline.weight(.medium))
+                                                .foregroundStyle(.primary)
+                                                .padding(.horizontal, 12)
+                                                .padding(.vertical, 6)
+                                                .liquidGlassInteractive(in: Capsule())
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 10)
 
                                     editorDivider
                                     HStack(spacing: 8) {
@@ -372,13 +387,18 @@ struct BillEditorSheet: View {
                                     .padding(.vertical, 10)
 
                                     editorDivider
-                                    Picker("券状态", selection: $voucherStatusRaw) {
-                                        Text("待使用").tag("unused")
-                                        Text("已使用").tag("used")
-                                        Text("已退款").tag("refunded")
-                                    }
-                                    .pickerStyle(.segmented)
-                                    .padding(.horizontal, 14)
+                                    LiquidGlassSegmentedPicker(
+                                        options: ["unused", "used", "refunded"],
+                                        title: { code in
+                                            switch code {
+                                            case "used": return "已使用"
+                                            case "refunded": return "已退款"
+                                            default: return "待使用"
+                                            }
+                                        },
+                                        selection: $voucherStatusRaw
+                                    )
+                                    .padding(.horizontal, 12)
                                     .padding(.vertical, 10)
                                 }
                             }
@@ -514,6 +534,21 @@ struct BillEditorSheet: View {
                         .toolbar {
                             ToolbarItem(placement: .confirmationAction) {
                                 Button("完成") { showDatePickerSheet = false }
+                            }
+                        }
+                }
+                .presentationDetents([.medium])
+            }
+            .sheet(isPresented: $showVoucherExpiryPickerSheet) {
+                NavigationStack {
+                    DatePicker("到期日期", selection: $voucherExpiryDate, displayedComponents: .date)
+                        .datePickerStyle(.graphical)
+                        .padding()
+                        .navigationTitle("选择到期日期")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("完成") { showVoucherExpiryPickerSheet = false }
                             }
                         }
                 }

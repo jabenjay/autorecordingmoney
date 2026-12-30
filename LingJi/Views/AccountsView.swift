@@ -935,9 +935,7 @@ private struct SwipeableAccountRow<Content: View>: View {
                 content()
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .liquidGlassInteractive(in: cardShape)
-                    .liquidGlassIdentity("account-card", in: glassNS)
                     .contentShape(cardShape)
-                    .offset(x: cardOffset)
                     .overlay(
                         HorizontalSwipeDetector(
                             onTap: {
@@ -962,17 +960,21 @@ private struct SwipeableAccountRow<Content: View>: View {
                             },
                             onDragEnded: { dx, vx in
                                 let finalOffset = rubberBandCardOffset(base: baseOffset, translation: dx, maxReveal: revealWidth)
-                                isDragging = false
-                                dragDelta = 0
-                                if finalOffset < -revealWidth * 0.35 || vx < -280 {
-                                    coordinator.open(rowID)
-                                } else {
-                                    coordinator.close(rowID)
+                                let shouldOpen = finalOffset < -revealWidth * 0.35 || vx < -280
+                                withAnimation(.spring(response: 0.30, dampingFraction: 0.88)) {
+                                    isDragging = false
+                                    dragDelta = 0
+                                    if shouldOpen {
+                                        coordinator.activeRowID = rowID
+                                    } else if coordinator.activeRowID == rowID {
+                                        coordinator.activeRowID = nil
+                                    }
                                 }
                             }
                         )
                     )
-                    .zIndex(1)
+                    .offset(x: cardOffset)
+                    .zIndex(2)
 
                 HStack(spacing: actionSpacing) {
                     Button {
@@ -988,11 +990,10 @@ private struct SwipeableAccountRow<Content: View>: View {
                             Text("编辑")
                                 .font(.caption2.weight(.semibold))
                         }
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Color.accentColor)
                         .frame(width: editButtonWidth)
                         .frame(maxHeight: .infinity)
-                        .liquidGlassActionButton(in: cardShape, tint: Color.accentColor)
-                        .liquidGlassIdentity("account-edit", in: glassNS)
+                        .liquidGlassActionButton(in: cardShape, tint: Color.accentColor.opacity(0.14))
                         .contentShape(cardShape)
                     }
                     .buttonStyle(.plain)
@@ -1017,22 +1018,22 @@ private struct SwipeableAccountRow<Content: View>: View {
                             Text(isConfirmingDelete ? "确认删除" : "删除")
                                 .font(.caption2.weight(.semibold))
                         }
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.red)
                         .frame(width: deleteButtonWidth)
                         .frame(maxHeight: .infinity)
                         .liquidGlassActionButton(
                             in: cardShape,
-                            tint: isConfirmingDelete ? Color(red: 0.85, green: 0.12, blue: 0.16) : .red
+                            tint: isConfirmingDelete ? .red.opacity(0.24) : .red.opacity(0.14)
                         )
-                        .liquidGlassIdentity("account-delete", in: glassNS)
                         .contentShape(cardShape)
                     }
                     .buttonStyle(.plain)
                 }
                 .offset(x: actionOffset)
+                .opacity(progress > 0.01 ? 1 : 0)
                 .allowsHitTesting(isOpen && !isDragging)
                 .accessibilityHidden(!isOpen)
-                .zIndex(2)
+                .zIndex(0)
             }
         }
         .onChange(of: isOpen) { _, newValue in
