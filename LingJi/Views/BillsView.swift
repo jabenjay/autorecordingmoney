@@ -117,27 +117,11 @@ struct BillsView: View {
                         }
 
                         if !statusBanner.isEmpty {
-                            HStack(spacing: 8) {
-                                if isProcessingQuickImport {
-                                    ProgressView().controlSize(.small)
-                                }
-                                Text(statusBanner)
-                                    .font(.caption)
-                                    .foregroundStyle(.primary)
-                                Spacer()
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .liquidGlassCard(cornerRadius: 16)
+                            statusBannerView
                         }
 
                         if groupedDays.isEmpty {
-                            ContentUnavailableView(
-                                searchText.isEmpty ? "本月暂无账单" : "没有匹配的账单",
-                                systemImage: searchText.isEmpty ? "tray" : "magnifyingglass",
-                                description: Text(searchText.isEmpty ? "点击右下角 + 手动记账，右上角可粘贴文本或选图识账，或按 AI 键触发快捷指令。" : "换个关键词试试")
-                            )
-                            .padding(.top, 36)
+                            emptyStateView
                         } else {
                             ForEach(groupedDays, id: \.0) { day, items in
                                 daySection(day: day, items: items)
@@ -301,6 +285,35 @@ struct BillsView: View {
             .liquidGlassCapsule()
             Spacer()
         }
+    }
+
+    private var statusBannerView: some View {
+        HStack(spacing: 8) {
+            if isProcessingQuickImport {
+                ProgressView().controlSize(.small)
+            }
+            Text(statusBanner)
+                .font(.caption)
+                .foregroundStyle(.primary)
+            Spacer()
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .liquidGlassCard(cornerRadius: 16)
+    }
+
+    private var emptyStateView: some View {
+        let titleText = searchText.isEmpty ? "本月暂无账单" : "没有匹配的账单"
+        let iconName = searchText.isEmpty ? "tray" : "magnifyingglass"
+        let descText = searchText.isEmpty
+            ? "点击右下角 + 手动记账，右上角可粘贴文本或选图识账，或按 AI 键触发快捷指令。"
+            : "换个关键词试试"
+        return ContentUnavailableView(
+            titleText,
+            systemImage: iconName,
+            description: Text(descText)
+        )
+        .padding(.top, 36)
     }
 
     private var summaryCard: some View {

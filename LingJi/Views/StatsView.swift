@@ -44,6 +44,62 @@ struct StatsView: View {
         return (min(s, e), max(s, e))
     }
 
+    private var categoryRankingCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("分类排行（点击查看明细）")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+
+            ForEach(categoryRows, id: \.category) { row in
+                categoryRowItem(category: row.category, amount: row.amount, count: row.count)
+            }
+        }
+        .padding()
+        .liquidGlassCard(cornerRadius: 24)
+    }
+
+    private func categoryRowItem(category: String, amount: Double, count: Int) -> some View {
+        let meta = CategoryMeta.meta(for: category, direction: selectedDirection)
+        let pct: Double = total > 0 ? (amount / total) : 0
+        let pctInt = Int((pct * 100).rounded())
+        let subtitle = "\(pctInt)% · \(count)笔"
+        let amountText = String(format: "¥%.2f", amount)
+        let tintColor = Color(hex: meta.colorHex)
+        let periodArg: BillingPeriod? = (selectedScope == .month && activeCustomRange == nil) ? activePeriod : nil
+
+        return NavigationLink {
+            StatsBillsDetailView(
+                title: "\(category)明细",
+                direction: selectedDirection,
+                period: periodArg,
+                category: category,
+                customRange: activeCustomRange
+            )
+        } label: {
+            VStack(spacing: 6) {
+                HStack {
+                    Label(category, systemImage: meta.sfSymbol)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(tintColor)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(amountText)
+                        .font(.subheadline.bold())
+                        .foregroundStyle(.primary)
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                ProgressView(value: pct)
+                    .tint(tintColor)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
     private var scopedBills: [BillRecord] {
         let cal = Calendar.current
         if selectedScope == .all {
@@ -176,50 +232,7 @@ struct StatsView: View {
                     .liquidGlassCard(cornerRadius: 22)
 
                     if !categoryRows.isEmpty {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("分类排行（点击查看明细）")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-
-                            ForEach(categoryRows, id: \.category) { row in
-                                let meta = CategoryMeta.meta(for: row.category, direction: selectedDirection)
-                                let pct = total > 0 ? row.amount / total : 0
-
-                                NavigationLink {
-                                    StatsBillsDetailView(
-                                        title: "\(row.category)明细",
-                                        direction: selectedDirection,
-                                        period: (selectedScope == .month && activeCustomRange == nil) ? activePeriod : nil,
-                                        category: row.category,
-                                        customRange: activeCustomRange
-                                    )
-                                } label: {
-                                    VStack(spacing: 6) {
-                                        HStack {
-                                            Label(row.category, systemImage: meta.sfSymbol)
-                                                .font(.subheadline.weight(.medium))
-                                                .foregroundStyle(Color(hex: meta.colorHex))
-                                            Text("\(Int((pct * 100).rounded()))% · \(row.count)笔")
-                                                .font(.caption)
-                                                .foregroundStyle(.secondary)
-                                            Spacer()
-                                            Text("¥\(row.amount, specifier: "%.2f")")
-                                                .font(.subheadline.bold())
-                                                .foregroundStyle(.primary)
-                                            Image(systemName: "chevron.right")
-                                                .font(.caption2.weight(.semibold))
-                                                .foregroundStyle(.tertiary)
-                                        }
-                                        ProgressView(value: pct)
-                                            .tint(Color(hex: meta.colorHex))
-                                    }
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .padding()
-                        .liquidGlassCard(cornerRadius: 24)
+                        categoryRankingCard
                     }
                 }
                 .padding()
