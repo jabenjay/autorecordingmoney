@@ -113,7 +113,7 @@ struct BookkeepingLiveActivityWidget: Widget {
             .padding(.vertical, 12)
         } dynamicIsland: { context in
             let isDone = !context.state.amountText.isEmpty
-            DynamicIsland {
+            return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     HStack(spacing: 5) {
                         BillWritingIconView(isDone: isDone, isIncome: context.state.isIncome, size: 20)
