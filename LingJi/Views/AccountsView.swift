@@ -279,7 +279,7 @@ struct AccountsView: View {
                     }
                     Spacer()
                     if let days = acc.daysUntilRepayment(), let text = acc.repaymentCountdownText {
-                        let badgeColor: Color = days <= 1 ? .red : (days <= 5 ? .orange : Color.accentColor)
+                        let badgeColor: Color = days <= 3 ? .red : (days <= 5 ? .orange : Color.accentColor)
                         Text(text)
                             .font(.system(size: 10, weight: .semibold))
                             .padding(.horizontal, 7)
@@ -501,7 +501,7 @@ struct AccountEditorSheet: View {
                                     Spacer()
                                     Picker("账单日", selection: $statementDay) {
                                         Text("未设置").tag(0)
-                                        ForEach(1...28, id: \.self) { d in
+                                        ForEach(1...31, id: \.self) { d in
                                             Text("每月 \(d) 日").tag(d)
                                         }
                                     }
@@ -909,91 +909,94 @@ private struct SwipeableAccountRow<Content: View>: View {
     @State private var isOpen = false
     @State private var isConfirmingDelete = false
 
+    private var editButtonWidth: CGFloat { 60 }
     private var deleteButtonWidth: CGFloat { isConfirmingDelete ? 80 : 62 }
+    private var revealWidth: CGFloat { editButtonWidth + 6 + deleteButtonWidth + 8 }
 
     var body: some View {
         let cardShape = RoundedRectangle(cornerRadius: 20, style: .continuous)
-        LiquidGlassContainerView(spacing: 8) {
-            HStack(spacing: isOpen ? 8 : 0) {
-                content()
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .liquidGlassInteractive(in: cardShape)
-                    .contentShape(cardShape)
-                    .overlay(
-                        HorizontalSwipeDetector(
-                            onTap: {
-                                if isOpen {
-                                    close()
-                                } else {
-                                    onTap()
-                                }
-                            },
-                            onSwipeLeft: {
-                                withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
-                                    isOpen = true
-                                }
-                            },
-                            onSwipeRight: {
-                                if isOpen { close() }
-                            }
-                        )
-                    )
-
-                if isOpen {
-                    HStack(spacing: 6) {
-                        Button {
-                            close()
-                            onEdit()
-                        } label: {
-                            VStack(spacing: 3) {
-                                Image(systemName: "pencil")
-                                    .font(.system(size: 15, weight: .semibold))
-                                Text("编辑")
-                                    .font(.caption2.weight(.semibold))
-                            }
-                            .foregroundStyle(.white)
-                            .frame(width: 60)
-                            .frame(maxHeight: .infinity)
-                            .liquidGlassInteractive(in: cardShape, tint: Color.accentColor)
-                            .contentShape(cardShape)
+        ZStack(alignment: .trailing) {
+            if isOpen {
+                HStack(spacing: 6) {
+                    Button {
+                        isOpen = false
+                        isConfirmingDelete = false
+                        onEdit()
+                    } label: {
+                        VStack(spacing: 3) {
+                            Image(systemName: "pencil")
+                                .font(.system(size: 15, weight: .semibold))
+                            Text("编辑")
+                                .font(.caption2.weight(.semibold))
                         }
-                        .buttonStyle(.plain)
-
-                        Button {
-                            if isConfirmingDelete {
-                                let gen = UINotificationFeedbackGenerator()
-                                gen.notificationOccurred(.success)
-                                close()
-                                onConfirmDelete()
-                            } else {
-                                let gen = UIImpactFeedbackGenerator(style: .medium)
-                                gen.impactOccurred()
-                                withAnimation(.spring(response: 0.26, dampingFraction: 0.84)) {
-                                    isConfirmingDelete = true
-                                }
-                            }
-                        } label: {
-                            VStack(spacing: 3) {
-                                Image(systemName: isConfirmingDelete ? "trash.fill" : "trash")
-                                    .font(.system(size: 15, weight: .semibold))
-                                Text(isConfirmingDelete ? "确认删除" : "删除")
-                                    .font(.caption2.weight(.semibold))
-                            }
-                            .foregroundStyle(.white)
-                            .frame(width: deleteButtonWidth)
-                            .frame(maxHeight: .infinity)
-                            .liquidGlassInteractive(
-                                in: cardShape,
-                                tint: isConfirmingDelete ? Color(red: 0.85, green: 0.12, blue: 0.16) : .red
-                            )
-                            .contentShape(cardShape)
-                        }
-                        .buttonStyle(.plain)
+                        .foregroundStyle(.white)
+                        .frame(width: editButtonWidth)
+                        .frame(maxHeight: .infinity)
+                        .background(Color.accentColor, in: cardShape)
+                        .contentShape(cardShape)
                     }
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                    .buttonStyle(.plain)
+
+                    Button {
+                        if isConfirmingDelete {
+                            let gen = UINotificationFeedbackGenerator()
+                            gen.notificationOccurred(.success)
+                            close()
+                            onConfirmDelete()
+                        } else {
+                            let gen = UIImpactFeedbackGenerator(style: .medium)
+                            gen.impactOccurred()
+                            withAnimation(.spring(response: 0.26, dampingFraction: 0.84)) {
+                                isConfirmingDelete = true
+                            }
+                        }
+                    } label: {
+                        VStack(spacing: 3) {
+                            Image(systemName: isConfirmingDelete ? "trash.fill" : "trash")
+                                .font(.system(size: 15, weight: .semibold))
+                            Text(isConfirmingDelete ? "确认删除" : "删除")
+                                .font(.caption2.weight(.semibold))
+                        }
+                        .foregroundStyle(.white)
+                        .frame(width: deleteButtonWidth)
+                        .frame(maxHeight: .infinity)
+                        .background(
+                            isConfirmingDelete ? Color(red: 0.85, green: 0.12, blue: 0.16) : Color.red,
+                            in: cardShape
+                        )
+                        .contentShape(cardShape)
+                    }
+                    .buttonStyle(.plain)
                 }
+                .transition(.opacity)
             }
+
+            content()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .liquidGlassInteractive(in: cardShape)
+                .contentShape(cardShape)
+                .offset(x: isOpen ? -revealWidth : 0)
+                .overlay(
+                    HorizontalSwipeDetector(
+                        onTap: {
+                            if isOpen {
+                                close()
+                            } else {
+                                onTap()
+                            }
+                        },
+                        onSwipeLeft: {
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
+                                isOpen = true
+                            }
+                        },
+                        onSwipeRight: {
+                            if isOpen { close() }
+                        }
+                    )
+                )
         }
+        .clipShape(cardShape)
     }
 
     private func close() {

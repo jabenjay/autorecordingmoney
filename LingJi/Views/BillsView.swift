@@ -558,67 +558,68 @@ struct SwipeToDeleteBillRow<Content: View>: View {
 
     var body: some View {
         let cardShape = RoundedRectangle(cornerRadius: 20, style: .continuous)
-        LiquidGlassContainerView(spacing: 8) {
-            HStack(spacing: isOpen ? 8 : 0) {
-                content()
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .liquidGlassInteractive(in: cardShape)
-                    .contentShape(cardShape)
-                    .overlay(
-                        HorizontalSwipeDetector(
-                            onTap: {
-                                if isOpen {
-                                    close()
-                                } else {
-                                    onTap()
-                                }
-                            },
-                            onSwipeLeft: {
-                                withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
-                                    isOpen = true
-                                }
-                            },
-                            onSwipeRight: {
-                                if isOpen { close() }
-                            }
-                        )
-                    )
-
-                if isOpen {
-                    Button {
-                        if isConfirming {
-                            let gen = UINotificationFeedbackGenerator()
-                            gen.notificationOccurred(.success)
-                            close()
-                            onConfirmDelete()
-                        } else {
-                            let gen = UIImpactFeedbackGenerator(style: .medium)
-                            gen.impactOccurred()
-                            withAnimation(.spring(response: 0.26, dampingFraction: 0.84)) {
-                                isConfirming = true
-                            }
+        let revealWidth = deleteButtonWidth + 8
+        ZStack(alignment: .trailing) {
+            if isOpen {
+                Button {
+                    if isConfirming {
+                        let gen = UINotificationFeedbackGenerator()
+                        gen.notificationOccurred(.success)
+                        close()
+                        onConfirmDelete()
+                    } else {
+                        let gen = UIImpactFeedbackGenerator(style: .medium)
+                        gen.impactOccurred()
+                        withAnimation(.spring(response: 0.26, dampingFraction: 0.84)) {
+                            isConfirming = true
                         }
-                    } label: {
-                        VStack(spacing: 3) {
-                            Image(systemName: isConfirming ? "trash.fill" : "trash")
-                                .font(.system(size: 16, weight: .semibold))
-                            Text(isConfirming ? "确认删除" : "删除")
-                                .font(.caption2.weight(.semibold))
-                        }
-                        .foregroundStyle(.white)
-                        .frame(width: deleteButtonWidth)
-                        .frame(maxHeight: .infinity)
-                        .liquidGlassInteractive(
-                            in: cardShape,
-                            tint: isConfirming ? Color(red: 0.85, green: 0.12, blue: 0.16) : .red
-                        )
-                        .contentShape(cardShape)
                     }
-                    .buttonStyle(.plain)
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: isConfirming ? "trash.fill" : "trash")
+                            .font(.system(size: 16, weight: .semibold))
+                        Text(isConfirming ? "确认删除" : "删除")
+                            .font(.caption2.weight(.semibold))
+                    }
+                    .foregroundStyle(.white)
+                    .frame(width: deleteButtonWidth)
+                    .frame(maxHeight: .infinity)
+                    .background(
+                        isConfirming ? Color(red: 0.85, green: 0.12, blue: 0.16) : Color.red,
+                        in: cardShape
+                    )
+                    .contentShape(cardShape)
                 }
+                .buttonStyle(.plain)
+                .transition(.opacity)
             }
+
+            content()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .liquidGlassInteractive(in: cardShape)
+                .contentShape(cardShape)
+                .offset(x: isOpen ? -revealWidth : 0)
+                .overlay(
+                    HorizontalSwipeDetector(
+                        onTap: {
+                            if isOpen {
+                                close()
+                            } else {
+                                onTap()
+                            }
+                        },
+                        onSwipeLeft: {
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
+                                isOpen = true
+                            }
+                        },
+                        onSwipeRight: {
+                            if isOpen { close() }
+                        }
+                    )
+                )
         }
+        .clipShape(cardShape)
         .animation(.spring(response: 0.28, dampingFraction: 0.84), value: isOpen)
         .animation(.spring(response: 0.26, dampingFraction: 0.84), value: isConfirming)
     }
@@ -676,11 +677,14 @@ struct HorizontalSwipeDetector: UIViewRepresentable {
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return true }
             let vel = pan.velocity(in: pan.view)
-            return abs(vel.x) > abs(vel.y) * 1.4 && abs(vel.x) > 12
+            return abs(vel.x) > abs(vel.y) * 1.1 && abs(vel.x) > 8
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-            true
+            if otherGestureRecognizer.view is UIScrollView {
+                return false
+            }
+            return true
         }
 
         @objc func handleTap(_ tap: UITapGestureRecognizer) {
@@ -689,13 +693,13 @@ struct HorizontalSwipeDetector: UIViewRepresentable {
         }
 
         @objc func handlePan(_ pan: UIPanGestureRecognizer) {
-            guard pan.state == .ended else { return }
+            guard pan.state == .ended || pan.state == .cancelled else { return }
             let dx = pan.translation(in: pan.view).x
             let dy = pan.translation(in: pan.view).y
-            guard abs(dx) > abs(dy) * 1.25 else { return }
-            if dx < -30 {
+            let vx = pan.velocity(in: pan.view).x
+            if (dx < -22 && abs(dx) > abs(dy)) || vx < -260 {
                 onSwipeLeft()
-            } else if dx > 25 {
+            } else if (dx > 20 && abs(dx) > abs(dy)) || vx > 260 {
                 onSwipeRight()
             }
         }
