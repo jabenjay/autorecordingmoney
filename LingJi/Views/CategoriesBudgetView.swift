@@ -14,74 +14,126 @@ struct CategoriesBudgetView: View {
         let cal = Calendar.current
         return bills.filter {
             $0.direction == .expense && cal.isDate($0.date, equalTo: Date(), toGranularity: .month)
-        }.reduce(0) { $0 + $1.amount }
+        }.reduce(0) { $0 + $1.effectiveCNYAmount }
     }
 
     var body: some View {
-        List {
-            Section("月度总预算") {
-                HStack {
-                    Text("预算金额（元）")
-                    Spacer()
-                    TextField("0 表示不限制", text: $budgetInput)
-                        .keyboardType(.decimalPad)
-                        .multilineTextAlignment(.trailing)
-                }
-                Button("保存月度预算") {
-                    monthlyTotalBudget = max(0, Double(budgetInput.trimmingCharacters(in: .whitespaces)) ?? 0)
-                }
-                .fontWeight(.semibold)
-
-                if monthlyTotalBudget > 0 {
-                    let ratio = min(1.0, currentMonthExpense / monthlyTotalBudget)
-                    VStack(alignment: .leading, spacing: 6) {
+        ScrollView {
+            VStack(spacing: 16) {
+                sectionBox("月度总预算") {
+                    VStack(spacing: 0) {
                         HStack {
-                            Text("本月已用 ¥\(currentMonthExpense, specifier: "%.2f") / ¥\(monthlyTotalBudget, specifier: "%.2f")")
+                            Text("预算金额（元）").font(.subheadline)
+                            Spacer()
+                            TextField("0 表示不限制", text: $budgetInput)
+                                .font(.subheadline)
+                                .keyboardType(.decimalPad)
+                                .multilineTextAlignment(.trailing)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 13)
+
+                        Divider().padding(.leading, 16)
+
+                        Button {
+                            monthlyTotalBudget = max(0, Double(budgetInput.trimmingCharacters(in: .whitespaces)) ?? 0)
+                        } label: {
+                            Text("保存月度预算")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 4)
+                        }
+                        .liquidGlassProminentButtonStyle()
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+
+                        if monthlyTotalBudget > 0 {
+                            let ratio = min(1.0, currentMonthExpense / monthlyTotalBudget)
+                            Divider().padding(.leading, 16)
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Text("本月已用 ¥\(currentMonthExpense, specifier: "%.2f") / ¥\(monthlyTotalBudget, specifier: "%.2f")")
+                                        .font(.caption)
+                                    Spacer()
+                                    Text("\(Int((currentMonthExpense / monthlyTotalBudget * 100).rounded()))%")
+                                        .font(.caption.bold())
+                                        .foregroundStyle(ratio >= 1 ? .red : (ratio >= 0.8 ? .orange : .green))
+                                }
+                                ProgressView(value: ratio)
+                                    .tint(ratio >= 1 ? .red : (ratio >= 0.8 ? .orange : .green))
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
+                        }
+                    }
+                    .liquidGlassCard(cornerRadius: 22)
+                }
+
+                sectionBox("内置支出分类") {
+                    VStack(spacing: 0) {
+                        ForEach(Array(CategoryMeta.expense.enumerated()), id: \.element.id) { idx, meta in
+                            HStack {
+                                Label(meta.name, systemImage: meta.sfSymbol)
+                                    .font(.subheadline)
+                                    .foregroundStyle(Color(hex: meta.colorHex))
+                                Spacer()
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
+                            if idx < CategoryMeta.expense.count - 1 {
+                                Divider().padding(.leading, 16)
+                            }
+                        }
+                    }
+                    .liquidGlassCard(cornerRadius: 22)
+                }
+
+                sectionBox("自定义分类（iCloud 同步）") {
+                    VStack(spacing: 0) {
+                        if customCategories.isEmpty {
+                            Text("暂无自定义分类，点右上角 + 新增")
                                 .font(.caption)
-                            Spacer()
-                            Text("\(Int((currentMonthExpense / monthlyTotalBudget * 100).rounded()))%")
-                                .font(.caption.bold())
-                                .foregroundStyle(ratio >= 1 ? .red : (ratio >= 0.8 ? .orange : .green))
-                        }
-                        ProgressView(value: ratio)
-                            .tint(ratio >= 1 ? .red : (ratio >= 0.8 ? .orange : .green))
-                    }
-                    .padding(.vertical, 4)
-                }
-            }
-
-            Section("内置支出分类") {
-                ForEach(CategoryMeta.expense) { meta in
-                    Label(meta.name, systemImage: meta.sfSymbol)
-                        .foregroundStyle(Color(hex: meta.colorHex))
-                }
-            }
-
-            Section("自定义分类（iCloud 同步）") {
-                if customCategories.isEmpty {
-                    Text("暂无自定义分类，点右上角 + 新增")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(customCategories) { cat in
-                        HStack {
-                            Label(cat.name, systemImage: cat.sfSymbol)
-                                .foregroundStyle(Color(hex: cat.colorHex))
-                            Spacer()
-                            Text(cat.direction.shortName)
-                                .font(.caption2)
                                 .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(16)
+                        } else {
+                            ForEach(Array(customCategories.enumerated()), id: \.element.id) { idx, cat in
+                                HStack {
+                                    Label(cat.name, systemImage: cat.sfSymbol)
+                                        .font(.subheadline)
+                                        .foregroundStyle(Color(hex: cat.colorHex))
+                                    Spacer()
+                                    Text(cat.direction.shortName)
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                    Button(role: .destructive) {
+                                        context.delete(cat)
+                                        try? context.save()
+                                    } label: {
+                                        Image(systemName: "trash")
+                                            .font(.caption)
+                                            .foregroundStyle(.red)
+                                            .padding(.leading, 8)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 12)
+                                if idx < customCategories.count - 1 {
+                                    Divider().padding(.leading, 16)
+                                }
+                            }
                         }
                     }
-                    .onDelete { offsets in
-                        for idx in offsets { context.delete(customCategories[idx]) }
-                        try? context.save()
-                    }
+                    .liquidGlassCard(cornerRadius: 22)
                 }
             }
+            .padding(.horizontal)
+            .padding(.top, 8)
+            .padding(.bottom, 108)
         }
-            .liquidGlassFormBackground()
-            .navigationTitle("分类与预算")
+        .liquidGlassFormBackground()
+        .navigationTitle("分类与预算")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("+ 新增") { showingAddCategory = true }
@@ -92,6 +144,17 @@ struct CategoriesBudgetView: View {
         }
         .onAppear {
             budgetInput = monthlyTotalBudget > 0 ? String(format: "%.2f", monthlyTotalBudget) : ""
+        }
+    }
+
+    @ViewBuilder
+    private func sectionBox<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 6)
+            content()
         }
     }
 }
@@ -110,42 +173,75 @@ struct AddCustomCategorySheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                TextField("分类名称（如 宠物 / 医疗 / 咖啡）", text: $name)
-                Picker("类型", selection: $direction) {
-                    Text("支出").tag(BillDirection.expense)
-                    Text("收入").tag(BillDirection.income)
-                }
-                .pickerStyle(.segmented)
+            ScrollView {
+                VStack(spacing: 16) {
+                    VStack(spacing: 0) {
+                        TextField("分类名称（如 宠物 / 医疗 / 咖啡）", text: $name)
+                            .font(.subheadline)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 13)
+                        Divider().padding(.leading, 16)
+                        LiquidGlassSegmentedPicker(
+                            options: [BillDirection.expense, BillDirection.income],
+                            title: { $0.shortName },
+                            selection: $direction
+                        )
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                    }
+                    .liquidGlassCard(cornerRadius: 22)
 
-                Section("图标") {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 12) {
-                        ForEach(symbols, id: \.self) { sym in
-                            Button { sfSymbol = sym } label: {
-                                Image(systemName: sym)
-                                    .frame(width: 40, height: 40)
-                                    .background(sfSymbol == sym ? Color.accentColor.opacity(0.2) : Color(.tertiarySystemFill))
-                                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("图标")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 6)
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 12) {
+                            ForEach(symbols, id: \.self) { sym in
+                                Button { sfSymbol = sym } label: {
+                                    Image(systemName: sym)
+                                        .font(.system(size: 18))
+                                        .foregroundStyle(sfSymbol == sym ? Color.white : Color.primary)
+                                        .frame(width: 46, height: 46)
+                                        .liquidGlassInteractive(
+                                            in: RoundedRectangle(cornerRadius: 14, style: .continuous),
+                                            tint: sfSymbol == sym ? Color.accentColor : nil
+                                        )
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                         }
+                        .padding(14)
+                        .liquidGlassCard(cornerRadius: 22)
+                    }
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("颜色")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 6)
+                        HStack(spacing: 14) {
+                            ForEach(colors, id: \.self) { hex in
+                                Button { colorHex = hex } label: {
+                                    Circle()
+                                        .fill(Color(hex: hex))
+                                        .frame(width: 30, height: 30)
+                                        .overlay(Circle().stroke(Color.primary, lineWidth: colorHex == hex ? 2.5 : 0).padding(-3))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            Spacer()
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 14)
+                        .liquidGlassCard(cornerRadius: 22)
                     }
                 }
-
-                Section("颜色") {
-                    HStack(spacing: 12) {
-                        ForEach(colors, id: \.self) { hex in
-                            Button { colorHex = hex } label: {
-                                Circle()
-                                    .fill(Color(hex: hex))
-                                    .frame(width: 28, height: 28)
-                                    .overlay(Circle().stroke(Color.primary, lineWidth: colorHex == hex ? 2.5 : 0).padding(-3))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
+                .padding(.horizontal)
+                .padding(.top, 8)
+                .padding(.bottom, 32)
             }
+            .liquidGlassFormBackground()
             .navigationTitle("新增分类")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

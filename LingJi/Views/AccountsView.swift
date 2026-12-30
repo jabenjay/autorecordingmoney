@@ -77,7 +77,7 @@ struct AccountsView: View {
                                     .padding(.horizontal, 18)
                                     .padding(.vertical, 8)
                             }
-                            .buttonStyle(.borderedProminent)
+                            .liquidGlassProminentButtonStyle()
                         }
                         .padding(.top, 28)
                     } else {

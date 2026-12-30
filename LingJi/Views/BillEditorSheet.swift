@@ -32,191 +32,250 @@ struct BillEditorSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    Picker("类型", selection: $direction) {
-                        ForEach(BillDirection.allCases) { dir in
-                            Text(dir.displayName).tag(dir)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .onChange(of: direction) { _, newDir in
-                        if !CategoryMeta.list(for: newDir).contains(where: { $0.name == category }) && !customCategories.contains(where: { $0.direction == newDir && $0.name == category }) {
-                            category = CategoryMeta.list(for: newDir).first?.name ?? "未分类"
-                        }
-                    }
-
-                    HStack {
-                        Picker("币种", selection: $currency) {
-                            ForEach(CurrencyCatalog.all) { info in
-                                Text(info.displayLabel).tag(info.code)
-                            }
-                        }
-                        .labelsHidden()
-                        .pickerStyle(.menu)
-                        .onChange(of: currency) { _, newCode in
-                            if BookkeepingCoordinator.isCNY(newCode) {
-                                currentRate = 1.0
-                                isSettlementManual = false
-                                updateSettlementFromRate()
-                            } else {
-                                currentRate = fx.rateToCNY(for: newCode)
-                                isSettlementManual = false
-                                updateSettlementFromRate()
-                                Task {
-                                    _ = await fx.refreshNow()
-                                    if currency == newCode && !isSettlementManual {
-                                        currentRate = fx.rateToCNY(for: newCode)
-                                        updateSettlementFromRate()
-                                    }
-                                }
+            ScrollView {
+                VStack(spacing: 16) {
+                    // 方向与金额卡片
+                    VStack(spacing: 0) {
+                        LiquidGlassSegmentedPicker(
+                            options: Array(BillDirection.allCases),
+                            title: { $0.displayName },
+                            selection: $direction
+                        )
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        .onChange(of: direction) { _, newDir in
+                            if !CategoryMeta.list(for: newDir).contains(where: { $0.name == category }) && !customCategories.contains(where: { $0.direction == newDir && $0.name == category }) {
+                                category = CategoryMeta.list(for: newDir).first?.name ?? "未分类"
                             }
                         }
 
-                        TextField(isForeign ? "输入外币金额" : "0.00", text: $amountText)
-                            .keyboardType(.decimalPad)
-                            .font(.title2.bold())
-                            .onChange(of: amountText) { _, _ in
-                                if isForeign && !isSettlementManual {
-                                    updateSettlementFromRate()
-                                }
-                            }
-                    }
-                    if isForeign {
-                        let cnyDisplay = settlementText.isEmpty ? "0.00" : settlementText
-                        HStack(spacing: 6) {
-                            Text("≈ ¥\(cnyDisplay)")
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(.secondary)
-                            Text("· 1 \(currency) ≈ ¥\(fxRateDisplay)")
-                                .font(.caption2)
-                                .foregroundStyle(.tertiary)
-                            Spacer()
-                            if fx.isRefreshing {
-                                ProgressView().controlSize(.mini)
-                            }
-                        }
-                    }
-                }
-
-                if isForeign {
-                    Section {
-                        HStack(spacing: 8) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("1 \(currency) ≈ \(fxRateDisplay) CNY")
-                                    .font(.subheadline.weight(.medium))
-                                Text(isSettlementManual ? "已按你输入的账单金额手动结算" : fx.lastUpdatedText)
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Button {
-                                Task {
-                                    await fx.refreshNow()
-                                    currentRate = fx.rateToCNY(for: currency)
-                                    isSettlementManual = false
-                                    updateSettlementFromRate()
-                                }
-                            } label: {
-                                if fx.isRefreshing {
-                                    ProgressView().controlSize(.small)
-                                } else {
-                                    Label("刷新汇率", systemImage: "arrow.clockwise")
-                                        .font(.caption.weight(.medium))
-                                }
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.mini)
-                        }
+                        editorDivider
 
                         HStack {
-                            Text("结算人民币 ¥")
-                                .font(.subheadline)
-                            Spacer()
-                            TextField("0.00", text: $settlementText)
-                                .keyboardType(.decimalPad)
-                                .multilineTextAlignment(.trailing)
-                                .font(.headline.bold())
-                                .foregroundStyle(Color.accentColor)
-                                .onChange(of: settlementText) { _, newVal in
-                                    guard !isSuppressingSettlementEdit else { return }
-                                    if let settled = TextNormalizer.parseAmount(newVal), settled > 0 {
-                                        isSettlementManual = true
-                                        if let orig = TextNormalizer.parseAmount(amountText), orig > 0 {
-                                            currentRate = settled / orig
+                            Picker("币种", selection: $currency) {
+                                ForEach(CurrencyCatalog.all) { info in
+                                    Text(info.displayLabel).tag(info.code)
+                                }
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                            .onChange(of: currency) { _, newCode in
+                                if BookkeepingCoordinator.isCNY(newCode) {
+                                    currentRate = 1.0
+                                    isSettlementManual = false
+                                    updateSettlementFromRate()
+                                } else {
+                                    currentRate = fx.rateToCNY(for: newCode)
+                                    isSettlementManual = false
+                                    updateSettlementFromRate()
+                                    Task {
+                                        _ = await fx.refreshNow()
+                                        if currency == newCode && !isSettlementManual {
+                                            currentRate = fx.rateToCNY(for: newCode)
+                                            updateSettlementFromRate()
                                         }
                                     }
                                 }
-                        }
-
-                        if isSettlementManual {
-                            Button("按当前实时汇率重新计算") {
-                                currentRate = fx.rateToCNY(for: currency)
-                                isSettlementManual = false
-                                updateSettlementFromRate()
                             }
-                            .font(.caption)
-                        }
-                    } header: {
-                        Text("人民币结算（多币种自动折算）")
-                    }
-                }
 
-                Section("分类") {
-                    let mergedCats: [CategoryMeta] = CategoryMeta.list(for: direction) + customCategories.filter { $0.direction == direction }.map {
-                        CategoryMeta(name: $0.name, sfSymbol: $0.sfSymbol, colorHex: $0.colorHex)
-                    }
-                    ScrollView(.vertical, showsIndicators: true) {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 72))], spacing: 10) {
-                            ForEach(mergedCats) { meta in
-                                Button {
-                                    category = meta.name
-                                } label: {
-                                    VStack(spacing: 4) {
-                                        Image(systemName: meta.sfSymbol)
-                                            .font(.system(size: 16))
-                                        Text(meta.name)
-                                            .font(.caption2)
-                                            .lineLimit(1)
+                            TextField(isForeign ? "输入外币金额" : "0.00", text: $amountText)
+                                .keyboardType(.decimalPad)
+                                .font(.title2.bold())
+                                .onChange(of: amountText) { _, _ in
+                                    if isForeign && !isSettlementManual {
+                                        updateSettlementFromRate()
                                     }
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 8)
-                                    .foregroundStyle(category == meta.name ? Color.white : Color.primary)
-                                    .liquidGlassInteractive(
-                                        in: RoundedRectangle(cornerRadius: 14, style: .continuous),
-                                        tint: category == meta.name ? Color.accentColor : nil
-                                    )
                                 }
-                                .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+
+                        if isForeign {
+                            let cnyDisplay = settlementText.isEmpty ? "0.00" : settlementText
+                            HStack(spacing: 6) {
+                                Text("≈ ¥\(cnyDisplay)")
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(.secondary)
+                                Text("· 1 \(currency) ≈ ¥\(fxRateDisplay)")
+                                    .font(.caption2)
+                                    .foregroundStyle(.tertiary)
+                                Spacer()
+                                if fx.isRefreshing {
+                                    ProgressView().controlSize(.mini)
+                                }
                             }
-                        }
-                        .padding(.vertical, 4)
-                        .padding(.horizontal, 2)
-                    }
-                    .frame(height: 186)
-                }
-
-                Section("关联资产与详情") {
-                    TextField("商户 / 摘要", text: $merchant)
-                    Picker("账户", selection: $selectedAccountId) {
-                        Text("不指定账户").tag(UUID?.none)
-                        ForEach(accounts) { acc in
-                            Text("\(acc.name)\(acc.tail.isEmpty ? "" : " ••\(acc.tail)")").tag(Optional(acc.id))
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, 12)
                         }
                     }
-                    DatePicker("时间", selection: $date)
-                    TextField("备注（选填）", text: $note)
-                    TextField("标签（用逗号分隔，选填）", text: $tagsText)
-                }
+                    .liquidGlassCard(cornerRadius: 22)
 
-                if let existingBill {
-                    Section {
-                        Button("删除账单（自动回滚账户余额）", role: .destructive) {
+                    if isForeign {
+                        editorSection("人民币结算（多币种自动折算）") {
+                            VStack(spacing: 0) {
+                                HStack(spacing: 8) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("1 \(currency) ≈ \(fxRateDisplay) CNY")
+                                            .font(.subheadline.weight(.medium))
+                                        Text(isSettlementManual ? "已按你输入的账单金额手动结算" : fx.lastUpdatedText)
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Button {
+                                        Task {
+                                            await fx.refreshNow()
+                                            currentRate = fx.rateToCNY(for: currency)
+                                            isSettlementManual = false
+                                            updateSettlementFromRate()
+                                        }
+                                    } label: {
+                                        if fx.isRefreshing {
+                                            ProgressView().controlSize(.small)
+                                        } else {
+                                            Label("刷新汇率", systemImage: "arrow.clockwise")
+                                                .font(.caption.weight(.medium))
+                                        }
+                                    }
+                                    .liquidGlassButtonStyle()
+                                    .controlSize(.mini)
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 12)
+
+                                editorDivider
+
+                                HStack {
+                                    Text("结算人民币 ¥")
+                                        .font(.subheadline)
+                                    Spacer()
+                                    TextField("0.00", text: $settlementText)
+                                        .keyboardType(.decimalPad)
+                                        .multilineTextAlignment(.trailing)
+                                        .font(.headline.bold())
+                                        .foregroundStyle(Color.accentColor)
+                                        .onChange(of: settlementText) { _, newVal in
+                                            guard !isSuppressingSettlementEdit else { return }
+                                            if let settled = TextNormalizer.parseAmount(newVal), settled > 0 {
+                                                isSettlementManual = true
+                                                if let orig = TextNormalizer.parseAmount(amountText), orig > 0 {
+                                                    currentRate = settled / orig
+                                                }
+                                            }
+                                        }
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 12)
+
+                                if isSettlementManual {
+                                    editorDivider
+                                    Button("按当前实时汇率重新计算") {
+                                        currentRate = fx.rateToCNY(for: currency)
+                                        isSettlementManual = false
+                                        updateSettlementFromRate()
+                                    }
+                                    .font(.caption)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 11)
+                                }
+                            }
+                            .liquidGlassCard(cornerRadius: 22)
+                        }
+                    }
+
+                    editorSection("分类") {
+                        let mergedCats: [CategoryMeta] = CategoryMeta.list(for: direction) + customCategories.filter { $0.direction == direction }.map {
+                            CategoryMeta(name: $0.name, sfSymbol: $0.sfSymbol, colorHex: $0.colorHex)
+                        }
+                        ScrollView(.vertical, showsIndicators: true) {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 72))], spacing: 10) {
+                                ForEach(mergedCats) { meta in
+                                    Button {
+                                        category = meta.name
+                                    } label: {
+                                        VStack(spacing: 4) {
+                                            Image(systemName: meta.sfSymbol)
+                                                .font(.system(size: 16))
+                                            Text(meta.name)
+                                                .font(.caption2)
+                                                .lineLimit(1)
+                                        }
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 8)
+                                        .foregroundStyle(category == meta.name ? Color.white : Color.primary)
+                                        .liquidGlassInteractive(
+                                            in: RoundedRectangle(cornerRadius: 14, style: .continuous),
+                                            tint: category == meta.name ? Color.accentColor : nil
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(10)
+                        }
+                        .frame(height: 196)
+                        .liquidGlassCard(cornerRadius: 22)
+                    }
+
+                    editorSection("关联资产与详情") {
+                        VStack(spacing: 0) {
+                            TextField("商户 / 摘要", text: $merchant)
+                                .font(.subheadline)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 13)
+                            editorDivider
+                            HStack {
+                                Text("账户").font(.subheadline)
+                                Spacer()
+                                Picker("账户", selection: $selectedAccountId) {
+                                    Text("不指定账户").tag(UUID?.none)
+                                    ForEach(accounts) { acc in
+                                        Text("\(acc.name)\(acc.tail.isEmpty ? "" : " ••\(acc.tail)")").tag(Optional(acc.id))
+                                    }
+                                }
+                                .labelsHidden()
+                                .pickerStyle(.menu)
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 9)
+                            editorDivider
+                            DatePicker("时间", selection: $date)
+                                .font(.subheadline)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 9)
+                            editorDivider
+                            TextField("备注（选填）", text: $note)
+                                .font(.subheadline)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 13)
+                            editorDivider
+                            TextField("标签（用逗号分隔，选填）", text: $tagsText)
+                                .font(.subheadline)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 13)
+                        }
+                        .liquidGlassCard(cornerRadius: 22)
+                    }
+
+                    if let existingBill {
+                        Button(role: .destructive) {
                             BookkeepingCoordinator.deleteBill(existingBill, context: context)
                             dismiss()
+                        } label: {
+                            Text("删除账单（自动回滚账户余额）")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.red)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 13)
+                                .liquidGlassInteractive(in: RoundedRectangle(cornerRadius: 22, style: .continuous), tint: .red.opacity(0.14))
                         }
+                        .buttonStyle(.plain)
                     }
                 }
+                .padding(.horizontal)
+                .padding(.top, 8)
+                .padding(.bottom, 40)
             }
             .liquidGlassFormBackground()
             .navigationTitle(existingBill == nil ? "记一笔" : "编辑账单")
@@ -256,6 +315,21 @@ struct BillEditorSheet: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private func editorSection<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 6)
+            content()
+        }
+    }
+
+    private var editorDivider: some View {
+        Divider().padding(.leading, 16)
     }
 
     private var fxRateDisplay: String {
