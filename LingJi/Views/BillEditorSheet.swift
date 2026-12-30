@@ -531,8 +531,7 @@ struct BillEditorSheet: View {
                             .datePickerStyle(.graphical)
                             .labelsHidden()
                             .frame(maxWidth: .infinity)
-                            .frame(height: 336, alignment: .top)
-                            .clipped()
+                            .frame(height: 388, alignment: .top)
                             .padding(.horizontal, 12)
                             .padding(.top, 4)
                             .transaction { $0.animation = nil }
@@ -547,7 +546,7 @@ struct BillEditorSheet: View {
                         }
                     }
                 }
-                .presentationDetents([.height(412)])
+                .presentationDetents([.height(472)])
             }
             .sheet(isPresented: $showVoucherExpiryPickerSheet) {
                 NavigationStack {
@@ -556,8 +555,7 @@ struct BillEditorSheet: View {
                             .datePickerStyle(.graphical)
                             .labelsHidden()
                             .frame(maxWidth: .infinity)
-                            .frame(height: 336, alignment: .top)
-                            .clipped()
+                            .frame(height: 388, alignment: .top)
                             .padding(.horizontal, 12)
                             .padding(.top, 4)
                             .transaction { $0.animation = nil }
@@ -572,7 +570,7 @@ struct BillEditorSheet: View {
                         }
                     }
                 }
-                .presentationDetents([.height(412)])
+                .presentationDetents([.height(472)])
             }
             .sheet(isPresented: $showTimePickerSheet) {
                 NavigationStack {
@@ -742,16 +740,10 @@ struct BillEditorSheet: View {
                     let days = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: date), to: Calendar.current.startOfDay(for: voucherExpiryDate)).day
                     targetBill.voucherValidityDays = days.flatMap { $0 > 0 ? $0 : nil }
                     targetBill.voucherStatusRaw = voucherStatusRaw
-                    if voucherStatusRaw == "unused" {
-                        NotificationManager.scheduleVoucherReminder(for: targetBill)
-                    } else {
-                        NotificationManager.cancelVoucherReminder(for: targetBill.id.uuidString)
-                    }
                 } else if targetBill.refundedByBillId == nil {
                     targetBill.voucherExpiryDate = nil
                     targetBill.voucherValidityDays = nil
                     targetBill.voucherStatusRaw = ""
-                    NotificationManager.cancelVoucherReminder(for: targetBill.id.uuidString)
                 }
             } else if let chosenId = selectedRefundOriginalId,
                       targetBill.refundsBillId != chosenId,
@@ -759,6 +751,7 @@ struct BillEditorSheet: View {
                 BookkeepingCoordinator.linkRefund(refund: targetBill, to: orig, context: context)
             }
             try? context.save()
+            BookkeepingCoordinator.syncVoucherReminders(context: context)
         }
         dismiss()
     }

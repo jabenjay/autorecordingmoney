@@ -215,15 +215,14 @@ enum BookkeepingCoordinator {
             }
         }
 
-        if bill.voucherExpiryDate != nil && bill.direction == .expense {
-            NotificationManager.scheduleVoucherReminder(for: bill)
-        }
-
         if bill.isRefundEntry {
             _ = reconcileRefund(bill, allBills: allBills, accounts: accounts, context: context)
         }
 
         try context.save()
+        if (bill.voucherExpiryDate != nil && bill.direction == .expense) || bill.isRefundEntry {
+            syncVoucherReminders(context: context)
+        }
         let suggestedAccount = AccountMatcher.detectMissingAccount(for: candidate, in: accounts)
         if let suggestedAccount {
             SuggestedAccountStore.shared.add(suggestedAccount)
@@ -374,21 +373,23 @@ enum BookkeepingCoordinator {
         try? context.save()
     }
 
+    static func syncVoucherReminders(context: ModelContext) {
+        let descriptor = FetchDescriptor<BillRecord>()
+        if let bills = try? context.fetch(descriptor) {
+            NotificationManager.rescheduleAllVoucherReminders(for: bills)
+        }
+    }
+
     static func deleteBill(_ bill: BillRecord, context: ModelContext) {
         let accounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
         let allBills = (try? context.fetch(FetchDescriptor<BillRecord>())) ?? []
         if let oldId = bill.accountId, let oldAcc = accounts.first(where: { $0.id == oldId }) {
             oldAcc.balance = ((oldAcc.balance - bill.signedCNYAmount) * 100).rounded() / 100
         }
-        NotificationManager.cancelVoucherReminder(for: bill.id.uuidString)
-
         if let origIdStr = bill.refundsBillId,
            let orig = allBills.first(where: { $0.id.uuidString == origIdStr }) {
             orig.refundedByBillId = nil
             orig.voucherStatusRaw = orig.voucherExpiryDate != nil ? "unused" : ""
-            if orig.voucherExpiryDate != nil {
-                NotificationManager.scheduleVoucherReminder(for: orig)
-            }
         }
         if let refIdStr = bill.refundedByBillId,
            let ref = allBills.first(where: { $0.id.uuidString == refIdStr }) {
@@ -397,6 +398,7 @@ enum BookkeepingCoordinator {
 
         context.delete(bill)
         try? context.save()
+        syncVoucherReminders(context: context)
     }
 
     /// 3-tier automatic reconciliation for refund bills:
@@ -508,7 +510,7 @@ enum BookkeepingCoordinator {
         original.voucherStatusRaw = "refunded"
         original.refundedByBillId = refund.id.uuidString
         refund.refundsBillId = original.id.uuidString
-        NotificationManager.cancelVoucherReminder(for: original.id.uuidString)
+        syncVoucherReminders(context: context)
 
         if refund.accountId == nil, let origAccId = original.accountId,
            let origAcc = accounts.first(where: { $0.id == origAccId }) {
@@ -532,14 +534,14 @@ enum BookkeepingCoordinator {
             prev.refundedByBillId = nil
             prev.voucherStatusRaw = prev.voucherExpiryDate != nil ? "unused" : ""
             if prev.voucherExpiryDate != nil {
-                NotificationManager.scheduleVoucherReminder(for: prev)
+                syncVoucherReminders(context: context)
             }
         }
 
         original.voucherStatusRaw = "refunded"
         original.refundedByBillId = refund.id.uuidString
         refund.refundsBillId = original.id.uuidString
-        NotificationManager.cancelVoucherReminder(for: original.id.uuidString)
+        syncVoucherReminders(context: context)
 
         if refund.accountId == nil, let origAccId = original.accountId,
            let origAcc = accounts.first(where: { $0.id == origAccId }) {
@@ -559,7 +561,7 @@ enum BookkeepingCoordinator {
             orig.refundedByBillId = nil
             orig.voucherStatusRaw = orig.voucherExpiryDate != nil ? "unused" : ""
             if orig.voucherExpiryDate != nil {
-                NotificationManager.scheduleVoucherReminder(for: orig)
+                syncVoucherReminders(context: context)
             }
         }
         refund.refundsBillId = nil

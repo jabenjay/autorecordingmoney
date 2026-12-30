@@ -29,6 +29,7 @@ struct BillsView: View {
     @State private var customEndDate: Date? = nil
     @State private var isShowingAllDates: Bool = false
     @State private var showDateRangeSheet: Bool = false
+    @State private var showVoucherWallet: Bool = false
     @State private var didAlignPeriod = false
     @State private var searchText: String = ""
     @State private var activeSheet: BillsSheet? = nil
@@ -97,11 +98,77 @@ struct BillsView: View {
         return activePeriod.title
     }
 
+    private var urgentVoucherCount: Int {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        return bills.filter { bill in
+            guard bill.direction == .expense,
+                  bill.voucherStatusRaw == "unused",
+                  bill.refundedByBillId == nil,
+                  let exp = bill.voucherExpiryDate else { return false }
+            let days = cal.dateComponents([.day], from: today, to: cal.startOfDay(for: exp)).day ?? 999
+            return days >= 0 && days <= 7
+        }.count
+    }
+
     var body: some View {
         NavigationStack {
             ZStack(alignment: .bottomTrailing) {
                 ScrollView {
                     VStack(spacing: 14) {
+                        HStack(alignment: .center) {
+                            Text("账单明细")
+                                .font(.largeTitle.bold())
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            Button {
+                                showVoucherWallet = true
+                            } label: {
+                                ZStack(alignment: .topTrailing) {
+                                    Image(systemName: "ticket.fill")
+                                        .font(.system(size: 16, weight: .semibold))
+                                        .foregroundStyle(Color.accentColor)
+                                        .frame(width: 40, height: 40)
+                                        .liquidGlassInteractive(in: Circle())
+                                    if urgentVoucherCount > 0 {
+                                        Text("\(urgentVoucherCount)")
+                                            .font(.system(size: 10, weight: .bold))
+                                            .foregroundStyle(.white)
+                                            .padding(.horizontal, 5)
+                                            .padding(.vertical, 1)
+                                            .background(Color.red, in: Capsule())
+                                            .offset(x: 4, y: -4)
+                                    }
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("券包")
+                        }
+                        .padding(.top, 6)
+
+                        HStack(spacing: 8) {
+                            Image(systemName: "magnifyingglass")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                            TextField("搜索商户、分类、账户或备注", text: $searchText)
+                                .font(.subheadline)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                            if !searchText.isEmpty {
+                                Button {
+                                    searchText = ""
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 9)
+                        .liquidGlassCard(cornerRadius: 16)
+
                         summaryCard
 
                         if !suggestionStore.items.isEmpty {
@@ -139,32 +206,9 @@ struct BillsView: View {
                     .padding(.trailing, 20)
                     .padding(.bottom, 22)
             }
-            .navigationTitle("账单明细")
-            .searchable(text: $searchText, prompt: "搜索商户、分类、账户或备注")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        pasteAndRecognize()
-                    } label: {
-                        Image(systemName: "doc.on.clipboard")
-                    }
-                    .accessibilityLabel("粘贴文本识别")
-                }
-                #if compiler(>=6.2)
-                if #available(iOS 26.0, *) {
-                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
-                }
-                #endif
-                ToolbarItem(placement: .topBarTrailing) {
-                    PhotosPicker(selection: $pickedPhoto, matching: .images) {
-                        Image(systemName: "photo.badge.plus")
-                    }
-                    .accessibilityLabel("相册截图识账")
-                }
-            }
-            .onChange(of: pickedPhoto) { _, item in
-                guard let item else { return }
-                recognizePickedPhoto(item)
+            .toolbar(.hidden, for: .navigationBar)
+            .sheet(isPresented: $showVoucherWallet) {
+                VoucherWalletView()
             }
             .sheet(item: $activeSheet, onDismiss: handleSheetDismiss) { sheet in
                 switch sheet {
@@ -208,7 +252,11 @@ struct BillsView: View {
                     selectedMonth = BillingPeriod.anchorMonth(containing: Date(), startDay: billingMonthStartDay)
                     didAlignPeriod = true
                 }
+                NotificationManager.rescheduleAllVoucherReminders(for: bills)
                 consumePendingOpenBill()
+            }
+            .onChange(of: bills.count) { _, _ in
+                NotificationManager.rescheduleAllVoucherReminders(for: bills)
             }
             .onChange(of: billingMonthStartDay) { _, newDay in
                 selectedMonth = BillingPeriod.anchorMonth(containing: Date(), startDay: newDay)
@@ -1128,8 +1176,7 @@ struct DateRangeFilterSheet: View {
                         .datePickerStyle(.graphical)
                         .labelsHidden()
                         .frame(maxWidth: .infinity)
-                        .frame(height: 336, alignment: .top)
-                        .clipped()
+                        .frame(height: 388, alignment: .top)
                         .padding(.horizontal, 12)
                         .padding(.top, 4)
                         .transaction { $0.animation = nil }
@@ -1144,7 +1191,7 @@ struct DateRangeFilterSheet: View {
                     }
                 }
             }
-            .presentationDetents([.height(412)])
+            .presentationDetents([.height(472)])
         }
         .sheet(isPresented: $showEndPicker) {
             NavigationStack {
@@ -1153,8 +1200,7 @@ struct DateRangeFilterSheet: View {
                         .datePickerStyle(.graphical)
                         .labelsHidden()
                         .frame(maxWidth: .infinity)
-                        .frame(height: 336, alignment: .top)
-                        .clipped()
+                        .frame(height: 388, alignment: .top)
                         .padding(.horizontal, 12)
                         .padding(.top, 4)
                         .transaction { $0.animation = nil }
@@ -1169,7 +1215,7 @@ struct DateRangeFilterSheet: View {
                     }
                 }
             }
-            .presentationDetents([.height(412)])
+            .presentationDetents([.height(472)])
         }
     }
 

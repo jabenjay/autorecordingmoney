@@ -4,6 +4,7 @@ import UserNotifications
 enum NotificationManager {
     static let categoryId = "LINGJI_AUTO_BILL"
     static let undoActionId = "LINGJI_UNDO_BILL"
+    private static let voucherPrefix = "lingji.voucher."
 
     static func configure() {
         let undo = UNNotificationAction(
@@ -56,64 +57,137 @@ enum NotificationManager {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id])
     }
 
-    static func scheduleVoucherReminder(for bill: BillRecord) {
-        cancelVoucherReminder(for: bill.id.uuidString)
-        guard bill.direction == .expense,
-              bill.voucherStatusRaw == "unused",
-              let expiry = bill.voucherExpiryDate else {
-            return
+    /// Lightweight Sendable snapshot of an active voucher so UNUserNotificationCenter
+    /// completion handlers never touch SwiftData `@Model` objects off-actor.
+    private struct VoucherSnapshot: Sendable {
+        let billId: String
+        let name: String
+        let expiryDay: Date
+    }
+
+    /// Reschedules all voucher expiry notifications grouped by expiry day:
+    /// - 7 days before: 09:00
+    /// - 3 days before: 09:00
+    /// - 2 days before: 09:00
+    /// - 1 day before: 09:00, 13:00, 17:00
+    static func rescheduleAllVoucherReminders(for bills: [BillRecord]) {
+        let cal = Calendar.current
+        let snapshots: [VoucherSnapshot] = bills.compactMap { bill in
+            guard bill.direction == .expense,
+                  bill.voucherStatusRaw == "unused",
+                  bill.refundedByBillId == nil,
+                  let expiry = bill.voucherExpiryDate else {
+                return nil
+            }
+            let displayName = bill.goodsName.trimmingCharacters(in: .whitespacesAndNewlines)
+            let finalName = displayName.isEmpty ? bill.merchant : displayName
+            return VoucherSnapshot(
+                billId: bill.id.uuidString,
+                name: finalName,
+                expiryDay: cal.startOfDay(for: expiry)
+            )
         }
 
         let center = UNUserNotificationCenter.current()
-        let cal = Calendar.current
-        let df = DateFormatter()
-        df.dateFormat = "yyyy年M月d日"
-        let expiryText = df.string(from: expiry)
-        let amountText = String(format: "%.2f", bill.amount)
-
-        let schedules: [(suffix: String, daysBefore: Int, title: String, body: String)] = [
-            (
-                "3d",
-                3,
-                "团购券即将到期",
-                "「\(bill.merchant)」¥\(amountText) 将于 \(expiryText) 到期（剩 3 天），如未使用记得申请退款"
-            ),
-            (
-                "0d",
-                0,
-                "团购券今日到期",
-                "「\(bill.merchant)」¥\(amountText) 今天到期，如未使用请尽快核销或退款"
-            )
-        ]
-
-        for item in schedules {
-            guard let targetDay = cal.date(byAdding: .day, value: -item.daysBefore, to: expiry) else { continue }
-            var comps = cal.dateComponents([.year, .month, .day], from: targetDay)
-            comps.hour = 9
-            comps.minute = 0
-            comps.second = 0
-            guard let fireDate = cal.date(from: comps), fireDate > Date() else { continue }
-
-            let content = UNMutableNotificationContent()
-            content.title = item.title
-            content.body = item.body
-            content.sound = .default
-            content.userInfo = ["billId": bill.id.uuidString, "type": "voucher_expiry"]
-
-            let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
-            let req = UNNotificationRequest(
-                identifier: "lingji.voucher.\(bill.id.uuidString).\(item.suffix)",
-                content: content,
-                trigger: trigger
-            )
-            center.add(req, withCompletionHandler: nil)
+        center.getNotificationSettings { settings in
+            switch settings.authorizationStatus {
+            case .authorized, .provisional, .ephemeral:
+                self.replaceVoucherNotifications(using: snapshots, center: center)
+            case .notDetermined:
+                center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+                    if granted {
+                        self.replaceVoucherNotifications(using: snapshots, center: center)
+                    }
+                }
+            default:
+                return
+            }
         }
     }
 
+    private static func replaceVoucherNotifications(using snapshots: [VoucherSnapshot], center: UNUserNotificationCenter) {
+        center.getPendingNotificationRequests { requests in
+            let oldIds = requests
+                .map(\.identifier)
+                .filter { $0.hasPrefix(voucherPrefix) }
+            if !oldIds.isEmpty {
+                center.removePendingNotificationRequests(withIdentifiers: oldIds)
+            }
+
+            guard !snapshots.isEmpty else { return }
+
+            let cal = Calendar.current
+            let now = Date()
+            let dayFmt = DateFormatter()
+            dayFmt.dateFormat = "yyyyMMdd"
+
+            // Group vouchers that expire on the exact same calendar day
+            let grouped = Dictionary(grouping: snapshots) { $0.expiryDay }
+
+            // (daysBefore, hour, minute, whenText)
+            let scheduleRules: [(daysBefore: Int, hour: Int, minute: Int, whenText: String)] = [
+                (7, 9, 0, "7天后"),
+                (3, 9, 0, "3天后"),
+                (2, 9, 0, "2天后"),
+                (1, 9, 0, "1天后"),
+                (1, 13, 0, "1天后"),
+                (1, 17, 0, "1天后")
+            ]
+
+            for (expiryDay, items) in grouped {
+                let dayKey = dayFmt.string(from: expiryDay)
+                let count = items.count
+
+                for rule in scheduleRules {
+                    guard let targetDay = cal.date(byAdding: .day, value: -rule.daysBefore, to: expiryDay) else {
+                        continue
+                    }
+                    var comps = cal.dateComponents([.year, .month, .day], from: targetDay)
+                    comps.hour = rule.hour
+                    comps.minute = rule.minute
+                    comps.second = 0
+
+                    guard let fireDate = cal.date(from: comps), fireDate > now else {
+                        continue
+                    }
+
+                    let content = UNMutableNotificationContent()
+                    content.title = count > 1 ? "消费券到期提醒（\(count)张）" : "消费券到期提醒"
+                    if count > 1 {
+                        content.body = "你存在有多张（\(count)张）消费券将于\(rule.whenText)到期，记得及时核销或退款"
+                    } else {
+                        let name = items[0].name
+                        content.body = "你有一张「\(name)」券将于\(rule.whenText)过期，记得及时核销或退款"
+                    }
+                    content.sound = .default
+                    content.userInfo = [
+                        "type": "voucher_expiry",
+                        "billId": count == 1 ? items[0].billId : ""
+                    ]
+
+                    let identifier = "\(voucherPrefix)group.\(dayKey).\(rule.daysBefore)d.\(rule.hour)h"
+                    let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+                    let req = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
+                    center.add(req, withCompletionHandler: nil)
+                }
+            }
+        }
+    }
+
+    static func scheduleVoucherReminder(for bill: BillRecord) {
+        rescheduleAllVoucherReminders(for: [bill])
+    }
+
     static func cancelVoucherReminder(for billId: String) {
-        let ids = ["lingji.voucher.\(billId).3d", "lingji.voucher.\(billId).0d"]
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids)
-        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ids)
+        let center = UNUserNotificationCenter.current()
+        center.getPendingNotificationRequests { requests in
+            let ids = requests
+                .map(\.identifier)
+                .filter { $0.hasPrefix("\(voucherPrefix)\(billId).") }
+            if !ids.isEmpty {
+                center.removePendingNotificationRequests(withIdentifiers: ids)
+            }
+        }
     }
 
     static func sendRefundMatched(refund: BillRecord, original: BillRecord) {
