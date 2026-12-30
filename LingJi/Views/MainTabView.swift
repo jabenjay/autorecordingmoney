@@ -30,6 +30,7 @@ enum AppTab: Int, CaseIterable, Identifiable {
 struct MainTabView: View {
     @State private var selectedTab: AppTab = .bills
     @State private var pendingOpenBillId: UUID? = nil
+    @StateObject private var updateChecker = UpdateChecker.shared
 
     var body: some View {
         // Uses Apple's native TabView so iOS 26 SDK (Xcode 26 on macos-26) automatically renders
@@ -64,6 +65,19 @@ struct MainTabView: View {
                 pendingOpenBillId = billId
             }
             selectedTab = .bills
+        }
+        .onAppear {
+            updateChecker.checkOnLaunchIfNeeded()
+        }
+        .alert(item: $updateChecker.availableUpdate) { update in
+            Alert(
+                title: Text("发现新版本 \(update.tagName)"),
+                message: Text(update.notes.isEmpty ? "灵记有新版本可供安装，点击立即更新将复制下载链接并打开全能签。" : update.notes),
+                primaryButton: .default(Text("立即更新")) {
+                    updateChecker.copyLinkAndOpenESign(update)
+                },
+                secondaryButton: .cancel(Text("稍后"))
+            )
         }
     }
 }

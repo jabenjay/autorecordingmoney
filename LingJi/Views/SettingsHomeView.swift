@@ -21,6 +21,7 @@ struct SettingsHomeView: View {
     @State private var showingCSVImporter = false
     @State private var csvImportMessage = ""
     @StateObject private var fx = ExchangeRateService.shared
+    @StateObject private var updateChecker = UpdateChecker.shared
     @State private var fxStatusMessage = ""
     @AppStorage("billing_month_start_day") private var billingMonthStartDay: Int = 1
     @AppStorage("last_manual_icloud_sync_text") private var lastSyncText: String = ""
@@ -408,17 +409,20 @@ struct SettingsHomeView: View {
                                     Button {
                                         runManualCloudDownload()
                                     } label: {
-                                        HStack(spacing: 6) {
+                                        HStack(spacing: 5) {
                                             if isDownloadingCloud {
                                                 ProgressView().controlSize(.small)
                                             } else {
                                                 Image(systemName: "icloud.and.arrow.down")
+                                                    .font(.subheadline)
                                             }
-                                            Text(isDownloadingCloud ? "下载中..." : "从 iCloud 下载")
-                                                .fontWeight(.medium)
+                                            Text(isDownloadingCloud ? "下载中" : "下载")
+                                                .font(.subheadline.weight(.medium))
+                                                .lineLimit(1)
+                                                .fixedSize(horizontal: true, vertical: false)
                                         }
                                         .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 4)
+                                        .padding(.vertical, 2)
                                     }
                                     .liquidGlassButtonStyle()
                                     .disabled(isDownloadingCloud || isUploadingCloud)
@@ -426,17 +430,20 @@ struct SettingsHomeView: View {
                                     Button {
                                         runManualCloudSync()
                                     } label: {
-                                        HStack(spacing: 6) {
+                                        HStack(spacing: 5) {
                                             if isUploadingCloud {
                                                 ProgressView().controlSize(.small)
                                             } else {
                                                 Image(systemName: "icloud.and.arrow.up")
+                                                    .font(.subheadline)
                                             }
-                                            Text(isUploadingCloud ? "上传中..." : "上传到 iCloud")
-                                                .fontWeight(.semibold)
+                                            Text(isUploadingCloud ? "上传中" : "上传")
+                                                .font(.subheadline.weight(.semibold))
+                                                .lineLimit(1)
+                                                .fixedSize(horizontal: true, vertical: false)
                                         }
                                         .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 4)
+                                        .padding(.vertical, 2)
                                     }
                                     .liquidGlassProminentButtonStyle()
                                     .disabled(isUploadingCloud || isDownloadingCloud)
@@ -449,6 +456,49 @@ struct SettingsHomeView: View {
                                 Label(cloudSyncMessage, systemImage: cloudSyncOK ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                                     .font(.caption)
                                     .foregroundStyle(cloudSyncOK ? .green : .orange)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 10)
+                            }
+                        }
+                        .liquidGlassCard(cornerRadius: 22)
+                    }
+
+                    // 关于与检查更新
+                    settingsSection("版本与更新") {
+                        VStack(spacing: 0) {
+                            infoRow("当前版本", value: "v\(updateChecker.currentVersion) (Build \(updateChecker.currentBuild))")
+                            rowDivider
+                            Button {
+                                Task {
+                                    await updateChecker.checkForUpdates(silent: false)
+                                }
+                            } label: {
+                                HStack(spacing: 8) {
+                                    if updateChecker.isChecking {
+                                        ProgressView().controlSize(.small)
+                                    } else {
+                                        Image(systemName: "arrow.down.circle")
+                                    }
+                                    Text(updateChecker.isChecking ? "正在检查更新..." : "检查更新")
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.tertiary)
+                                }
+                                .foregroundStyle(updateChecker.isChecking ? Color.secondary : Color.accentColor)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 13)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(updateChecker.isChecking)
+
+                            if !updateChecker.lastCheckMessage.isEmpty {
+                                rowDivider
+                                Text(updateChecker.lastCheckMessage)
+                                    .font(.caption)
+                                    .foregroundStyle(updateChecker.availableUpdate != nil ? .green : .secondary)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(.horizontal, 16)
                                     .padding(.vertical, 10)
@@ -469,6 +519,11 @@ struct SettingsHomeView: View {
                     let summary = CSVImportService.importFile(from: url, context: context)
                     csvImportMessage = summary.displayMessage
                 }
+            }
+            .alert("已是最新版本", isPresented: $updateChecker.showUpToDateAlert) {
+                Button("好的", role: .cancel) {}
+            } message: {
+                Text("当前版本 v\(updateChecker.currentVersion) 已是 GitHub Releases 上的最新版本。")
             }
         }
     }

@@ -360,129 +360,208 @@ struct AccountEditorSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("银行 / 电子钱包（点击列表选择）") {
-                    Button {
-                        showingPlatformPicker = true
-                    } label: {
-                        HStack(spacing: 12) {
-                            if let matched = PlatformIconCatalog.match(in: "\(bankKeyword) \(name)") {
-                                PlatformBadgeView(spec: matched, size: 34)
-                            } else {
-                                ZStack {
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .fill(Color(hex: "#F59E0B"))
-                                    Image(systemName: "yensign.circle.fill")
-                                        .font(.system(size: 16, weight: .semibold))
-                                        .foregroundStyle(.white)
+            ScrollView {
+                VStack(spacing: 16) {
+                    // 银行 / 电子钱包
+                    editorSection("银行 / 电子钱包（点击列表选择）") {
+                        Button {
+                            showingPlatformPicker = true
+                        } label: {
+                            HStack(spacing: 12) {
+                                if let matched = PlatformIconCatalog.match(in: "\(bankKeyword) \(name)") {
+                                    PlatformBadgeView(spec: matched, size: 36)
+                                } else {
+                                    ZStack {
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .fill(Color(hex: "#F59E0B"))
+                                        Image(systemName: "yensign.circle.fill")
+                                            .font(.system(size: 16, weight: .semibold))
+                                            .foregroundStyle(.white)
+                                    }
+                                    .frame(width: 36, height: 36)
                                 }
-                                .frame(width: 34, height: 34)
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(name.isEmpty ? "选择银行或电子钱包" : name)
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(.primary)
+                                    Text("内置 \(PlatformIconCatalog.assetPresets.count) 个官方图标（支持搜索）")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
                             }
-
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(name.isEmpty ? "选择银行或电子钱包" : name)
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(.primary)
-                                Text("内置 \(PlatformIconCatalog.assetPresets.count) 个官方图标（支持搜索）")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.tertiary)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 13)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .liquidGlassInteractive(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                         }
-                        .padding(.vertical, 2)
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
-                }
 
-                Section("基本信息") {
-                    TextField("账户名称（如 招商银行储蓄卡 / 微信零钱）", text: $name)
-                    LiquidGlassSegmentedPicker(
-                        options: Array(AccountType.allCases),
-                        title: { $0.displayName },
-                        selection: $type
-                    )
-                    .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
-                    VStack(alignment: .leading, spacing: 6) {
-                        TextField("卡尾号（多卡共享额度可填 6315和1115/7160）", text: $tail)
-                            .keyboardType(.default)
-                        let parsedTails = Account.parseTails(from: tail)
-                        if parsedTails.count > 1 {
-                            Text("已识别 \(parsedTails.count) 张共享额度卡尾号：\(parsedTails.joined(separator: " · "))")
-                                .font(.caption2)
-                                .foregroundStyle(Color.accentColor)
-                        } else if parsedTails.count == 1 && !tail.trimmingCharacters(in: .whitespacesAndNewlines).allSatisfy({ $0.isNumber }) {
-                            Text("已识别尾号：\(parsedTails[0])")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    TextField("银行/平台关键字（如 招商银行 / 微信 / 支付宝）", text: $bankKeyword)
-                }
-
-                Section("余额与额度") {
-                    HStack {
-                        Text(type == .credit ? "当前余额（欠款填负数）" : "当前余额")
-                            .font(.subheadline)
-                        Spacer()
-                        TextField("0.00", text: $balanceText)
-                            .keyboardType(.numbersAndPunctuation)
-                            .multilineTextAlignment(.trailing)
-                    }
-                    if type == .credit {
-                        HStack {
-                            Text("信用总额度（选填）")
+                    // 基本信息
+                    editorSection("基本信息") {
+                        VStack(spacing: 0) {
+                            TextField("账户名称（如 招商银行储蓄卡 / 微信零钱）", text: $name)
                                 .font(.subheadline)
-                            Spacer()
-                            TextField("例如 30000", text: $creditLimitText)
-                                .keyboardType(.decimalPad)
-                                .multilineTextAlignment(.trailing)
-                        }
-                        Picker("账单日", selection: $statementDay) {
-                            Text("未设置").tag(0)
-                            ForEach(1...28, id: \.self) { d in
-                                Text("每月 \(d) 日").tag(d)
-                            }
-                        }
-                        Picker("还款日", selection: $repaymentDay) {
-                            Text("未设置").tag(0)
-                            ForEach(1...31, id: \.self) { d in
-                                Text("每月 \(d) 日").tag(d)
-                            }
-                        }
-                    }
-                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 13)
 
-                Section("卡片颜色") {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 8), spacing: 10) {
-                        ForEach(colorPalette, id: \.self) { hex in
-                            Button {
-                                colorHex = hex
-                            } label: {
-                                Circle()
-                                    .fill(Color(hex: hex))
-                                    .frame(width: 28, height: 28)
-                                    .overlay(
-                                        Circle()
-                                            .stroke(Color.primary, lineWidth: colorHex == hex ? 2.5 : 0)
-                                            .padding(-3)
-                                    )
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.vertical, 4)
-                }
+                            editorDivider
 
-                if existing != nil {
-                    Section {
-                        Button("删除此账户", role: .destructive) {
+                            LiquidGlassSegmentedPicker(
+                                options: Array(AccountType.allCases),
+                                title: { $0.displayName },
+                                selection: $type
+                            )
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 10)
+
+                            editorDivider
+
+                            VStack(alignment: .leading, spacing: 6) {
+                                TextField("卡尾号（多卡共享额度可填 6315和1115/7160）", text: $tail)
+                                    .font(.subheadline)
+                                    .keyboardType(.default)
+                                let parsedTails = Account.parseTails(from: tail)
+                                if parsedTails.count > 1 {
+                                    Text("已识别 \(parsedTails.count) 张共享额度卡尾号：\(parsedTails.joined(separator: " · "))")
+                                        .font(.caption2)
+                                        .foregroundStyle(Color.accentColor)
+                                } else if parsedTails.count == 1 && !tail.trimmingCharacters(in: .whitespacesAndNewlines).allSatisfy({ $0.isNumber }) {
+                                    Text("已识别尾号：\(parsedTails[0])")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 13)
+
+                            editorDivider
+
+                            TextField("银行/平台关键字（如 招商银行 / 微信 / 支付宝）", text: $bankKeyword)
+                                .font(.subheadline)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 13)
+                        }
+                        .liquidGlassCard(cornerRadius: 22)
+                    }
+
+                    // 余额与额度
+                    editorSection("余额与额度") {
+                        VStack(spacing: 0) {
+                            HStack {
+                                Text(type == .credit ? "当前余额（欠款填负数）" : "当前余额")
+                                    .font(.subheadline)
+                                Spacer()
+                                TextField("0.00", text: $balanceText)
+                                    .font(.subheadline)
+                                    .keyboardType(.numbersAndPunctuation)
+                                    .multilineTextAlignment(.trailing)
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 13)
+
+                            if type == .credit {
+                                editorDivider
+
+                                HStack {
+                                    Text("信用总额度（选填）")
+                                        .font(.subheadline)
+                                    Spacer()
+                                    TextField("例如 30000", text: $creditLimitText)
+                                        .font(.subheadline)
+                                        .keyboardType(.decimalPad)
+                                        .multilineTextAlignment(.trailing)
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 13)
+
+                                editorDivider
+
+                                HStack {
+                                    Text("账单日")
+                                        .font(.subheadline)
+                                    Spacer()
+                                    Picker("账单日", selection: $statementDay) {
+                                        Text("未设置").tag(0)
+                                        ForEach(1...28, id: \.self) { d in
+                                            Text("每月 \(d) 日").tag(d)
+                                        }
+                                    }
+                                    .labelsHidden()
+                                    .pickerStyle(.menu)
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 9)
+
+                                editorDivider
+
+                                HStack {
+                                    Text("还款日")
+                                        .font(.subheadline)
+                                    Spacer()
+                                    Picker("还款日", selection: $repaymentDay) {
+                                        Text("未设置").tag(0)
+                                        ForEach(1...31, id: \.self) { d in
+                                            Text("每月 \(d) 日").tag(d)
+                                        }
+                                    }
+                                    .labelsHidden()
+                                    .pickerStyle(.menu)
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 9)
+                            }
+                        }
+                        .liquidGlassCard(cornerRadius: 22)
+                    }
+
+                    // 卡片颜色
+                    editorSection("卡片颜色") {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 8), spacing: 10) {
+                            ForEach(colorPalette, id: \.self) { hex in
+                                Button {
+                                    colorHex = hex
+                                } label: {
+                                    Circle()
+                                        .fill(Color(hex: hex))
+                                        .frame(width: 28, height: 28)
+                                        .overlay(
+                                            Circle()
+                                                .stroke(Color.primary, lineWidth: colorHex == hex ? 2.5 : 0)
+                                                .padding(-3)
+                                        )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 14)
+                        .liquidGlassCard(cornerRadius: 22)
+                    }
+
+                    if existing != nil {
+                        Button(role: .destructive) {
                             showingDeleteConfirm = true
+                        } label: {
+                            Text("删除此账户")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.red)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 13)
+                                .liquidGlassInteractive(in: RoundedRectangle(cornerRadius: 22, style: .continuous), tint: .red.opacity(0.14))
                         }
+                        .buttonStyle(.plain)
                     }
                 }
+                .padding(.horizontal)
+                .padding(.top, 8)
+                .padding(.bottom, 40)
             }
             .liquidGlassFormBackground()
             .navigationTitle(existing == nil ? "添加账户" : "编辑账户")
@@ -531,9 +610,9 @@ struct AccountEditorSheet: View {
                     colorHex = existing.colorHex
                     isDefault = existing.isDefault
                 } else if let prefill {
-                    name = prefill.name
-                    tail = prefill.tail
-                    bankKeyword = prefill.bankKeyword
+                    if name.isEmpty { name = prefill.name }
+                    if tail.isEmpty { tail = prefill.tail }
+                    if bankKeyword.isEmpty { bankKeyword = prefill.bankKeyword }
                     type = prefill.type
                     colorHex = prefill.colorHex
                     if allAccounts.isEmpty { isDefault = true }
@@ -542,6 +621,22 @@ struct AccountEditorSheet: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private func editorSection<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 6)
+            content()
+        }
+    }
+
+    private var editorDivider: some View {
+        Divider()
+            .padding(.leading, 16)
     }
 
     private func save() {

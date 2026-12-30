@@ -2,8 +2,22 @@ import SwiftUI
 import SwiftData
 import Charts
 
+private enum StatsScope: String, CaseIterable, Identifiable {
+    case month
+    case all
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .month: return "按月"
+        case .all: return "全部"
+        }
+    }
+}
+
 struct StatsView: View {
     @Query(sort: \BillRecord.date, order: .reverse) private var bills: [BillRecord]
+    @State private var selectedScope: StatsScope = .month
     @State private var selectedDirection: BillDirection = .expense
     @State private var selectedMonth: Date = Date()
     @AppStorage("billing_month_start_day") private var billingMonthStartDay: Int = 1
@@ -12,24 +26,29 @@ struct StatsView: View {
         BillingPeriod(anchorMonth: selectedMonth, startDay: billingMonthStartDay)
     }
 
-    private var monthBills: [BillRecord] {
-        let period = activePeriod
-        return bills.filter {
-            period.contains($0.date) &&
-            $0.direction == selectedDirection
+    private var scopedBills: [BillRecord] {
+        switch selectedScope {
+        case .month:
+            let period = activePeriod
+            return bills.filter {
+                period.contains($0.date) &&
+                $0.direction == selectedDirection
+            }
+        case .all:
+            return bills.filter { $0.direction == selectedDirection }
         }
     }
 
     private var foreignCount: Int {
-        monthBills.filter { $0.isForeignCurrency }.count
+        scopedBills.filter { $0.isForeignCurrency }.count
     }
 
     private var total: Double {
-        monthBills.reduce(0) { $0 + $1.effectiveCNYAmount }
+        scopedBills.reduce(0) { $0 + $1.effectiveCNYAmount }
     }
 
     private var categoryRows: [(category: String, amount: Double)] {
-        Dictionary(grouping: monthBills, by: { $0.category })
+        Dictionary(grouping: scopedBills, by: { $0.category })
             .map { ($0.key, $0.value.reduce(0) { $0 + $1.effectiveCNYAmount }) }
             .sorted { $0.amount > $1.amount }
     }
@@ -38,19 +57,47 @@ struct StatsView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
-                    HStack {
-                        Button {
-                            selectedMonth = Calendar.current.date(byAdding: .month, value: -1, to: selectedMonth) ?? selectedMonth
-                        } label: { Image(systemName: "chevron.left").frame(width: 30, height: 30) }
-                        Spacer()
-                        Text(activePeriod.title).font(.subheadline.weight(.semibold))
-                        Spacer()
-                        Button {
-                            selectedMonth = Calendar.current.date(byAdding: .month, value: 1, to: selectedMonth) ?? selectedMonth
-                        } label: { Image(systemName: "chevron.right").frame(width: 30, height: 30) }
+                    LiquidGlassSegmentedPicker(
+                        options: Array(StatsScope.allCases),
+                        title: { $0.title },
+                        selection: $selectedScope
+                    )
+
+                    if selectedScope == .month {
+                        HStack {
+                            Spacer()
+                            HStack(spacing: 12) {
+                                Button {
+                                    selectedMonth = Calendar.current.date(byAdding: .month, value: -1, to: selectedMonth) ?? selectedMonth
+                                } label: {
+                                    Image(systemName: "chevron.left")
+                                        .font(.subheadline.weight(.semibold))
+                                        .frame(width: 30, height: 30)
+                                        .contentShape(Circle())
+                                }
+                                .buttonStyle(.plain)
+
+                                Text(activePeriod.title)
+                                    .font(.subheadline.weight(.semibold))
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
+
+                                Button {
+                                    selectedMonth = Calendar.current.date(byAdding: .month, value: 1, to: selectedMonth) ?? selectedMonth
+                                } label: {
+                                    Image(systemName: "chevron.right")
+                                        .font(.subheadline.weight(.semibold))
+                                        .frame(width: 30, height: 30)
+                                        .contentShape(Circle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .liquidGlassCapsule()
+                            Spacer()
+                        }
                     }
-                    .padding(.horizontal, 6)
-                    .liquidGlassCapsule()
 
                     LiquidGlassSegmentedPicker(
                         options: [BillDirection.expense, BillDirection.income],
@@ -60,7 +107,9 @@ struct StatsView: View {
 
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
-                            Text("本月总\(selectedDirection.shortName)（CNY）")
+                            Text(selectedScope == .month
+                                 ? "本月总\(selectedDirection.shortName)（CNY）"
+                                 : "全部总\(selectedDirection.shortName)（CNY · 共 \(scopedBills.count) 笔）")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             Spacer()

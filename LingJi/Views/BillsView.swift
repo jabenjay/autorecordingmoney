@@ -3,14 +3,16 @@ import SwiftData
 import PhotosUI
 import UIKit
 
-private enum BillEditorTarget: Identifiable {
-    case create
-    case edit(BillRecord)
+private enum BillsSheet: Identifiable {
+    case createBill
+    case editBill(BillRecord)
+    case addAccount(SuggestedAccount)
 
     var id: String {
         switch self {
-        case .create: return "create"
-        case .edit(let bill): return bill.id.uuidString
+        case .createBill: return "createBill"
+        case .editBill(let bill): return "editBill_\(bill.id.uuidString)"
+        case .addAccount(let sug): return "addAccount_\(sug.id)"
         }
     }
 }
@@ -24,12 +26,12 @@ struct BillsView: View {
     @State private var selectedMonth: Date = Date()
     @State private var didAlignPeriod = false
     @State private var searchText: String = ""
-    @State private var editorTarget: BillEditorTarget? = nil
+    @State private var activeSheet: BillsSheet? = nil
+    @State private var queuedBillAfterAccount: BillRecord? = nil
     @State private var pickedPhoto: PhotosPickerItem? = nil
     @State private var statusBanner: String = ""
     @State private var isProcessingQuickImport = false
     @StateObject private var suggestionStore = SuggestedAccountStore.shared
-    @State private var pendingAccountPrefill: SuggestedAccount? = nil
     @AppStorage("monthly_total_budget") private var monthlyTotalBudget: Double = 0.0
     @AppStorage("billing_month_start_day") private var billingMonthStartDay: Int = 1
 
@@ -84,7 +86,7 @@ struct BillsView: View {
                             SuggestedAccountsBannerView(
                                 items: suggestionStore.items,
                                 onAdd: { item in
-                                    pendingAccountPrefill = item
+                                    activeSheet = .addAccount(item)
                                 },
                                 onDismiss: { item in
                                     suggestionStore.dismiss(item)
@@ -126,18 +128,9 @@ struct BillsView: View {
                 .background(LiquidAmbientBackground())
                 .scrollContentBackground(.hidden)
 
-                Button {
-                    editorTarget = .create
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.title2.bold())
-                        .foregroundStyle(.white)
-                        .frame(width: 56, height: 56)
-                        .liquidGlassInteractive(in: Circle(), tint: .accentColor)
-                }
-                .buttonStyle(.plain)
-                .padding(.trailing, 20)
-                .padding(.bottom, 82)
+                floatingAddButton
+                    .padding(.trailing, 20)
+                    .padding(.bottom, 22)
             }
             .navigationTitle("账单明细")
             .searchable(text: $searchText, prompt: "搜索商户、分类、账户或备注")
@@ -166,16 +159,15 @@ struct BillsView: View {
                 guard let item else { return }
                 recognizePickedPhoto(item)
             }
-            .sheet(item: $editorTarget) { target in
-                switch target {
-                case .create:
+            .sheet(item: $activeSheet, onDismiss: handleSheetDismiss) { sheet in
+                switch sheet {
+                case .createBill:
                     BillEditorSheet(existingBill: nil, accounts: accounts)
-                case .edit(let bill):
+                case .editBill(let bill):
                     BillEditorSheet(existingBill: bill, accounts: accounts)
+                case .addAccount(let prefill):
+                    AccountEditorSheet(existing: nil, allAccounts: accounts, prefill: prefill)
                 }
-            }
-            .sheet(item: $pendingAccountPrefill) { prefill in
-                AccountEditorSheet(existing: nil, allAccounts: accounts, prefill: prefill)
             }
             .onAppear {
                 suggestionStore.load()
@@ -196,34 +188,72 @@ struct BillsView: View {
         }
     }
 
+    @ViewBuilder
+    private var floatingAddButton: some View {
+        let buttonContent = Button {
+            let gen = UIImpactFeedbackGenerator(style: .light)
+            gen.impactOccurred()
+            activeSheet = .createBill
+        } label: {
+            Image(systemName: "plus")
+                .font(.title2.bold())
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+        }
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            buttonContent
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.circle)
+                .tint(.accentColor)
+        } else {
+            buttonContent
+                .buttonStyle(.plain)
+                .background(Color.accentColor, in: Circle())
+                .shadow(color: Color.accentColor.opacity(0.35), radius: 10, x: 0, y: 5)
+        }
+        #else
+        buttonContent
+            .buttonStyle(.plain)
+            .background(Color.accentColor, in: Circle())
+            .shadow(color: Color.accentColor.opacity(0.35), radius: 10, x: 0, y: 5)
+        #endif
+    }
+
     private var monthSwitcher: some View {
         HStack {
-            Button {
-                selectedMonth = Calendar.current.date(byAdding: .month, value: -1, to: selectedMonth) ?? selectedMonth
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.subheadline.weight(.semibold))
-                    .frame(width: 32, height: 32)
-            }
-
             Spacer()
+            HStack(spacing: 12) {
+                Button {
+                    selectedMonth = Calendar.current.date(byAdding: .month, value: -1, to: selectedMonth) ?? selectedMonth
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(width: 30, height: 30)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
 
-            Text(monthTitle)
-                .font(.subheadline.weight(.semibold))
-
-            Spacer()
-
-            Button {
-                selectedMonth = Calendar.current.date(byAdding: .month, value: 1, to: selectedMonth) ?? selectedMonth
-            } label: {
-                Image(systemName: "chevron.right")
+                Text(monthTitle)
                     .font(.subheadline.weight(.semibold))
-                    .frame(width: 32, height: 32)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+
+                Button {
+                    selectedMonth = Calendar.current.date(byAdding: .month, value: 1, to: selectedMonth) ?? selectedMonth
+                } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(width: 30, height: 30)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
             }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .liquidGlassCapsule()
+            Spacer()
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 2)
-        .liquidGlassCapsule()
     }
 
     private var summaryCard: some View {
@@ -310,7 +340,7 @@ struct BillsView: View {
                 ForEach(items, id: \.id) { bill in
                     SwipeToDeleteBillRow(
                         onTap: {
-                            editorTarget = .edit(bill)
+                            activeSheet = .editBill(bill)
                         },
                         onConfirmDelete: {
                             withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
@@ -462,8 +492,52 @@ struct BillsView: View {
         guard let billId = pendingOpenBillId,
               let target = bills.first(where: { $0.id == billId }) else { return }
         selectedMonth = BillingPeriod.anchorMonth(containing: target.date, startDay: billingMonthStartDay)
-        editorTarget = .edit(target)
         pendingOpenBillId = nil
+
+        if target.accountId == nil {
+            let extractedTail = AccountMatcher.extractCardTail(from: target.rawText)
+            let billTail = String(target.cardTail.filter { $0.isNumber }.prefix(4))
+            let finalTail = billTail.count == 4 ? billTail : extractedTail
+
+            let candidate = ParsedBillCandidate(
+                amount: target.amount,
+                direction: target.direction,
+                category: target.category,
+                merchant: target.merchant,
+                cardTail: finalTail,
+                platform: target.platform,
+                orderNo: target.orderNo,
+                timeRaw: "",
+                balanceAfter: nil,
+                source: target.source,
+                matchedRuleName: "",
+                rawText: target.rawText
+            )
+            if var suggested = AccountMatcher.detectMissingAccount(for: candidate, in: accounts) {
+                if suggested.tail.isEmpty && !finalTail.isEmpty {
+                    suggested = SuggestedAccount(
+                        name: suggested.name,
+                        type: suggested.type,
+                        tail: finalTail,
+                        bankKeyword: suggested.bankKeyword,
+                        colorHex: suggested.colorHex
+                    )
+                }
+                queuedBillAfterAccount = target
+                activeSheet = .addAccount(suggested)
+                return
+            }
+        }
+        activeSheet = .editBill(target)
+    }
+
+    private func handleSheetDismiss() {
+        if let queued = queuedBillAfterAccount {
+            queuedBillAfterAccount = nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                activeSheet = .editBill(queued)
+            }
+        }
     }
 }
 
