@@ -144,7 +144,12 @@ enum SharedContainer {
             "alipay_income_bill_01",
             "unionpay_refund_01",
             "douyin_refund_01",
-            "meituan_refund_01"
+            "meituan_refund_01",
+            "douyin_order_01",
+            "meituan_order_01",
+            "eleme_order_01",
+            "ecom_order_01",
+            "generic_order_expense_01"
         ]
         for rule in DefaultRules.all() {
             if !existingKeys.contains(rule.ruleKey) {

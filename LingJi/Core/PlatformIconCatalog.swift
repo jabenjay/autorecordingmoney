@@ -53,7 +53,7 @@ enum PlatformIconCatalog {
         .init(id: "alipay", name: "支付宝", shortText: "支", keywords: ["支付宝", "alipay", "余额宝"], colorHex: "#1677FF", imageName: "logo_alipay", kind: .wallet),
         .init(id: "huabei", name: "花呗", shortText: "花", keywords: ["花呗", "huabei", "信用购"], colorHex: "#1677FF", imageName: "logo_alipay", kind: .wallet),
         .init(id: "unionpay", name: "云闪付", shortText: "云", keywords: ["云闪付", "unionpay", "银联"], colorHex: "#E60012", imageName: "logo_unionpay", kind: .wallet),
-        .init(id: "douyin_pay", name: "抖音支付", shortText: "抖", keywords: ["抖音", "douyin", "字节", "放心花"], colorHex: "#111827", imageName: "logo_douyin_pay", darkCard: true, kind: .wallet),
+        .init(id: "douyin_pay", name: "抖音支付", shortText: "抖", keywords: ["抖音支付", "抖音月付", "抖分期", "放心花"], colorHex: "#111827", imageName: "logo_douyin_pay", darkCard: true, kind: .wallet),
         .init(id: "apple_pay", name: "Apple Pay", keywords: ["apple", "苹果"], colorHex: "#1F2937", imageName: "logo_apple_pay", kind: .wallet),
         .init(id: "paypal", name: "PayPal", shortText: "P", keywords: ["paypal", "贝宝"], colorHex: "#003087", imageName: "logo_paypal", kind: .wallet),
         .init(id: "jd_finance", name: "京东金融/白条", shortText: "京", keywords: ["京东金融", "白条", "小金库", "baitiao"], colorHex: "#E1251B", imageName: "logo_jd", kind: .wallet),

@@ -826,7 +826,7 @@ enum DefaultRules {
                 direction: .expense,
                 platform: "抖音商城",
                 priority: 106,
-                keywords: ["实付"],
+                keywords: ["抖音", "实付"],
                 excludeKeywords: ["已取消", "退款成功"],
                 pattern: "实付(?:款|金额)?\\s*¥?(?<amount>[\\d,]+\\.\\d{2}).*?(?:店铺|商家)[:：]?\\s*(?<merchant>[^\\n]+)",
                 defaultCategory: "购物"
@@ -850,7 +850,7 @@ enum DefaultRules {
                 direction: .expense,
                 platform: "美团",
                 priority: 105,
-                keywords: ["实付"],
+                keywords: ["美团", "实付"],
                 excludeKeywords: ["已取消", "退款成功"],
                 pattern: "实付(?:金额)?\\s*¥?(?<amount>[\\d,]+\\.\\d{2}).*?商家\\s*(?<merchant>[^\\n]+)",
                 defaultCategory: "餐饮"

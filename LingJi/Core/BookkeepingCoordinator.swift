@@ -697,7 +697,7 @@ enum BillDetailEnricher {
             "极速退款", "申请售后", "闲鱼转卖", "为你推荐更多同款", "去看看", "价格明细",
             "订单信息", "订单保障", "复制", "明细", "确认收货", "再次购买",
             "费用", "商品费用", "专属权益", "打包费", "配送费", "免配送费", "不支持7天无理由退货",
-            "订单完成", "包装费", "商品总额", "总额", "小计", "商品优惠", "优惠券", "配送信息", "收货地址", "预计送达", "再来一单", "联系客服"
+            "订单完成", "包装费", "商品总额", "总额", "小计", "商品优惠", "优惠券", "配送信息", "收货地址", "预计送达", "再来一单", "联系客服", "赠送", "商家赠送", "打赏骑士", "开发票", "号码保护", "安心权益", "售后无忧"
         ]
         if statusJunk.contains(t) { return true }
         return false
@@ -765,6 +765,17 @@ enum BillDetailEnricher {
         let cleanedCandidate = cleanLine(candidateMerchant)
         if !isGarbage(cleanedCandidate) {
             return cleanedCandidate
+        }
+
+        // 2b. On Flash-Buy / takeaway order pages ("闪购 牛源味淮南牛肉汤(...) >") extract the shop name
+        if let sgLine = lines.first(where: { $0.hasPrefix("闪购") && $0.count > 3 }) {
+            let trimmed = sgLine
+                .replacingOccurrences(of: #"^闪购\s*"#, with: "", options: .regularExpression)
+                .replacingOccurrences(of: #"\s*>\s*$"#, with: "", options: .regularExpression)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !isGarbage(trimmed) && trimmed.count >= 2 {
+                return trimmed
+            }
         }
 
         // 3. Extract explicit 收款方全称 / 商户全称 / 商品说明 value
