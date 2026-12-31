@@ -97,18 +97,34 @@ struct MainTabView: View {
     private func resumePendingBGImageIfNeeded() {
         guard !isResumingBG, let pendingBase64 = PendingBGImageStore.load() else { return }
         isResumingBG = true
-        PendingBGImageStore.clear()
         Task { @MainActor in
             defer { isResumingBG = false }
             let context = SharedContainer.shared.mainContext
             SharedContainer.seedIfNeeded(context: context)
             do {
                 _ = try await BookkeepingCoordinator.processBase64Image(pendingBase64, context: context, preferFastTextAI: false)
+                PendingBGImageStore.clear()
+                NotificationManager.removeStatus(id: "lingji_err_pending")
+                await PendingRuleLearnStore.processPendingIfNeeded(context: context)
             } catch {
+                let isTransientNetwork: Bool
+                if let urlErr = error as? URLError {
+                    switch urlErr.code {
+                    case .timedOut, .networkConnectionLost, .cannotConnectToHost, .notConnectedToInternet, .cancelled:
+                        isTransientNetwork = true
+                    default:
+                        isTransientNetwork = false
+                    }
+                } else {
+                    isTransientNetwork = false
+                }
+                if !isTransientNetwork {
+                    PendingBGImageStore.clear()
+                }
                 NotificationManager.sendStatus(
                     id: "lingji_err_\(UUID().uuidString)",
                     title: "截图记账未完成",
-                    body: error.localizedDescription
+                    body: isTransientNetwork ? "\(error.localizedDescription)（截图已保留，下次打开可重试）" : error.localizedDescription
                 )
             }
         }

@@ -115,21 +115,44 @@ enum BookkeepingCoordinator {
             do {
                 let hasGoodOCR = rawText.trimmingCharacters(in: .whitespacesAndNewlines).count >= 12
                 if preferFastTextAI && hasGoodOCR {
-                    // Background fast path: send compact OCR text (~1-2 KB) first so it finishes well inside
-                    // iOS's ~25s background window instead of uploading a heavy Vision image over mobile data.
+                    // Background fast path: send compact OCR text (~1-2 KB) only, with no regex generation.
+                    // Do NOT fall back to heavy Vision inside iOS's ~25s background window; if it times out,
+                    // let ParseBillImageIntent keep the staged image so opening the app finishes it reliably.
                     await LiveActivityManager.update(
                         stage: "AI 快速解析中...",
                         sourceLabel: "AI 识别",
                         merchant: "正在快速识别账单文字..."
                     )
+                    aiResult = try await AIFallbackService.parseBillTextFast(
+                        String(rawText.prefix(2000)),
+                        availableCategories: allCategories,
+                        preferredSource: preferredSource,
+                        timeout: 20
+                    )
+                    PendingRuleLearnStore.enqueue(
+                        rawText: String(rawText.prefix(2200)),
+                        sourceRaw: (preferredSource ?? .bill).rawValue,
+                        amount: aiResult.candidate.amount,
+                        directionRaw: aiResult.candidate.direction.rawValue,
+                        platform: aiResult.candidate.platform,
+                        category: aiResult.candidate.category,
+                        merchant: aiResult.candidate.merchant
+                    )
+                } else if hasGoodOCR {
+                    // Foreground fast-first path: get the bill recorded quickly via OCR text JSON first,
+                    // then enqueue full-field regex learning in PendingRuleLearnStore.
+                    // Only fall back to Vision if fast text parsing fails.
+                    await LiveActivityManager.update(
+                        stage: "AI 正在解析中...",
+                        sourceLabel: "AI 识别",
+                        merchant: "正在识别账单文字..."
+                    )
                     do {
-                        // Ultra-fast bill-only JSON call (~60 tokens, no regex generation) so it finishes in seconds
-                        // even on high-latency mobile networks; full-field regex learning is queued for foreground!
                         aiResult = try await AIFallbackService.parseBillTextFast(
                             String(rawText.prefix(2000)),
                             availableCategories: allCategories,
                             preferredSource: preferredSource,
-                            timeout: 18
+                            timeout: 35
                         )
                         PendingRuleLearnStore.enqueue(
                             rawText: String(rawText.prefix(2200)),
@@ -145,17 +168,22 @@ enum BookkeepingCoordinator {
                             await LiveActivityManager.update(
                                 stage: "AI 正在识图中...",
                                 sourceLabel: "AI 识图",
-                                merchant: "文字解析未完成，切换识图..."
+                                merchant: "文字未命中，正在识图..."
                             )
                             aiResult = try await AIFallbackService.parseBillImage(
                                 base64: imageBase64,
                                 fallbackText: String(rawText.prefix(2000)),
                                 availableCategories: allCategories,
                                 preferredSource: preferredSource,
-                                timeout: 14
+                                timeout: 60
                             )
                         } else {
-                            throw error
+                            aiResult = try await AIFallbackService.parseBillText(
+                                String(rawText.prefix(2200)),
+                                availableCategories: allCategories,
+                                preferredSource: preferredSource,
+                                timeout: 60
+                            )
                         }
                     }
                 } else if let imageBase64, !imageBase64.isEmpty {
@@ -164,32 +192,19 @@ enum BookkeepingCoordinator {
                         sourceLabel: "AI 识图",
                         merchant: "正在识别账单截图..."
                     )
-                    do {
-                        aiResult = try await AIFallbackService.parseBillImage(
-                            base64: imageBase64,
-                            fallbackText: String(rawText.prefix(2000)),
-                            availableCategories: allCategories,
-                            preferredSource: preferredSource,
-                            timeout: 45
-                        )
-                    } catch {
-                        if hasGoodOCR {
-                            aiResult = try await AIFallbackService.parseBillText(
-                                String(rawText.prefix(2200)),
-                                availableCategories: allCategories,
-                                preferredSource: preferredSource,
-                                timeout: 30
-                            )
-                        } else {
-                            throw error
-                        }
-                    }
+                    aiResult = try await AIFallbackService.parseBillImage(
+                        base64: imageBase64,
+                        fallbackText: String(rawText.prefix(2000)),
+                        availableCategories: allCategories,
+                        preferredSource: preferredSource,
+                        timeout: 60
+                    )
                 } else {
                     aiResult = try await AIFallbackService.parseBillText(
                         rawText,
                         availableCategories: allCategories,
                         preferredSource: preferredSource,
-                        timeout: 45
+                        timeout: 60
                     )
                 }
             } catch {
