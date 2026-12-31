@@ -1450,7 +1450,7 @@ enum PendingRuleLearnStore {
             return
         }
         if let data = try? JSONEncoder().encode(items) {
-            try? data.write(to: fileURL, atomically: true)
+            try? data.write(to: fileURL, options: .atomic)
         }
     }
 
