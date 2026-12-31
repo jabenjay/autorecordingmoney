@@ -420,7 +420,9 @@ extension View {
     func liquidGlassActionButton<S: Shape>(in shape: S, tint: Color) -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
-            self.glassEffect(.regular.tint(tint).interactive(), in: shape)
+            self
+                .background(tint, in: shape)
+                .glassEffect(.clear.tint(tint).interactive(), in: shape)
         } else {
             self.liquidGlassInteractive(in: shape, tint: tint)
         }

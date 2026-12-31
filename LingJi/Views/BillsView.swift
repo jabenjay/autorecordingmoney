@@ -499,9 +499,17 @@ struct BillsView: View {
             .joined(separator: " · ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let displayNote = (!cleanedNote.isEmpty && !cleanedNote.contains("账单详情(") && !cleanedNote.contains("支付成功页") && !cleanedNote.contains("通知")) ? cleanedNote : ""
-        let promotedNote = (genericTitles.contains(bill.merchant) && !displayNote.isEmpty) ? displayNote : nil
-        let primaryTitle = promotedNote ?? bill.merchant
-        let showSecondaryNote = (promotedNote == nil && !displayNote.isEmpty)
+        let cleanMerchant = bill.merchant.trimmingCharacters(in: .whitespacesAndNewlines)
+        let primaryTitle = displayNote.isEmpty ? cleanMerchant : displayNote
+        let secondarySubtitle: String = {
+            guard !displayNote.isEmpty,
+                  !cleanMerchant.isEmpty,
+                  !genericTitles.contains(cleanMerchant),
+                  cleanMerchant != displayNote else {
+                return ""
+            }
+            return cleanMerchant
+        }()
         return HStack(spacing: 12) {
             Image(systemName: meta.sfSymbol)
                 .font(.system(size: 16, weight: .semibold))
@@ -567,8 +575,8 @@ struct BillsView: View {
                         }
                     }
                 }
-                if showSecondaryNote {
-                    Text(displayNote)
+                if !secondarySubtitle.isEmpty {
+                    Text(secondarySubtitle)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -868,7 +876,7 @@ struct SwipeToDeleteBillRow<Content: View>: View {
                     .frame(maxHeight: .infinity)
                     .liquidGlassActionButton(
                         in: cardShape,
-                        tint: isConfirming ? .red.opacity(0.24) : .red.opacity(0.14)
+                        tint: isConfirming ? .red.opacity(0.30) : .red.opacity(0.18)
                     )
                     .contentShape(cardShape)
                 }
