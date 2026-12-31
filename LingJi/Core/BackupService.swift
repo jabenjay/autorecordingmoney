@@ -133,7 +133,7 @@ enum BackupService {
     static var defaultFilename: String {
         let df = DateFormatter()
         df.dateFormat = "yyyyMMdd-HHmm"
-        return "灵记备份-\(df.string(from: Date())).json"
+        return "啾啾记备份-\(df.string(from: Date())).json"
     }
 
     private static var ubiquityBackupURL: URL? {

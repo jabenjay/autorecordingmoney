@@ -154,10 +154,36 @@ jobs:
         run: |
           TAG="${{ steps.meta.outputs.tag }}"
           IPA="build/${{ steps.meta.outputs.ipa_name }}"
+          NOTES_FILE="build/release_notes.md"
+          python3 - << 'PYEOF'
+          import os, re
+          from pathlib import Path
+          cl = Path("CHANGELOG.md")
+          notes = ""
+          if cl.exists():
+              text = cl.read_text(encoding="utf-8")
+              parts = re.split(r"(?m)^##\s+", text)
+              if len(parts) > 1:
+                  top = parts[1].strip()
+                  lines = top.splitlines()
+                  body = "\n".join(lines[1:]).strip() if len(lines) > 1 else ""
+                  notes = body
+          if notes:
+              Path("build/release_notes.md").write_text(notes + "\n", encoding="utf-8")
+          PYEOF
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$IPA" --clobber
+            if [ -s "$NOTES_FILE" ]; then
+              gh release edit "$TAG" --notes-file "$NOTES_FILE"
+            fi
           else
-            gh release create "$TAG" "$IPA" \
-              --title "灵记 $TAG (Build ${{ steps.meta.outputs.build_number }})" \
-              --generate-notes
+            if [ -s "$NOTES_FILE" ]; then
+              gh release create "$TAG" "$IPA" \
+                --title "灵记 $TAG (Build ${{ steps.meta.outputs.build_number }})" \
+                --notes-file "$NOTES_FILE"
+            else
+              gh release create "$TAG" "$IPA" \
+                --title "灵记 $TAG (Build ${{ steps.meta.outputs.build_number }})" \
+                --generate-notes
+            fi
           fi

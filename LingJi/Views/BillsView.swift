@@ -492,23 +492,32 @@ struct BillsView: View {
 
     private func billRow(_ bill: BillRecord) -> some View {
         let meta = CategoryMeta.meta(for: bill.category, direction: bill.direction)
-        let genericTitles: Set<String> = ["购物", "餐饮", "外卖", "未分类", "其他", "其他支出", "订单截图", "费用", "总额", "小计", "赠送"]
+        let categoryPath = CategoryMeta.displayPath(for: bill.category, direction: bill.direction)
+        let genericTitles: Set<String> = ["购物", "餐饮", "外卖", "未分类", "其他", "其他支出", "订单截图", "费用", "总额", "小计", "赠送", "回首页", "返回首页", "回到首页", "首页", "返回", "关闭", "分享", "客服", "联系客服", "购物车", "去结算", "更多", "我的"]
         let cleanedNote = bill.note
             .components(separatedBy: " · ")
-            .filter { !$0.contains("AI已学习") && !$0.contains("优惠") && !$0.contains("立减") && $0.range(of: #"^共\s*\d+\s*件$"#, options: .regularExpression) == nil }
-            .joined(separator: " · ")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        let displayNote = (!cleanedNote.isEmpty && !cleanedNote.contains("账单详情(") && !cleanedNote.contains("支付成功页") && !cleanedNote.contains("通知")) ? cleanedNote : ""
-        let cleanMerchant = bill.merchant.trimmingCharacters(in: .whitespacesAndNewlines)
-        let primaryTitle = displayNote.isEmpty ? cleanMerchant : displayNote
-        let secondarySubtitle: String = {
-            guard !displayNote.isEmpty,
-                  !cleanMerchant.isEmpty,
-                  !genericTitles.contains(cleanMerchant),
-                  cleanMerchant != displayNote else {
-                return ""
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter {
+                !$0.isEmpty &&
+                !$0.contains("AI已学习") &&
+                !$0.contains("优惠") &&
+                !$0.contains("立减") &&
+                !genericTitles.contains($0) &&
+                !BillDetailEnricher.isGarbage($0) &&
+                $0.range(of: #"^共\s*\d+\s*件$"#, options: .regularExpression) == nil
             }
-            return cleanMerchant
+            .joined(separator: " · ")
+        let displayNote = (!cleanedNote.isEmpty && !cleanedNote.contains("账单详情(") && !cleanedNote.contains("支付成功页") && !cleanedNote.contains("通知")) ? cleanedNote : ""
+        let rawMerchant = bill.merchant.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanMerchant = (!rawMerchant.isEmpty && !genericTitles.contains(rawMerchant) && !BillDetailEnricher.isGarbage(rawMerchant)) ? rawMerchant : ""
+        let primaryTitle = categoryPath
+        let secondarySubtitle: String = {
+            if !cleanMerchant.isEmpty && !displayNote.isEmpty {
+                if displayNote.contains(cleanMerchant) { return displayNote }
+                if cleanMerchant.contains(displayNote) { return cleanMerchant }
+                return "\(cleanMerchant) · \(displayNote)"
+            }
+            return !displayNote.isEmpty ? displayNote : cleanMerchant
         }()
         return HStack(spacing: 12) {
             Image(systemName: meta.sfSymbol)
@@ -585,8 +594,6 @@ struct BillsView: View {
                 let accountLabel = bill.accountNameSnapshot + (bill.cardTail.isEmpty ? "" : " ••\(bill.cardTail)")
                 let timeLabel = bill.date.formatted(date: .omitted, time: .shortened)
                 HStack(spacing: 0) {
-                    Text("\(bill.category) · ")
-                        .foregroundStyle(.tertiary)
                     Text(accountLabel)
                         .foregroundStyle(isPendingAccount ? AnyShapeStyle(Color.orange) : AnyShapeStyle(.tertiary))
                         .fontWeight(isPendingAccount ? .medium : .regular)
@@ -880,7 +887,7 @@ struct SwipeToDeleteBillRow<Content: View>: View {
                     )
                     .contentShape(cardShape)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(LiquidGlassPressButtonStyle())
                 .offset(x: actionOffset)
                 .opacity(progress > 0.01 ? 1 : 0)
                 .allowsHitTesting(isOpen && !isDragging)

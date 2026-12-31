@@ -40,7 +40,7 @@ struct SettingsHomeView: View {
     @State private var showingBackupExporter = false
     @State private var showingBackupImporter = false
     @State private var backupDocument = LingJiBackupDocument(data: Data())
-    @State private var backupExportFilename = "灵记备份.json" 
+    @State private var backupExportFilename = "啾啾记备份.json" 
 
     private var autoBillsCount: Int {
         bills.filter { $0.source != .manual }.count

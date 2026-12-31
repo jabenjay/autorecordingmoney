@@ -994,7 +994,7 @@ private struct SwipeableAccountRow<Content: View>: View {
                     Button {
                         let generator = UIImpactFeedbackGenerator(style: .light)
                         generator.impactOccurred()
-                        coordinator.closeImmediately(rowID)
+                        coordinator.close(rowID)
                         isConfirmingDelete = false
                         onEdit()
                     } label: {
@@ -1007,10 +1007,10 @@ private struct SwipeableAccountRow<Content: View>: View {
                         .foregroundStyle(Color.accentColor)
                         .frame(width: editButtonWidth)
                         .frame(maxHeight: .infinity)
-                        .liquidGlassActionButton(in: cardShape, tint: Color.accentColor.opacity(0.14))
+                        .liquidGlassActionButton(in: cardShape, tint: Color.accentColor.opacity(0.18))
                         .contentShape(cardShape)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(LiquidGlassPressButtonStyle())
 
                     Button {
                         if isConfirmingDelete {
@@ -1037,11 +1037,11 @@ private struct SwipeableAccountRow<Content: View>: View {
                         .frame(maxHeight: .infinity)
                         .liquidGlassActionButton(
                             in: cardShape,
-                            tint: isConfirmingDelete ? .red.opacity(0.24) : .red.opacity(0.14)
+                            tint: isConfirmingDelete ? .red.opacity(0.30) : .red.opacity(0.18)
                         )
                         .contentShape(cardShape)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(LiquidGlassPressButtonStyle())
                 }
                 .offset(x: actionOffset)
                 .opacity(progress > 0.01 ? 1 : 0)

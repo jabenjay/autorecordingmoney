@@ -166,6 +166,32 @@ final class UpdateChecker: ObservableObject {
         downloadedBytesText = ""
     }
 
+    static func formatReleaseNotes(_ raw: String) -> String {
+        let cleaned = raw
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .components(separatedBy: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { line in
+                guard !line.isEmpty else { return false }
+                let lower = line.lowercased()
+                if lower.hasPrefix("**full changelog**") || lower.hasPrefix("full changelog:") { return false }
+                return true
+            }
+            .map { line -> String in
+                var s = line
+                while s.hasPrefix("#") { s.removeFirst() }
+                s = s.trimmingCharacters(in: .whitespaces)
+                if s.hasPrefix("- ") || s.hasPrefix("* ") {
+                    s = "• " + String(s.dropFirst(2))
+                }
+                s = s.replacingOccurrences(of: "**", with: "")
+                s = s.replacingOccurrences(of: "`", with: "")
+                return s
+            }
+            .filter { !$0.isEmpty }
+        return cleaned.joined(separator: "\n")
+    }
+
     func checkOnLaunchIfNeeded() {
         guard !didAutoCheckThisSession else { return }
         didAutoCheckThisSession = true
@@ -205,8 +231,9 @@ final class UpdateChecker: ObservableObject {
 
             let remoteVersion = tagName.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
             let releaseURL = (json["html_url"] as? String) ?? "https://github.com/\(Self.defaultRepo)/releases/latest"
-            let title = (json["name"] as? String) ?? "灵记 \(tagName)"
-            let body = (json["body"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let title = (json["name"] as? String) ?? "啾啾记 \(tagName)"
+            let rawBody = (json["body"] as? String) ?? ""
+            let body = Self.formatReleaseNotes(rawBody)
 
             var ipaURL = releaseURL
             if let assets = json["assets"] as? [[String: Any]] {

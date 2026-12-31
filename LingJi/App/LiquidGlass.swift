@@ -422,12 +422,16 @@ extension View {
         if #available(iOS 26.0, *) {
             self
                 .background(tint, in: shape)
-                .glassEffect(.clear.tint(tint).interactive(), in: shape)
+                .glassEffect(.clear.tint(tint), in: shape)
         } else {
-            self.liquidGlassInteractive(in: shape, tint: tint)
+            self
+                .background(tint, in: shape)
+                .background(.ultraThinMaterial, in: shape)
         }
         #else
-        self.liquidGlassInteractive(in: shape, tint: tint)
+        self
+            .background(tint, in: shape)
+            .background(.ultraThinMaterial, in: shape)
         #endif
     }
 
@@ -459,5 +463,14 @@ extension View {
         #else
         self
         #endif
+    }
+}
+
+struct LiquidGlassPressButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.94 : 1.0)
+            .opacity(configuration.isPressed ? 0.86 : 1.0)
+            .animation(.easeOut(duration: 0.14), value: configuration.isPressed)
     }
 }

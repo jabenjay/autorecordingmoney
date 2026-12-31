@@ -202,37 +202,109 @@ struct BillEditorSheet: View {
                         }
                     }
 
-                    editorSection("分类") {
-                        let mergedCats: [CategoryMeta] = CategoryMeta.list(for: direction) + customCategories.filter { $0.direction == direction }.map {
+                    editorSection("分类（一级 / 二级）") {
+                        let groups = CategoryMeta.groups(for: direction)
+                        let customList = customCategories.filter { $0.direction == direction }.map {
                             CategoryMeta(name: $0.name, sfSymbol: $0.sfSymbol, colorHex: $0.colorHex)
                         }
-                        ScrollView(.vertical, showsIndicators: true) {
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 72))], spacing: 10) {
-                                ForEach(mergedCats) { meta in
+                        let resolved = CategoryMeta.resolveHierarchy(for: category, direction: direction)
+                        let activeGroup = groups.first(where: { $0.primary.name == resolved.primary }) ?? groups.first
+                        VStack(spacing: 10) {
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+                                ForEach(groups) { g in
+                                    let isSelectedPrimary = (resolved.primary == g.primary.name)
                                     Button {
-                                        category = meta.name
+                                        withAnimation(.easeInOut(duration: 0.16)) {
+                                            if let firstChild = g.children.first {
+                                                category = firstChild.name
+                                            } else {
+                                                category = g.primary.name
+                                            }
+                                        }
                                     } label: {
                                         VStack(spacing: 4) {
-                                            Image(systemName: meta.sfSymbol)
-                                                .font(.system(size: 16))
-                                            Text(meta.name)
-                                                .font(.caption2)
+                                            ZStack(alignment: .bottomTrailing) {
+                                                Image(systemName: g.primary.sfSymbol)
+                                                    .font(.system(size: 16, weight: .semibold))
+                                                    .frame(width: 28, height: 24)
+                                                if !g.children.isEmpty {
+                                                    Image(systemName: "chevron.down.circle.fill")
+                                                        .font(.system(size: 8))
+                                                        .offset(x: 5, y: 3)
+                                                        .opacity(isSelectedPrimary ? 0.95 : 0.45)
+                                                }
+                                            }
+                                            Text(g.primary.name)
+                                                .font(.caption2.weight(isSelectedPrimary ? .semibold : .regular))
                                                 .lineLimit(1)
                                         }
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 8)
-                                        .foregroundStyle(category == meta.name ? Color.white : Color.primary)
-                                        .liquidGlassInteractive(
-                                            in: RoundedRectangle(cornerRadius: 14, style: .continuous),
-                                            tint: category == meta.name ? Color.accentColor : nil
+                                        .foregroundStyle(isSelectedPrimary ? Color.white : Color.primary)
+                                        .background(
+                                            isSelectedPrimary ? Color(hex: g.primary.colorHex) : Color.primary.opacity(0.05),
+                                            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
                                         )
                                     }
                                     .buttonStyle(.plain)
                                 }
                             }
-                            .padding(10)
+                            if let activeGroup, !activeGroup.children.isEmpty {
+                                Divider().opacity(0.45)
+                                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+                                    ForEach(activeGroup.children) { child in
+                                        let isSelectedSub = (resolved.sub == child.name || category == child.name)
+                                        Button {
+                                            category = child.name
+                                        } label: {
+                                            VStack(spacing: 3) {
+                                                Image(systemName: child.sfSymbol)
+                                                    .font(.system(size: 13))
+                                                Text(child.name)
+                                                    .font(.system(size: 11, weight: isSelectedSub ? .semibold : .regular))
+                                                    .lineLimit(1)
+                                            }
+                                            .frame(maxWidth: .infinity)
+                                            .padding(.vertical, 7)
+                                            .foregroundStyle(isSelectedSub ? Color.white : Color.primary)
+                                            .background(
+                                                isSelectedSub ? Color.accentColor : Color.primary.opacity(0.045),
+                                                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                            )
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+                            if !customList.isEmpty {
+                                Divider().opacity(0.45)
+                                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+                                    ForEach(customList) { meta in
+                                        let isSel = (category == meta.name)
+                                        Button {
+                                            category = meta.name
+                                        } label: {
+                                            VStack(spacing: 3) {
+                                                Image(systemName: meta.sfSymbol)
+                                                    .font(.system(size: 13))
+                                                Text(meta.name)
+                                                    .font(.system(size: 11, weight: isSel ? .semibold : .regular))
+                                                    .lineLimit(1)
+                                            }
+                                            .frame(maxWidth: .infinity)
+                                            .padding(.vertical, 7)
+                                            .foregroundStyle(isSel ? Color.white : Color.primary)
+                                            .background(
+                                                isSel ? Color.accentColor : Color.primary.opacity(0.045),
+                                                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                            )
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
                         }
-                        .frame(height: 196)
+                        .padding(10)
                         .liquidGlassCard(cornerRadius: 22)
                     }
 

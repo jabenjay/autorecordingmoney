@@ -52,14 +52,14 @@ enum BookkeepingCoordinator {
     }
 
     static func processCGImage(_ cgImage: CGImage, context: ModelContext) async throws -> RecordingResult {
-        await LiveActivityManager.start(stage: "OCR 识别中", sourceLabel: "截图")
+        await LiveActivityManager.start(stage: "分析中...", sourceLabel: "账单", merchant: "呼呼，啾啾记正在努力分析账单…")
         let ocrText = try await OCRService.recognizeText(from: cgImage)
         let fallbackImg = makeCompactJPEGBASE64(from: cgImage)
         return try await processText(ocrText, preferredSource: .bill, imageBase64: fallbackImg, context: context)
     }
 
     static func processBase64Image(_ base64: String, context: ModelContext, preferFastTextAI: Bool = false) async throws -> RecordingResult {
-        await LiveActivityManager.start(stage: "OCR 识别中", sourceLabel: "截图")
+        await LiveActivityManager.start(stage: "分析中...", sourceLabel: "账单", merchant: "呼呼，啾啾记正在努力分析账单…")
         let ocrText = try await OCRService.recognizeText(fromBase64: base64)
         let compactImg = makeCompactJPEGBASE64(fromBase64: base64)
         return try await processText(ocrText, preferredSource: .bill, imageBase64: compactImg, preferFastTextAI: preferFastTextAI, context: context)
@@ -106,12 +106,7 @@ enum BookkeepingCoordinator {
         if let regexHit = matchedCandidate {
             candidate = regexHit
         } else {
-            await LiveActivityManager.update(
-                stage: "AI 正在识别中...",
-                sourceLabel: "AI 识别",
-                merchant: "正在深度解析账单内容，请稍候"
-            )
-            let allCategories = (CategoryMeta.expense + CategoryMeta.income).map { $0.name }
+            let allCategories = CategoryMeta.allSubcategoryNames(for: .expense) + CategoryMeta.allSubcategoryNames(for: .income)
             let aiResult: AIFallbackResult
             do {
                 let hasGoodOCR = rawText.trimmingCharacters(in: .whitespacesAndNewlines).count >= 12
@@ -119,11 +114,6 @@ enum BookkeepingCoordinator {
                     // Background fast path: send compact OCR text (~1-2 KB) only, with no regex generation.
                     // Do NOT fall back to heavy Vision inside iOS's ~25s background window; if it times out,
                     // let ParseBillImageIntent keep the staged image so opening the app finishes it reliably.
-                    await LiveActivityManager.update(
-                        stage: "AI 快速解析中...",
-                        sourceLabel: "AI 识别",
-                        merchant: "正在快速识别账单文字..."
-                    )
                     aiResult = try await AIFallbackService.parseBillTextFast(
                         String(rawText.prefix(2000)),
                         availableCategories: allCategories,
@@ -143,11 +133,6 @@ enum BookkeepingCoordinator {
                     // Foreground fast-first path: get the bill recorded quickly via OCR text JSON first,
                     // then enqueue full-field regex learning in PendingRuleLearnStore.
                     // Only fall back to Vision if fast text parsing fails.
-                    await LiveActivityManager.update(
-                        stage: "AI 正在解析中...",
-                        sourceLabel: "AI 识别",
-                        merchant: "正在识别账单文字..."
-                    )
                     do {
                         aiResult = try await AIFallbackService.parseBillTextFast(
                             String(rawText.prefix(2000)),
@@ -166,11 +151,6 @@ enum BookkeepingCoordinator {
                         )
                     } catch {
                         if let imageBase64, !imageBase64.isEmpty {
-                            await LiveActivityManager.update(
-                                stage: "AI 正在识图中...",
-                                sourceLabel: "AI 识图",
-                                merchant: "文字未命中，正在识图..."
-                            )
                             aiResult = try await AIFallbackService.parseBillImage(
                                 base64: imageBase64,
                                 fallbackText: String(rawText.prefix(2000)),
@@ -188,11 +168,6 @@ enum BookkeepingCoordinator {
                         }
                     }
                 } else if let imageBase64, !imageBase64.isEmpty {
-                    await LiveActivityManager.update(
-                        stage: "AI 正在识图中...",
-                        sourceLabel: "AI 识图",
-                        merchant: "正在识别账单截图..."
-                    )
                     aiResult = try await AIFallbackService.parseBillImage(
                         base64: imageBase64,
                         fallbackText: String(rawText.prefix(2000)),
@@ -837,7 +812,7 @@ enum BillDetailEnricher {
             "极速退款", "申请售后", "闲鱼转卖", "为你推荐更多同款", "去看看", "价格明细",
             "订单信息", "订单保障", "复制", "明细", "确认收货", "再次购买",
             "费用", "商品费用", "专属权益", "打包费", "配送费", "免配送费", "不支持7天无理由退货",
-            "订单完成", "包装费", "商品总额", "总额", "小计", "商品优惠", "优惠券", "配送信息", "收货地址", "预计送达", "再来一单", "联系客服", "赠送", "商家赠送", "打赏骑士", "开发票", "号码保护", "安心权益", "售后无忧", "订单截图", "订单页", "账单页", "电商订单", "出行打车", "通用订单", "系统通知", "银行消费", "银行入账", "银行退款", "OCR", "AI 识图", "AI 识别", "优惠", "总优惠", "已优惠", "共优惠", "配送费优惠", "商品优惠", "总价", "原价", "折", "红包", "抵用券", "红包/抵用券", "淘金币抵扣", "立减", "满减", "共减"
+            "订单完成", "包装费", "商品总额", "总额", "小计", "商品优惠", "优惠券", "配送信息", "收货地址", "预计送达", "再来一单", "联系客服", "赠送", "商家赠送", "打赏骑士", "开发票", "号码保护", "安心权益", "售后无忧", "订单截图", "订单页", "账单页", "电商订单", "出行打车", "通用订单", "系统通知", "银行消费", "银行入账", "银行退款", "OCR", "AI 识图", "AI 识别", "优惠", "总优惠", "已优惠", "共优惠", "配送费优惠", "商品优惠", "总价", "原价", "折", "红包", "抵用券", "红包/抵用券", "淘金币抵扣", "立减", "满减", "共减", "回首页", "返回首页", "回到首页", "首页", "返回", "关闭", "分享", "客服", "消息", "搜索", "购物车", "去结算", "更多", "设置", "菜单", "主页", "我的", "全部订单", "订单详情", "交易快照", "申请退款", "再买一单", "删除订单", "去评价", "查看物流", "查看全部", "立即使用", "去使用", "去下单", "进店逛逛", "关注店铺", "私信商家", "商家电话", "电话", "导航", "到店路线", "打开App", "打开APP", "回到顶部"
         ]
         if statusJunk.contains(t) { return true }
         if t.count <= 6 && (t.hasSuffix("优惠") || t.hasSuffix("抵扣") || t.hasSuffix("减免") || t.hasSuffix("费用")) { return true }
@@ -1025,7 +1000,7 @@ enum BillDetailEnricher {
             let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !t.isEmpty, t != merchant, t.count >= 2, t.count <= 48 else { return false }
             if isGarbage(t) { return false }
-            let banned = ["AI已学习", "共", "优惠", "总优惠", "支付优惠", "配送费", "打包费", "包装费", "餐盒费", "价格明细", "订单已完成", "订单信息", "联系商家", "开发票", "未添加开票信息", "安心权益", "号码保护", "实付", "总价", "红包", "抵用券", "店铺活动", "收款方", "商户全称", "交易单号", "订单号", "复制"]
+            let banned = ["AI已学习", "共", "优惠", "总优惠", "支付优惠", "配送费", "打包费", "包装费", "餐盒费", "价格明细", "订单已完成", "订单信息", "联系商家", "开发票", "未添加开票信息", "安心权益", "号码保护", "实付", "总价", "红包", "抵用券", "店铺活动", "收款方", "商户全称", "交易单号", "订单号", "复制", "回首页", "返回首页", "回到首页", "首页", "返回", "关闭", "分享", "客服", "购物车", "去结算", "更多", "我的", "去使用", "立即使用", "查看全部", "进店逛逛", "关注店铺", "商家电话", "申请退款", "再买一单", "删除订单", "查看物流"]
             if t.range(of: #"^共\s*\d+\s*件$"#, options: .regularExpression) != nil { return false }
             if t.range(of: #"^[x×]\s*\d+$"#, options: .regularExpression) != nil { return false }
             if t.range(of: #"^[+-]?¥?\s*\d+(?:\.\d{1,2})?$"#, options: .regularExpression) != nil { return false }
@@ -1097,7 +1072,10 @@ enum BillDetailEnricher {
         // keep the fuller clean name so leading store context isn't lost.
         let pref = preferredNote.trimmingCharacters(in: .whitespacesAndNewlines)
         if !fullGoods.isEmpty {
-            if pref.isEmpty || (fullGoods.contains(pref) && fullGoods.count > pref.count) {
+            let cleanAI = pref.count >= 4 && pref.count <= 22 && !BillDetailEnricher.isGarbage(pref)
+            if pref.isEmpty {
+                return fullGoods
+            } else if !cleanAI && fullGoods.contains(pref) && fullGoods.count > pref.count {
                 return fullGoods
             }
         }
@@ -1587,7 +1565,7 @@ enum PendingRuleLearnStore {
         defer { isProcessing = false }
 
         var remaining: [PendingRuleLearnItem] = []
-        let allCategories = (CategoryMeta.expense + CategoryMeta.income).map { $0.name }
+        let allCategories = CategoryMeta.allSubcategoryNames(for: .expense) + CategoryMeta.allSubcategoryNames(for: .income)
 
         for var item in items {
             let existingRules = (try? context.fetch(FetchDescriptor<RegexRule>())) ?? []

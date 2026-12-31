@@ -27,8 +27,8 @@ enum LiveActivityManager {
     }
 
     private static func postOrUpdateFallbackNotification(stage: String, merchant: String) {
-        let title = "灵记 · \(stage)"
-        let body = merchant.isEmpty ? "正在处理截图，请稍候…" : merchant
+        let title = "啾啾记 · \(stage)"
+        let body = merchant.isEmpty ? "呼呼，啾啾记正在努力分析账单…" : merchant
         NotificationManager.sendStatus(
             id: fallbackNotificationId,
             title: title,
@@ -37,7 +37,7 @@ enum LiveActivityManager {
         )
     }
 
-    static func start(stage: String, sourceLabel: String, merchant: String = "正在解析账单...") {
+    static func start(stage: String, sourceLabel: String, merchant: String = "呼呼，啾啾记正在努力分析账单…") {
         var hasLiveActivity = false
         #if canImport(ActivityKit)
         if shouldUseDynamicIsland {
@@ -47,7 +47,11 @@ enum LiveActivityManager {
                 amountText: "",
                 isIncome: false,
                 sourceLabel: sourceLabel,
-                learnedRuleName: nil
+                learnedRuleName: nil,
+                categoryPath: "",
+                categorySymbol: "sparkles",
+                timeText: "",
+                statusKind: "analyzing"
             )
             let attrs = BookkeepingActivityAttributes(startedAt: Date())
             let content = ActivityContent(state: state, staleDate: nil)
@@ -79,7 +83,11 @@ enum LiveActivityManager {
                 amountText: "",
                 isIncome: false,
                 sourceLabel: sourceLabel,
-                learnedRuleName: nil
+                learnedRuleName: nil,
+                categoryPath: "",
+                categorySymbol: "sparkles",
+                timeText: "",
+                statusKind: "analyzing"
             )
             let content = ActivityContent(state: state, staleDate: nil)
             if let existing = currentActivity {
@@ -104,18 +112,28 @@ enum LiveActivityManager {
         #if canImport(ActivityKit)
         guard let activity = currentActivity else { return false }
         let sign = bill.direction == .income ? "+" : "-"
+        let catPath = CategoryMeta.displayPath(for: bill.category, direction: bill.direction)
+        let catSymbol = CategoryMeta.meta(for: bill.category, direction: bill.direction).sfSymbol
+        let df = DateFormatter()
+        df.dateFormat = "yyyy-MM-dd HH:mm"
+        let timeStr = df.string(from: bill.date)
+        let summaryText = bill.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? bill.merchant : bill.note
         let state = BookkeepingActivityAttributes.ContentState(
-            stage: learnedRuleName == nil ? "已自动记账" : "已记账并学习规则",
-            merchant: bill.merchant,
+            stage: "已记录",
+            merchant: summaryText,
             amountText: "\(sign)¥\(String(format: "%.2f", bill.amount))",
             isIncome: bill.direction == .income,
             sourceLabel: bill.source.displayName,
-            learnedRuleName: learnedRuleName
+            learnedRuleName: learnedRuleName,
+            categoryPath: catPath,
+            categorySymbol: catSymbol,
+            timeText: timeStr,
+            statusKind: "success"
         )
         let content = ActivityContent(state: state, staleDate: nil)
         Task {
             await activity.update(content)
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            try? await Task.sleep(nanoseconds: 4_500_000_000)
             await activity.end(content, dismissalPolicy: .immediate)
         }
         currentActivity = nil
@@ -135,7 +153,11 @@ enum LiveActivityManager {
             amountText: "",
             isIncome: false,
             sourceLabel: "提示",
-            learnedRuleName: nil
+            learnedRuleName: nil,
+            categoryPath: "识别未完成",
+            categorySymbol: "exclamationmark.circle.fill",
+            timeText: "",
+            statusKind: "error"
         )
         let content = ActivityContent(state: state, staleDate: nil)
         Task {

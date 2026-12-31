@@ -28,9 +28,9 @@ enum NotificationManager {
         content.title = bill.source == .ai ? "AI识别记账成功" : "已自动记账（\(sourceLabel)）"
         var suffix = learnedRuleName.map { "\n已自动学习新规则「\($0)」" } ?? ""
         if let suggestedAccountName {
-            suffix += "\n发现未添加账户「\(suggestedAccountName)」，打开灵记可一键添加"
+            suffix += "\n发现未添加账户「\(suggestedAccountName)」，打开啾啾记可一键添加"
         } else if needsAccountSelection {
-            suffix += "\n未能识别付款账户，请打开灵记手动选择"
+            suffix += "\n未能识别付款账户，请打开啾啾记手动选择"
         }
         content.body = "\(bill.merchant) · \(bill.category) · \(sign)¥\(String(format: "%.2f", bill.amount))\(suffix)"
         content.sound = .default
@@ -206,7 +206,7 @@ enum NotificationManager {
     static func sendRefundNeedsManualSelection(refund: BillRecord, candidateCount: Int) {
         let content = UNMutableNotificationContent()
         content.title = "退款需手动关联原订单"
-        content.body = "「\(refund.merchant)」¥\(String(format: "%.2f", refund.amount)) 找到 \(candidateCount) 笔同金额未退款消费，请打开灵记手动选择要冲销哪一笔"
+        content.body = "「\(refund.merchant)」¥\(String(format: "%.2f", refund.amount)) 找到 \(candidateCount) 笔同金额未退款消费，请打开啾啾记手动选择要冲销哪一笔"
         content.sound = .default
         let req = UNNotificationRequest(
             identifier: "lingji.refund.manual.\(refund.id.uuidString)",

@@ -9,247 +9,389 @@ struct LingJiWidgetBundle: WidgetBundle {
     }
 }
 
-/// Pulsing AI sparkle + spinning arc shown in Dynamic Island and Lock Screen Live Activity
-/// while AI fallback recognition is running.
-private struct AIRecognizingIconView: View {
-    var size: CGFloat = 22
-    @State private var isSpinning = false
-    @State private var isPulsing = false
+/// Cute bouncing 3-bar wave indicator shown while analyzing (inspired by the video case).
+private struct AnalyzingWaveView: View {
+    @State private var pulse = false
+    var color: Color = .cyan
 
     var body: some View {
-        ZStack {
-            Circle()
-                .stroke(Color.purple.opacity(0.28), lineWidth: max(1.8, size * 0.10))
-
-            Circle()
-                .trim(from: 0, to: 0.34)
-                .stroke(
-                    LinearGradient(
-                        colors: [.cyan, .purple],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    ),
-                    style: StrokeStyle(lineWidth: max(1.8, size * 0.10), lineCap: .round)
-                )
-                .rotationEffect(.degrees(isSpinning ? 360 : 0))
-
-            Image(systemName: "sparkles")
-                .font(.system(size: size * 0.48, weight: .bold))
-                .foregroundStyle(
-                    LinearGradient(
-                        colors: [.purple, .cyan],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .scaleEffect(isPulsing ? 1.12 : 0.88)
-        }
-        .frame(width: size, height: size)
-        .onAppear {
-            withAnimation(.linear(duration: 1.1).repeatForever(autoreverses: false)) {
-                isSpinning = true
-            }
-            withAnimation(.easeInOut(duration: 0.75).repeatForever(autoreverses: true)) {
-                isPulsing = true
-            }
-        }
-    }
-}
-
-/// A compact vector bill + moving pen animation used on the leading side of the
-/// Dynamic Island and Lock Screen Live Activity while a bill is being recorded.
-private struct BillWritingIconView: View {
-    let isDone: Bool
-    let isIncome: Bool
-    let isAI: Bool
-    var size: CGFloat = 22
-
-    @State private var strokePhase: CGFloat = 0
-
-    var body: some View {
-        ZStack {
-            if isDone {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: size, weight: .bold))
-                    .foregroundStyle(isIncome ? .green : .blue)
-                    .contentTransition(.symbolEffect(.replace))
-                    .transition(.scale.combined(with: .opacity))
-            } else if isAI {
-                AIRecognizingIconView(size: size)
-                    .transition(.scale.combined(with: .opacity))
-            } else {
-                ZStack(alignment: .topLeading) {
-                    RoundedRectangle(cornerRadius: max(2.5, size * 0.14), style: .continuous)
-                        .fill(Color.blue.opacity(0.18))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: max(2.5, size * 0.14), style: .continuous)
-                                .stroke(Color.blue.opacity(0.85), lineWidth: max(1.1, size * 0.055))
-                        )
-                        .frame(width: size * 0.72, height: size * 0.88)
-                        .offset(x: size * 0.02, y: size * 0.06)
-
-                    VStack(alignment: .leading, spacing: max(1.8, size * 0.10)) {
-                        Capsule()
-                            .fill(Color.blue.opacity(0.85))
-                            .frame(width: size * 0.42, height: max(1.2, size * 0.075))
-                        Capsule()
-                            .fill(Color.blue.opacity(0.75))
-                            .frame(width: size * (0.20 + 0.24 * strokePhase), height: max(1.2, size * 0.075))
-                        Capsule()
-                            .fill(Color.blue.opacity(0.55))
-                            .frame(width: size * (0.12 + 0.26 * max(0, strokePhase - 0.15)), height: max(1.2, size * 0.075))
-                    }
-                    .offset(x: size * 0.16, y: size * 0.26)
-
-                    Image(systemName: "pencil")
-                        .font(.system(size: size * 0.56, weight: .bold))
-                        .foregroundStyle(Color.cyan)
-                        .shadow(color: Color.blue.opacity(0.35), radius: 1, x: 0, y: 0.5)
-                        .rotationEffect(.degrees(Double(-12 + 22 * strokePhase)), anchor: .bottomLeading)
-                        .offset(
-                            x: size * (0.24 + 0.20 * strokePhase),
-                            y: size * (0.12 + 0.18 * strokePhase)
-                        )
-                }
-                .frame(width: size, height: size)
-                .transition(.scale.combined(with: .opacity))
-            }
-        }
-        .frame(width: size, height: size)
-        .animation(.spring(response: 0.32, dampingFraction: 0.72), value: isDone)
-        .animation(.spring(response: 0.32, dampingFraction: 0.78), value: isAI)
-        .onAppear {
-            guard !isDone && !isAI else { return }
-            strokePhase = 0
-            withAnimation(.easeInOut(duration: 0.45).repeatForever(autoreverses: true)) {
-                strokePhase = 1
-            }
-        }
-    }
-}
-
-private struct AnimatedDotsView: View {
-    @State private var active = false
-
-    var body: some View {
-        HStack(spacing: 3) {
+        HStack(spacing: 3.5) {
             ForEach(0..<3, id: \.self) { idx in
-                Circle()
-                    .fill(Color.purple.opacity(active ? 0.95 : 0.25))
-                    .frame(width: 5, height: 5)
-                    .scaleEffect(active ? 1.15 : 0.75)
+                Capsule()
+                    .fill(color.opacity(pulse ? 0.95 : 0.35))
+                    .frame(width: 3.5, height: pulse ? (idx == 1 ? 16 : 10) : (idx == 1 ? 7 : 12))
                     .animation(
-                        .easeInOut(duration: 0.55)
+                        .easeInOut(duration: 0.48)
                             .repeatForever(autoreverses: true)
-                            .delay(Double(idx) * 0.16),
-                        value: active
+                            .delay(Double(idx) * 0.14),
+                        value: pulse
                     )
             }
         }
-        .onAppear {
-            active = true
+        .frame(height: 18)
+        .onAppear { pulse = true }
+    }
+}
+
+
+/// Smooth sweeping cyan-blue progress shimmer bar shown inside the analyzing card
+/// so the expanded Dynamic Island feels alive and tightly balanced.
+private struct AnalyzingShimmerBar: View {
+    @State private var phase: CGFloat = -0.5
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.white.opacity(0.12))
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            colors: [.cyan.opacity(0.25), .cyan, Color(red: 0.25, green: 0.58, blue: 1.0), .cyan.opacity(0.25)],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                    .frame(width: geo.size.width * 0.42)
+                    .offset(x: geo.size.width * phase)
+            }
+            .clipped()
+            .clipShape(Capsule())
         }
+        .frame(height: 4)
+        .onAppear {
+            withAnimation(.easeInOut(duration: 1.25).repeatForever(autoreverses: true)) {
+                phase = 0.62
+            }
+        }
+    }
+}
+
+private struct StatusBadgeIcon: View {
+    let statusKind: String
+    let symbol: String
+    let isIncome: Bool
+    var size: CGFloat = 22
+
+    var body: some View {
+        ZStack {
+            if statusKind == "success" {
+                Circle()
+                    .fill((isIncome ? Color.green : Color.blue).opacity(0.16))
+                Image(systemName: symbol.isEmpty ? "checkmark.circle.fill" : symbol)
+                    .font(.system(size: size * 0.48, weight: .bold))
+                    .foregroundStyle(isIncome ? .green : .blue)
+            } else if statusKind == "error" {
+                Circle()
+                    .fill(Color.orange.opacity(0.18))
+                Image(systemName: "exclamationmark")
+                    .font(.system(size: size * 0.48, weight: .bold))
+                    .foregroundStyle(.orange)
+            } else {
+                Circle()
+                    .fill(Color.cyan.opacity(0.18))
+                Image(systemName: "sparkles")
+                    .font(.system(size: size * 0.48, weight: .bold))
+                    .foregroundStyle(.cyan)
+            }
+        }
+        .frame(width: size, height: size)
+        .contentTransition(.symbolEffect(.replace))
+    }
+}
+
+private struct AnalyzingCardView: View {
+    let stage: String
+    let message: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(stage.isEmpty ? "分析中..." : stage)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.92))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(Color.white.opacity(0.16), in: Capsule())
+                Spacer()
+                AnalyzingWaveView(color: .cyan)
+            }
+            Text(message.isEmpty ? "呼呼，啾啾记正在努力分析账单…" : message)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.white.opacity(0.90))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            AnalyzingShimmerBar()
+            HStack(spacing: 6) {
+                Label("金额 · 商户", systemImage: "text.magnifyingglass")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.72))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color.white.opacity(0.10), in: Capsule())
+                Label("智能归类", systemImage: "sparkles")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.cyan.opacity(0.92))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color.cyan.opacity(0.14), in: Capsule())
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 13)
+        .activityBackgroundTint(Color.black.opacity(0.92))
+        .activitySystemActionForegroundColor(.white)
+    }
+}
+
+private struct ResultCardView: View {
+    let state: BookkeepingActivityAttributes.ContentState
+
+    private var accentColor: Color {
+        state.isIncome ? .green : Color(red: 0.05, green: 0.45, blue: 0.98)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            // Top row: category icon + primary/secondary category title + amount
+            HStack(spacing: 10) {
+                StatusBadgeIcon(
+                    statusKind: state.statusKind,
+                    symbol: state.categorySymbol,
+                    isIncome: state.isIncome,
+                    size: 28
+                )
+                Text(state.categoryPath.isEmpty ? state.stage : state.categoryPath)
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                Spacer(minLength: 6)
+                if !state.amountText.isEmpty {
+                    Text(state.amountText)
+                        .font(.headline.weight(.bold).monospacedDigit())
+                        .foregroundStyle(accentColor)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.72)
+                        .contentTransition(.numericText())
+                }
+            }
+
+            // Middle row: summary capsule chip + timestamp
+            HStack(spacing: 8) {
+                if !state.merchant.isEmpty {
+                    Text(state.merchant)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(Color.primary.opacity(0.08), in: Capsule())
+                }
+                Spacer(minLength: 4)
+                if !state.timeText.isEmpty {
+                    Text(state.timeText)
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+
+            // Helper hint line
+            HStack(spacing: 5) {
+                Image(systemName: state.statusKind == "error" ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
+                    .font(.system(size: 12))
+                    .foregroundStyle(state.statusKind == "error" ? .orange : accentColor)
+                Text(state.statusKind == "error" ? "请打开「啾啾记」继续完成识别" : "已识别并记录以上信息，打开「啾啾记」查看更多")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.78)
+            }
+
+            // Bottom pill buttons matching the video case
+            HStack(spacing: 10) {
+                Link(destination: URL(string: "lingji://bills")!) {
+                    Text("去查看")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background(Color.primary.opacity(0.10), in: Capsule())
+                }
+                Link(destination: URL(string: "lingji://bills")!) {
+                    Text("知道了")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background(accentColor, in: Capsule())
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .activityBackgroundTint(Color(.systemBackground).opacity(0.96))
+        .activitySystemActionForegroundColor(.primary)
     }
 }
 
 struct BookkeepingLiveActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: BookkeepingActivityAttributes.self) { context in
-            let isDone = !context.state.amountText.isEmpty
-            let isAI = !isDone && context.state.stage.contains("AI")
-            HStack(spacing: 10) {
-                BillWritingIconView(isDone: isDone, isIncome: context.state.isIncome, isAI: isAI, size: 26)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(context.state.stage)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(isAI ? .purple : .secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                    Text(context.state.merchant)
-                        .font(.subheadline.weight(.bold))
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.72)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .layoutPriority(1)
-                Spacer(minLength: 6)
-                if isDone {
-                    Text(context.state.amountText)
-                        .font(.callout.bold())
-                        .foregroundStyle(context.state.isIncome ? .green : .primary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .contentTransition(.numericText())
-                } else if isAI {
-                    AnimatedDotsView()
-                }
+            let isAnalyzing = context.state.statusKind == "analyzing" && context.state.amountText.isEmpty
+            if isAnalyzing {
+                AnalyzingCardView(stage: context.state.stage, message: context.state.merchant)
+                    .transition(.opacity.combined(with: .scale(scale: 0.97)))
+            } else {
+                ResultCardView(state: context.state)
+                    .transition(.opacity.combined(with: .scale(scale: 0.97)))
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
         } dynamicIsland: { context in
-            let isDone = !context.state.amountText.isEmpty
-            let isAI = !isDone && context.state.stage.contains("AI")
+            let isAnalyzing = context.state.statusKind == "analyzing" && context.state.amountText.isEmpty
+            let isError = context.state.statusKind == "error"
+            let accentColor: Color = context.state.isIncome ? .green : .cyan
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    HStack(spacing: 5) {
-                        BillWritingIconView(isDone: isDone, isIncome: context.state.isIncome, isAI: isAI, size: 20)
-                        Text(isAI ? "AI 识别" : context.state.sourceLabel)
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(isAI ? .purple : .blue)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                            .fixedSize(horizontal: true, vertical: false)
+                    if isAnalyzing {
+                        Text(context.state.stage.isEmpty ? "分析中..." : context.state.stage)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Color.white.opacity(0.16), in: Capsule())
+                    } else {
+                        HStack(spacing: 6) {
+                            StatusBadgeIcon(
+                                statusKind: context.state.statusKind,
+                                symbol: context.state.categorySymbol,
+                                isIncome: context.state.isIncome,
+                                size: 22
+                            )
+                            Text(context.state.categoryPath.isEmpty ? context.state.stage : context.state.categoryPath)
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.72)
+                        }
                     }
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    if isDone {
+                    if isAnalyzing {
+                        AnalyzingWaveView(color: .cyan)
+                    } else if !context.state.amountText.isEmpty {
                         Text(context.state.amountText)
-                            .font(.subheadline.bold())
+                            .font(.subheadline.bold().monospacedDigit())
                             .foregroundStyle(context.state.isIncome ? .green : .white)
                             .lineLimit(1)
                             .minimumScaleFactor(0.72)
-                            .fixedSize(horizontal: true, vertical: false)
                             .contentTransition(.numericText())
-                    } else if isAI {
-                        AnimatedDotsView()
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(context.state.merchant)
-                            .font(.subheadline.weight(.semibold))
-                            .lineLimit(2)
-                            .minimumScaleFactor(0.75)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if let learned = context.state.learnedRuleName {
-                            Text("已自动学习规则「\(learned)」")
-                                .font(.caption2)
-                                .foregroundStyle(.purple)
-                                .lineLimit(2)
-                                .minimumScaleFactor(0.75)
-                                .fixedSize(horizontal: false, vertical: true)
-                        } else {
-                            Text(context.state.stage)
-                                .font(.caption2)
-                                .foregroundStyle(isAI ? .purple : .secondary)
-                                .lineLimit(2)
-                                .minimumScaleFactor(0.75)
+                    if isAnalyzing {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(context.state.merchant.isEmpty ? "呼呼，啾啾记正在努力分析账单…" : context.state.merchant)
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(.white.opacity(0.90))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                            AnalyzingShimmerBar()
+                            HStack(spacing: 6) {
+                                Label("金额 · 商户", systemImage: "text.magnifyingglass")
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(.white.opacity(0.72))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(Color.white.opacity(0.10), in: Capsule())
+                                Label("智能归类", systemImage: "sparkles")
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(.cyan.opacity(0.92))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(Color.cyan.opacity(0.14), in: Capsule())
+                                Spacer(minLength: 0)
+                            }
+                        }
+                        .padding(.top, 2)
+                    } else {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 6) {
+                                if !context.state.merchant.isEmpty {
+                                    Text(context.state.merchant)
+                                        .font(.caption2.weight(.medium))
+                                        .foregroundStyle(.white.opacity(0.92))
+                                        .lineLimit(1)
+                                        .padding(.horizontal, 9)
+                                        .padding(.vertical, 3.5)
+                                        .background(Color.white.opacity(0.15), in: Capsule())
+                                }
+                                Spacer(minLength: 4)
+                                if !context.state.timeText.isEmpty {
+                                    Text(context.state.timeText)
+                                        .font(.caption2.monospacedDigit())
+                                        .foregroundStyle(.white.opacity(0.66))
+                                }
+                            }
+                            HStack(spacing: 4) {
+                                Image(systemName: isError ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(isError ? .orange : accentColor)
+                                Text(isError ? "请打开「啾啾记」继续完成识别" : "已识别并记录以上信息，打开「啾啾记」查看更多")
+                                    .font(.caption2)
+                                    .foregroundStyle(isError ? .orange : .white.opacity(0.74))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.78)
+                            }
+                            HStack(spacing: 8) {
+                                Link(destination: URL(string: "lingji://bills")!) {
+                                    Text("去查看")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.white)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 7)
+                                        .background(Color.white.opacity(0.16), in: Capsule())
+                                }
+                                Link(destination: URL(string: "lingji://bills")!) {
+                                    Text("知道了")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.white)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 7)
+                                        .background(context.state.isIncome ? Color.green : Color(red: 0.05, green: 0.45, blue: 0.98), in: Capsule())
+                                }
+                            }
+                            .padding(.top, 2)
                         }
                     }
                 }
             } compactLeading: {
-                BillWritingIconView(isDone: isDone, isIncome: context.state.isIncome, isAI: isAI, size: 20)
+                StatusBadgeIcon(
+                    statusKind: context.state.statusKind,
+                    symbol: context.state.categorySymbol,
+                    isIncome: context.state.isIncome,
+                    size: 20
+                )
             } compactTrailing: {
-                Text(isDone ? context.state.amountText : (isAI ? "AI识别" : "记录中"))
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(isAI ? .purple : .primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.65)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .contentTransition(.numericText())
+                if isAnalyzing {
+                    AnalyzingWaveView(color: .cyan)
+                        .scaleEffect(0.78)
+                } else {
+                    Text(isError ? "重试" : context.state.amountText)
+                        .font(.system(size: 11, weight: .bold).monospacedDigit())
+                        .foregroundStyle(isError ? .orange : accentColor)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
+                        .contentTransition(.numericText())
+                }
             } minimal: {
-                BillWritingIconView(isDone: isDone, isIncome: context.state.isIncome, isAI: isAI, size: 18)
+                StatusBadgeIcon(
+                    statusKind: context.state.statusKind,
+                    symbol: context.state.categorySymbol,
+                    isIncome: context.state.isIncome,
+                    size: 18
+                )
             }
         }
     }

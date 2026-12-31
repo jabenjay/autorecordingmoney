@@ -43,8 +43,8 @@ struct ParseBillImageIntent: AppIntent {
             NotificationManager.removeStatus(id: "lingji_live_status")
             NotificationManager.sendStatus(
                 id: "lingji_err_pending",
-                title: "后台识别超时",
-                body: "已暂存截图，打开灵记将自动继续完成记账"
+                title: "识别超时",
+                body: "请打开啾啾记继续完成识别"
             )
             if bgTask != .invalid {
                 UIApplication.shared.endBackgroundTask(bgTask)
@@ -85,8 +85,8 @@ struct ParseBillImageIntent: AppIntent {
                         NotificationManager.removeStatus(id: "lingji_live_status")
                         NotificationManager.sendStatus(
                             id: "lingji_err_pending",
-                            title: "后台网络超时",
-                            body: "已暂存截图，打开灵记将自动继续完成记账"
+                            title: "识别超时",
+                            body: "请打开啾啾记继续完成识别"
                         )
                     }
                 } else {
