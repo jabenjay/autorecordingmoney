@@ -148,9 +148,9 @@ enum AccountMatcher {
 
         let tailInPayerPattern = #"(?:[（(]|尾号|••|\*\*|\*|\s|^)(\d{4})(?:[)）]|\s|$)"#
 
-        // Strip masked phone numbers (e.g. 86-181****2614 / 138****1234) so phone suffixes are never mistaken for card tails
+        // Strip masked phone numbers (e.g. 86-181****2614 / 187****9815 / unicode masks) so phone suffixes are never mistaken for card tails
         let sanitizedRaw = rawText.replacingOccurrences(
-            of: #"(?:\+?86[-\s]?)?1[3-9]\d\s*\*{2,5}\s*\d{4}"#,
+            of: #"(?:\+?86[-\s]?)?1[3-9]\d\s*[*∗×xX·•]{2,5}\s*\d{4}"#,
             with: "",
             options: .regularExpression
         )
@@ -162,13 +162,13 @@ enum AccountMatcher {
         }
 
         // 2) Full-text scan for concrete bank/card line (handles column-by-column Vision OCR)
-        let cardLine = extractCardPaymentLine(from: rawText)
+        let cardLine = extractCardPaymentLine(from: sanitizedRaw)
         if let hit = firstMatch(in: cardLine, pattern: tailInPayerPattern) {
             return hit
         }
 
         // 3) Sanitized text fallback: explicit bank/card/tail keyword followed by 4 digits
-        let sanitized = stripNonPayerLines(from: rawText)
+        let sanitized = stripNonPayerLines(from: sanitizedRaw)
         let strongTailPattern = #"(?:银行|信用卡|贷记卡|储蓄卡|借记卡|尾号|卡号|••|\*\*)[^\n\d]{0,12}[（(]?\s*(\d{4})\s*[)）]?"#
         if let hit = firstMatch(in: sanitized, pattern: strongTailPattern) {
             return hit
@@ -294,7 +294,7 @@ enum AccountMatcher {
 
             let baseName = matchedSpec?.name ?? {
                 let p = candidate.platform.trimmingCharacters(in: .whitespacesAndNewlines)
-                return (!p.isEmpty && p != "手动" && p != "OCR" && p != "账单页" && p != "订单页") ? p : "银行卡"
+                return (!p.isEmpty && p != "手动" && p != "OCR" && p != "账单页" && p != "订单页" && p != "订单截图") ? p : "银行卡"
             }()
 
             let inferredType: AccountType = isCreditHint ? .credit : .bank
