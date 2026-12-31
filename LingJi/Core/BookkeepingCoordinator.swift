@@ -96,7 +96,8 @@ enum BookkeepingCoordinator {
                 )
             }
             // Quality gate: if a local hit produced a junk/empty merchant, fall back to AI to re-learn the rule
-            if regexHit.amount <= 0 || junkMerchants.contains(regexHit.merchant.trimmingCharacters(in: .whitespacesAndNewlines)) {
+            let trimmedMerchant = regexHit.merchant.trimmingCharacters(in: .whitespacesAndNewlines)
+            if regexHit.amount <= 0 || junkMerchants.contains(trimmedMerchant) || BillDetailEnricher.isGarbage(trimmedMerchant) {
                 return nil
             }
             return regexHit
@@ -301,7 +302,8 @@ enum BookkeepingCoordinator {
 
         // Drop merchantPattern if dry-run captured a known junk word
         let badMerchants: Set<String> = ["优惠", "总优惠", "已优惠", "共优惠", "商品优惠", "配送费优惠", "订单截图", "订单已完成", "价格明细", "商品下架", "已签收"]
-        if !tempRule.merchantPattern.isEmpty && badMerchants.contains(dryHit.merchant.trimmingCharacters(in: .whitespacesAndNewlines)) {
+        let dryMerchant = dryHit.merchant.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !tempRule.merchantPattern.isEmpty && (badMerchants.contains(dryMerchant) || BillDetailEnricher.isGarbage(dryMerchant)) {
             tempRule.merchantPattern = ""
         }
 
@@ -813,9 +815,18 @@ enum BillDetailEnricher {
     }
 
     static func isGarbage(_ s: String) -> Bool {
-        if s.range(of: #"^[+-]?¥?\d+(?:[.,]\d+)?$"#, options: .regularExpression) != nil { return true }
         let t = cleanLine(s)
         if t.isEmpty || t.count > 40 { return true }
+        let compact = t
+            .replacingOccurrences(of: "￥", with: "¥")
+            .replacingOccurrences(of: "－", with: "-")
+            .replacingOccurrences(of: "＋", with: "+")
+            .replacingOccurrences(of: " ", with: "")
+            .replacingOccurrences(of: "\t", with: "")
+        if compact.range(of: #"^[+-]?¥?\d+(?:[.,]\d+)?元?$"#, options: .regularExpression) != nil { return true }
+        if compact.range(of: #"^[x×]\d+$"#, options: [.regularExpression, .caseInsensitive]) != nil { return true }
+        if compact.hasPrefix("共减") || compact.hasPrefix("已减") || compact.hasPrefix("立减") || compact.hasPrefix("优惠¥") { return true }
+        if !compact.contains(where: { $0.isLetter }) { return true }
         if garbageLabels.contains(t) { return true }
         if t.hasPrefix("共") && t.hasSuffix("件") { return true }
         if t.hasPrefix("立即领取") || t.hasPrefix("已领取") { return true }
@@ -937,6 +948,10 @@ enum BillDetailEnricher {
         return currentCategory
     }
 
+    private static func badgeIsStrong(_ badge: String) -> Bool {
+        ["淘宝闪购", "闪购", "天猫超市", "美团外卖", "饿了么", "京东秒送", "京东外卖", "抖音商城"].contains(badge)
+    }
+
     static func bestMerchant(rawText: String, candidateMerchant: String, fallback: String) -> String {
         let lines = rawText
             .replacingOccurrences(of: "\r\n", with: "\n")
@@ -955,22 +970,27 @@ enum BillDetailEnricher {
 
         // 2a. On Flash-Buy / takeaway order pages ("闪购 塔斯汀·中国汉堡(...) >" — same line OR split across 2 lines by Vision OCR),
         // ALWAYS prefer the explicit store header line over generic regex guesses.
-        let shopBadges = ["淘宝闪购", "闪购", "美团外卖", "饿了么", "京东秒送", "京东外卖"]
+        let shopBadges = ["淘宝闪购", "闪购", "天猫超市", "淘宝", "天猫", "拼多多", "京东秒送", "京东外卖", "京东", "抖音商城", "抖音", "美团外卖", "美团", "饿了么", "闲鱼"]
+        func isValidShopHeader(_ name: String) -> Bool {
+            guard !isGarbage(name), name.count >= 2, name.count <= 32 else { return false }
+            let headerBanned = ["订单", "客服", "推荐", "售后", "物流", "签收", "退款", "优惠", "明细", "发票", "保障", "转卖", "付款"]
+            return !headerBanned.contains(where: { name.contains($0) })
+        }
         for (idx, line) in lines.enumerated() {
-            if let badge = shopBadges.first(where: { line.hasPrefix($0) }) {
+            if let badge = shopBadges.first(where: { line == $0 || line.hasPrefix($0 + " ") || line.hasPrefix($0 + ":") || line.hasPrefix($0 + "：") || (badgeIsStrong($0) && line.hasPrefix($0)) }) {
                 let sameLine = line
                     .dropFirst(badge.count)
                     .replacingOccurrences(of: #"^[:：\s]+"#, with: "", options: .regularExpression)
                     .replacingOccurrences(of: #"\s*>\s*$"#, with: "", options: .regularExpression)
                     .trimmingCharacters(in: .whitespacesAndNewlines)
-                if !isGarbage(sameLine) && sameLine.count >= 2 {
+                if isValidShopHeader(sameLine) {
                     return sameLine
                 }
-                if idx + 1 < lines.count {
+                if line == badge && idx + 1 < lines.count {
                     let next = lines[idx + 1]
                         .replacingOccurrences(of: #"\s*>\s*$"#, with: "", options: .regularExpression)
                         .trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !isGarbage(next) && next.count >= 2 && next.count <= 32 {
+                    if isValidShopHeader(next) {
                         return next
                     }
                 }
@@ -1013,17 +1033,77 @@ enum BillDetailEnricher {
             return true
         }
 
-        // 0. Trust explicit product name from AI or AI-learned notePattern first
-        let pref = preferredNote.trimmingCharacters(in: .whitespacesAndNewlines)
-        if isValidItemNote(pref) {
-            return pref
-        }
-
         let lines = rawText
             .replacingOccurrences(of: "\r\n", with: "\n")
             .components(separatedBy: "\n")
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
+
+        // Helper: extract full clean `商品` / `商品说明` / `商品名称` field (handling multi-line OCR wraps on WeChat/Alipay detail pages)
+        func extractFullGoodsNote() -> String {
+            let stopPrefixes = [
+                "收单机构", "清算机构", "支付方式", "付款方式", "交易单号", "商户单号", "订单号", "订单编号",
+                "当前状态", "支付时间", "交易时间", "创建时间", "账单详情", "交易详情", "账单分类", "账单管理",
+                "收款方", "商户全称", "商品总价", "商品优惠", "商品金额", "商品费用", "原价", "优惠", "实付", "总价",
+                "备注", "标签", "更多", "商家小程序", "联系商家", "申请售后", "查看", "开发票"
+            ]
+            let excludedGoodsPrefixes = ["商品总价", "商品优惠", "商品金额", "商品费用", "商品下架", "商品详情", "商品活动", "商品总额"]
+            for (idx, line) in lines.enumerated() {
+                if excludedGoodsPrefixes.contains(where: { line.hasPrefix($0) }) { continue }
+                let label: String?
+                if line.hasPrefix("商品说明") || line.hasPrefix("商品名称") {
+                    label = String(line.prefix(4))
+                } else if line == "商品" || line.hasPrefix("商品 ") || line.hasPrefix("商品:") || line.hasPrefix("商品：") {
+                    label = "商品"
+                } else {
+                    label = nil
+                }
+                guard let label else { continue }
+                var parts: [String] = []
+                let tail = line.dropFirst(label.count).trimmingCharacters(in: CharacterSet(charactersIn: ":： \t"))
+                if !tail.isEmpty { parts.append(tail) }
+                var j = idx + 1
+                while j < lines.count && parts.count < 5 {
+                    let next = lines[j]
+                    if stopPrefixes.contains(where: { next.hasPrefix($0) }) { break }
+                    // Stop if we've hit a standalone long numeric order tail after already collecting text
+                    if !parts.isEmpty && next.range(of: #"^[0-9]{10,}$"#, options: .regularExpression) != nil { break }
+                    parts.append(next)
+                    if parts.joined().count > 64 { break }
+                    j += 1
+                }
+                var combined = parts.joined()
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                // Strip trailing platform/order suffix like "-美团App-261230..." or "-支付宝-..."
+                if let r = combined.range(of: #"[-－—–]\s*(?:美团|支付宝|抖音|饿了么|微信|淘宝|天猫|京东|拼多多)(?:App|APP|小程序|支付)?\b.*$"#, options: [.regularExpression, .caseInsensitive]) {
+                    combined = String(combined[..<r.lowerBound])
+                }
+                // Strip trailing standalone long order digits (10+ digits)
+                if let r = combined.range(of: #"[-－—–_\s]*\d{10,}[A-Za-z0-9]*$"#, options: .regularExpression) {
+                    combined = String(combined[..<r.lowerBound])
+                }
+                combined = combined.trimmingCharacters(in: CharacterSet(charactersIn: "-－—–_ \t"))
+                if !combined.isEmpty && isValidItemNote(combined) {
+                    return combined
+                }
+            }
+            return ""
+        }
+
+        let fullGoods = extractFullGoodsNote()
+
+        // 0. Trust explicit product name from AI / notePattern, BUT if the page has a fuller `商品` line
+        // that contains the truncated AI note (e.g. "螺旋CT多普勒心超" inside "佰特宠物医院螺旋CT多普勒心超（燕子矶新城店）"),
+        // keep the fuller clean name so leading store context isn't lost.
+        let pref = preferredNote.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !fullGoods.isEmpty {
+            if pref.isEmpty || (fullGoods.contains(pref) && fullGoods.count > pref.count) {
+                return fullGoods
+            }
+        }
+        if isValidItemNote(pref) {
+            return pref
+        }
 
         // 1. Grab real product/item line like `【幸运咖啡】星空松子拿铁18元券`
         if let itemLine = lines.first(where: { ($0.contains("【") && $0.contains("】")) && $0.count >= 4 && $0.count <= 48 }) {
