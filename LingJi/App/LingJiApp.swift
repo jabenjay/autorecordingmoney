@@ -60,6 +60,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 @main
 struct LingJiApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @State private var isActivated: Bool = ActivationManager.isActivated
 
     init() {
         LingJiShortcuts.updateAppShortcutParameters()
@@ -67,24 +68,34 @@ struct LingJiApp: App {
 
     var body: some Scene {
         WindowGroup {
-            MainTabView()
-                .onAppear {
-                    SharedContainer.seedIfNeeded(context: SharedContainer.shared.mainContext)
-                    Task {
-                        await ExchangeRateService.shared.refreshIfNeeded()
+            Group {
+                if isActivated {
+                    MainTabView()
+                        .onAppear {
+                            SharedContainer.seedIfNeeded(context: SharedContainer.shared.mainContext)
+                            Task {
+                                await ExchangeRateService.shared.refreshIfNeeded()
+                            }
+                        }
+                        .onOpenURL { url in
+                            guard url.scheme == "lingji", url.host == "import",
+                                  let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
+                                  let text = comps.queryItems?.first(where: { $0.name == "text" })?.value,
+                                  !text.isEmpty else { return }
+                            let srcRaw = comps.queryItems?.first(where: { $0.name == "source" })?.value ?? "bill"
+                            let src = BillSource(rawValue: srcRaw) ?? .bill
+                            Task {
+                                try? await BookkeepingCoordinator.processText(text, preferredSource: src, context: SharedContainer.shared.mainContext)
+                            }
+                        }
+                } else {
+                    ActivationGateView {
+                        withAnimation(.easeInOut(duration: 0.25)) {
+                            isActivated = true
+                        }
                     }
                 }
-                .onOpenURL { url in
-                    guard url.scheme == "lingji", url.host == "import",
-                          let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
-                          let text = comps.queryItems?.first(where: { $0.name == "text" })?.value,
-                          !text.isEmpty else { return }
-                    let srcRaw = comps.queryItems?.first(where: { $0.name == "source" })?.value ?? "bill"
-                    let src = BillSource(rawValue: srcRaw) ?? .bill
-                    Task {
-                        try? await BookkeepingCoordinator.processText(text, preferredSource: src, context: SharedContainer.shared.mainContext)
-                    }
-                }
+            }
         }
         .modelContainer(SharedContainer.shared)
     }
