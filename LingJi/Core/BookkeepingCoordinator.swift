@@ -316,7 +316,7 @@ enum BookkeepingCoordinator {
         }
 
         let enrichedMerchant = BillDetailEnricher.bestMerchant(rawText: candidate.rawText, candidateMerchant: candidate.merchant, fallback: resolvedCategory)
-        let enrichedNote = BillDetailEnricher.bestOrderNote(rawText: candidate.rawText, merchant: enrichedMerchant, learnedRuleName: learnedRuleName)
+        let enrichedNote = BillDetailEnricher.bestOrderNote(rawText: candidate.rawText, merchant: enrichedMerchant, preferredNote: candidate.note, learnedRuleName: learnedRuleName)
         let parsedDate = BillDetailEnricher.bestPaymentDate(rawText: candidate.rawText, timeRaw: candidate.timeRaw) ?? Date()
         let orderMeta = BillDetailEnricher.extractOrderMetadata(from: candidate.rawText)
         let enrichedOrderNo = !candidate.orderNo.isEmpty
@@ -929,14 +929,30 @@ enum BillDetailEnricher {
         return fallback
     }
 
-    static func bestOrderNote(rawText: String, merchant: String, learnedRuleName: String?) -> String {
+    static func bestOrderNote(rawText: String, merchant: String, preferredNote: String = "", learnedRuleName: String?) -> String {
+        func isValidItemNote(_ raw: String) -> Bool {
+            let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !t.isEmpty, t != merchant, t.count >= 2, t.count <= 48 else { return false }
+            if isGarbage(t) { return false }
+            let banned = ["AI已学习", "共", "优惠", "总优惠", "支付优惠", "配送费", "打包费", "包装费", "餐盒费", "价格明细", "订单已完成", "订单信息", "联系商家", "开发票", "未添加开票信息", "安心权益", "号码保护", "实付", "总价", "红包", "抵用券", "店铺活动", "收款方", "商户全称", "交易单号", "订单号", "复制"]
+            if t.range(of: #"^共\s*\d+\s*件$"#, options: .regularExpression) != nil { return false }
+            if t.range(of: #"^[x×]\s*\d+$"#, options: .regularExpression) != nil { return false }
+            if t.range(of: #"^[+-]?¥?\s*\d+(?:\.\d{1,2})?$"#, options: .regularExpression) != nil { return false }
+            if banned.contains(where: { t == $0 || (t.count <= 10 && t.contains($0)) }) { return false }
+            return true
+        }
+
+        // 0. Trust explicit product name from AI or AI-learned notePattern first
+        let pref = preferredNote.trimmingCharacters(in: .whitespacesAndNewlines)
+        if isValidItemNote(pref) {
+            return pref
+        }
+
         let lines = rawText
             .replacingOccurrences(of: "\r\n", with: "\n")
             .components(separatedBy: "\n")
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
-
-        var parts: [String] = []
 
         // 1. Grab real product/item line like `【幸运咖啡】星空松子拿铁18元券`
         if let itemLine = lines.first(where: { ($0.contains("【") && $0.contains("】")) && $0.count >= 4 && $0.count <= 48 }) {
@@ -947,52 +963,22 @@ enum BillDetailEnricher {
                     merged += next
                 }
             }
-            parts.append(merged)
-        } else if let idx = lines.firstIndex(where: { $0.hasPrefix("商品说明") || $0.hasPrefix("商品名称") }) {
+            if isValidItemNote(merged) { return merged }
+        }
+
+        // 2. Explicit 商品说明 / 商品名称 label
+        if let idx = lines.firstIndex(where: { $0.hasPrefix("商品说明") || $0.hasPrefix("商品名称") }) {
             let line = lines[idx]
-            let labelLen = line.hasPrefix("商品说明") ? 4 : 4
-            let rest = String(line.dropFirst(labelLen)).trimmingCharacters(in: CharacterSet(charactersIn: ":： \t"))
-            if !isGarbage(rest) && rest != merchant {
-                parts.append(rest)
-            } else if idx + 1 < lines.count && !isGarbage(lines[idx + 1]) && lines[idx + 1] != merchant {
-                parts.append(lines[idx + 1])
+            let rest = String(line.dropFirst(4)).trimmingCharacters(in: CharacterSet(charactersIn: ":： \t"))
+            if isValidItemNote(rest) {
+                return rest
+            } else if idx + 1 < lines.count && isValidItemNote(lines[idx + 1]) {
+                return lines[idx + 1]
             }
         }
 
-        // 2. Append explicit discounts (e.g. 花呗立减 -0.50 · 团购神券 -2.00)
-        var discounts: [String] = []
-        for (idx, line) in lines.enumerated() {
-            if (line.contains("立减") || line.contains("神券") || line.contains("优惠") || line.contains("满减")) && line.count <= 14 {
-                if line.range(of: #"-[\d,]+\.\d{2}"#, options: .regularExpression) != nil {
-                    discounts.append(line)
-                } else if idx + 1 < lines.count && lines[idx + 1].range(of: #"^-[\d,]+\.\d{2}$"#, options: .regularExpression) != nil {
-                    discounts.append("\(line) \(lines[idx + 1])")
-                }
-            }
-        }
-        if !discounts.isEmpty {
-            parts.append(discounts.prefix(2).joined(separator: " · "))
-        }
-
-        // 3. Fallback to 收款方全称 only if no item/discount found and it adds info beyond brand name
-        if parts.isEmpty,
-           let idx = lines.firstIndex(where: { $0.hasPrefix("收款方全称") || $0.hasPrefix("商户全称") }) {
-            let line = lines[idx]
-            let rest = line.replacingOccurrences(of: "收款方全称", with: "")
-                .replacingOccurrences(of: "商户全称", with: "")
-                .trimmingCharacters(in: CharacterSet(charactersIn: ":： \t"))
-            if !isGarbage(rest) && rest != merchant {
-                parts.append(rest)
-            } else if idx + 1 < lines.count && !isGarbage(lines[idx + 1]) && lines[idx + 1] != merchant {
-                parts.append(lines[idx + 1])
-            }
-        }
-
-        if let learnedRuleName, !learnedRuleName.isEmpty {
-            parts.append("AI已学习「\(learnedRuleName)」")
-        }
-
-        return parts.joined(separator: " · ")
+        // 3. No explicit product name found (e.g. collapsed order summary showing only shop name + 共1件) -> return empty
+        return ""
     }
 
     static func bestPaymentDate(rawText: String, timeRaw: String) -> Date? {

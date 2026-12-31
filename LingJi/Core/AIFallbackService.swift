@@ -192,6 +192,7 @@ enum AIFallbackService {
         - direction: "expense" 或 "income"（退款、收款、工资、红包属于 income）
         - category: string（从 \(availableCategories.joined(separator: "、")) 中选最合适的一个；有配送地址/送至/打包费/配送费/预计送达/闪购/骑手的外卖单必须归为「外卖」）
         - merchant: string（必填，真实店铺/商户/品牌名，如「塔斯汀·中国汉堡」「同庆楼」「星巴克」；严禁填入：优惠、总优惠、已优惠、商品优惠、配送费优惠、订单截图、商品下架、已签收、待发货、待收货、待使用、交易成功、价格明细、订单已完成）
+        - note: string（可选，订单页明确展示的具体商品名称，如「万事可可」「培根煎蛋中国汉堡」；多件商品可简写主要商品名。如果页面只有店铺名、缩略图或「共1件」而没有显示具体商品名称，必须返回空字符串 ""！严禁填入优惠/折扣/配送费/打包费/价格明细/状态词）
         - cardTail: string（仅限银行卡/信用卡末 4 位数字，如「尾号1873」「信用卡8025」；没有明确支付卡号时必须返回空字符串 ""。严禁把手机号掩码后 4 位如 187****6981、订单号后 4 位、年份或门牌号当成 cardTail）
         - platform: string（如 淘宝闪购 / 淘宝 / 天猫 / 招商银行 / 微信支付 / 支付宝 / 美团 / 抖音）
         - orderNo: string（交易单号或订单编号，没有则空字符串）
@@ -322,7 +323,8 @@ enum AIFallbackService {
             balanceAfter: extractFlexibleDouble(dict["balanceAfter"]),
             source: .ai,
             matchedRuleName: "\(tag) (\(AISettings.model))",
-            rawText: rawText
+            rawText: rawText,
+            note: extractFlexibleString(dict["note"]) ?? ""
         )
 
         var suggested: SuggestedRegexRule? = nil

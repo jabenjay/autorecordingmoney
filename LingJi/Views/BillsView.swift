@@ -493,7 +493,12 @@ struct BillsView: View {
     private func billRow(_ bill: BillRecord) -> some View {
         let meta = CategoryMeta.meta(for: bill.category, direction: bill.direction)
         let genericTitles: Set<String> = ["购物", "餐饮", "外卖", "未分类", "其他", "其他支出", "订单截图", "费用", "总额", "小计", "赠送"]
-        let displayNote = (!bill.note.isEmpty && !bill.note.contains("账单详情(") && !bill.note.contains("支付成功页") && !bill.note.contains("通知")) ? bill.note : ""
+        let cleanedNote = bill.note
+            .components(separatedBy: " · ")
+            .filter { !$0.contains("AI已学习") && !$0.contains("优惠") && !$0.contains("立减") && $0.range(of: #"^共\s*\d+\s*件$"#, options: .regularExpression) == nil }
+            .joined(separator: " · ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let displayNote = (!cleanedNote.isEmpty && !cleanedNote.contains("账单详情(") && !cleanedNote.contains("支付成功页") && !cleanedNote.contains("通知")) ? cleanedNote : ""
         let promotedNote = (genericTitles.contains(bill.merchant) && !displayNote.isEmpty) ? displayNote : nil
         let primaryTitle = promotedNote ?? bill.merchant
         let showSecondaryNote = (promotedNote == nil && !displayNote.isEmpty)
