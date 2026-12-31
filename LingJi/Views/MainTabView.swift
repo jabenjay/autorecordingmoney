@@ -72,12 +72,191 @@ struct MainTabView: View {
         .alert(item: $updateChecker.availableUpdate) { update in
             Alert(
                 title: Text("发现新版本 \(update.tagName)"),
-                message: Text(update.notes.isEmpty ? "灵记有新版本可供安装，点击立即更新将复制下载链接并打开全能签。" : update.notes),
+                message: Text(update.notes.isEmpty ? "灵记有新版本可供更新，点击立即更新将在 App 内直接下载安装包。" : update.notes),
                 primaryButton: .default(Text("立即更新")) {
-                    updateChecker.copyLinkAndOpenESign(update)
+                    updateChecker.startInAppDownload(update)
                 },
                 secondaryButton: .cancel(Text("稍后"))
             )
         }
+        .sheet(isPresented: $updateChecker.showDownloadSheet) {
+            UpdateDownloadSheet(checker: updateChecker)
+        }
+    }
+}
+
+private struct UpdateDownloadSheet: View {
+    @ObservedObject var checker: UpdateChecker
+    @Environment(\.dismiss) private var dismiss
+
+    private var updateTitle: String {
+        if let tag = checker.activeDownloadUpdate?.tagName, !tag.isEmpty {
+            return "更新 \(tag)"
+        }
+        return "应用更新"
+    }
+
+    private var percentText: String {
+        "\(Int((checker.downloadProgress * 100).rounded()))%"
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 18) {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 12) {
+                        ZStack {
+                            Circle()
+                                .fill(Color.accentColor.opacity(0.14))
+                                .frame(width: 44, height: 44)
+                            Image(systemName: checker.downloadedFileURL != nil ? "checkmark.circle.fill" : (checker.downloadError.isEmpty ? "arrow.down.circle.fill" : "exclamationmark.triangle.fill"))
+                                .font(.system(size: 22, weight: .semibold))
+                                .foregroundStyle(checker.downloadError.isEmpty ? Color.accentColor : Color.red)
+                        }
+
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(updateTitle)
+                                .font(.headline)
+                                .foregroundStyle(.primary)
+                            Text(statusSubtitle)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Spacer(minLength: 0)
+
+                        if checker.isDownloading || checker.downloadedFileURL != nil {
+                            Text(percentText)
+                                .font(.subheadline.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(Color.accentColor)
+                        }
+                    }
+
+                    if let notes = checker.activeDownloadUpdate?.notes.trimmingCharacters(in: .whitespacesAndNewlines),
+                       !notes.isEmpty {
+                        ScrollView {
+                            Text(notes)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .frame(maxHeight: 96)
+                    }
+
+                    ProgressView(value: checker.downloadProgress)
+                        .tint(checker.downloadError.isEmpty ? Color.accentColor : Color.red)
+                        .animation(.easeInOut(duration: 0.2), value: checker.downloadProgress)
+
+                    if !checker.downloadError.isEmpty {
+                        Text(checker.downloadError)
+                            .font(.footnote)
+                            .foregroundStyle(.red)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else if !checker.downloadedBytesText.isEmpty {
+                        Text(checker.downloadedBytesText)
+                            .font(.footnote.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .padding(18)
+                .liquidGlassCard(cornerRadius: 22)
+
+                if checker.downloadedFileURL != nil {
+                    HStack(spacing: 12) {
+                        Button {
+                            checker.openDownloadedIPAInESign()
+                        } label: {
+                            Label("使用全能签打开", systemImage: "arrow.up.forward.app.fill")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Color.accentColor)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 14)
+                        }
+                        .buttonStyle(.plain)
+                        .liquidGlassActionButton(
+                            in: Capsule(),
+                            tint: Color.accentColor.opacity(0.14)
+                        )
+
+                        Button(role: .destructive) {
+                            checker.deleteDownloadedFile()
+                            dismiss()
+                        } label: {
+                            Label("删除", systemImage: "trash")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.red)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 14)
+                        }
+                        .buttonStyle(.plain)
+                        .liquidGlassActionButton(
+                            in: Capsule(),
+                            tint: Color.red.opacity(0.14)
+                        )
+                    }
+                } else if checker.isDownloading {
+                    Button(role: .destructive) {
+                        checker.cancelDownload()
+                        dismiss()
+                    } label: {
+                        Label("取消下载", systemImage: "xmark.circle")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.red)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                    }
+                    .buttonStyle(.plain)
+                    .liquidGlassActionButton(
+                        in: Capsule(),
+                        tint: Color.red.opacity(0.14)
+                    )
+                } else if !checker.downloadError.isEmpty, let update = checker.activeDownloadUpdate {
+                    Button {
+                        checker.startInAppDownload(update)
+                    } label: {
+                        Label("重试下载", systemImage: "arrow.clockwise")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.accentColor)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                    }
+                    .buttonStyle(.plain)
+                    .liquidGlassActionButton(
+                        in: Capsule(),
+                        tint: Color.accentColor.opacity(0.14)
+                    )
+                }
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .navigationTitle("版本更新")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("关闭") {
+                        dismiss()
+                    }
+                }
+            }
+            .liquidGlassFormBackground()
+        }
+        .presentationDetents([.medium])
+        .presentationDragIndicator(.visible)
+    }
+
+    private var statusSubtitle: String {
+        if checker.downloadedFileURL != nil {
+            return "安装包已下载完成，下次启动灵记时将自动清理"
+        }
+        if !checker.downloadError.isEmpty {
+            return "下载遇到问题"
+        }
+        if checker.isDownloading {
+            return "正在 App 内下载安装包…"
+        }
+        return "准备中…"
     }
 }
