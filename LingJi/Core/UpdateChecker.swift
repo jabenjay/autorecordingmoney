@@ -93,8 +93,11 @@ final class UpdateChecker: ObservableObject {
     static let defaultRepo = "jabenjay/autorecordingmoney"
     static let defaultGHProxyPrefix = "https://gh-proxy.com/"
     static let ghProxyCandidates: [(label: String, prefix: String)] = [
-        ("GH Proxy", "https://gh-proxy.com/"),
-        ("GH Proxy 备用", "https://gh-proxy.org/"),
+        ("gh-proxy.com", "https://gh-proxy.com/"),
+        ("gh-proxy.org", "https://gh-proxy.org/"),
+        ("ghproxy.net", "https://ghproxy.net/"),
+        ("akams.cn", "https://github.akams.cn/"),
+        ("homeboyc.cn", "https://ghproxy.homeboyc.cn/"),
         ("GitHub 直连", "")
     ]
 
@@ -252,22 +255,95 @@ final class UpdateChecker: ObservableObject {
             return
         }
 
+        let probeToken = UUID()
+        activeDownloadToken = probeToken
         isDownloading = true
-        startDownloadAttempt(update, candidateIndex: 0)
+        downloadedBytesText = "正在并发测速 \(Self.ghProxyCandidates.count) 个下载节点..."
+
+        Task {
+            let ranked = await Self.probeFastestCandidates(for: update.downloadURL, version: currentVersion)
+            guard self.activeDownloadToken == probeToken else { return }
+            self.startDownloadAttempt(update, rankedCandidates: ranked, candidateIndex: 0)
+        }
     }
 
-    private func startDownloadAttempt(_ update: AppUpdateInfo, candidateIndex: Int) {
+    private struct RankedCandidate {
+        let label: String
+        let prefix: String
+        let latencyMs: Int?
+    }
+
+    /// Concurrently probes all GitHub mirrors + direct GitHub for the target .ipa URL
+    /// and returns candidates sorted fastest-first (healthy 2xx/206 nodes first).
+    private static func probeFastestCandidates(for rawURL: String, version: String) async -> [RankedCandidate] {
         let candidates = Self.ghProxyCandidates
-        guard candidateIndex < candidates.count else {
+        return await withTaskGroup(of: RankedCandidate.self) { group in
+            for cand in candidates {
+                group.addTask {
+                    let urlStr = Self.proxiedDownloadURL(for: rawURL, prefix: cand.prefix)
+                    guard let url = URL(string: urlStr) else {
+                        return RankedCandidate(label: cand.label, prefix: cand.prefix, latencyMs: nil)
+                    }
+                    let cfg = URLSessionConfiguration.ephemeral
+                    cfg.timeoutIntervalForRequest = 3.5
+                    cfg.timeoutIntervalForResource = 3.5
+                    cfg.waitsForConnectivity = false
+                    let session = URLSession(configuration: cfg)
+                    defer { session.finishTasksAndInvalidate() }
+
+                    func tryMethod(_ method: String, range: String? = nil) async -> Int? {
+                        var req = URLRequest(url: url, timeoutInterval: 3.5)
+                        req.httpMethod = method
+                        req.setValue("LingJi-iOS/\(version)", forHTTPHeaderField: "User-Agent")
+                        if let range { req.setValue(range, forHTTPHeaderField: "Range") }
+                        let t0 = Date()
+                        do {
+                            let (_, resp) = try await session.data(for: req)
+                            if let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode) {
+                                return max(1, Int(Date().timeIntervalSince(t0) * 1000))
+                            }
+                            return nil
+                        } catch {
+                            return nil
+                        }
+                    }
+
+                    // Try lightweight HEAD first, fall back to 1-byte Range GET if proxy blocks HEAD
+                    let ms: Int?
+                    if let headMs = await tryMethod("HEAD") {
+                        ms = headMs
+                    } else {
+                        ms = await tryMethod("GET", range: "bytes=0-0")
+                    }
+                    return RankedCandidate(label: cand.label, prefix: cand.prefix, latencyMs: ms)
+                }
+            }
+
+            var results: [RankedCandidate] = []
+            for await r in group {
+                results.append(r)
+            }
+            let healthy = results
+                .filter { $0.latencyMs != nil }
+                .sorted { ($0.latencyMs ?? Int.max) < ($1.latencyMs ?? Int.max) }
+            if !healthy.isEmpty {
+                return healthy
+            }
+            return candidates.map { RankedCandidate(label: $0.label, prefix: $0.prefix, latencyMs: nil) }
+        }
+    }
+
+    private func startDownloadAttempt(_ update: AppUpdateInfo, rankedCandidates: [RankedCandidate], candidateIndex: Int) {
+        guard candidateIndex < rankedCandidates.count else {
             isDownloading = false
             downloadError = "所有加速节点均不可用，请重试或复制链接用全能签下载"
             return
         }
 
-        let candidate = candidates[candidateIndex]
+        let candidate = rankedCandidates[candidateIndex]
         let effectiveURLString = Self.proxiedDownloadURL(for: update.downloadURL, prefix: candidate.prefix)
         guard let url = URL(string: effectiveURLString) else {
-            startDownloadAttempt(update, candidateIndex: candidateIndex + 1)
+            startDownloadAttempt(update, rankedCandidates: rankedCandidates, candidateIndex: candidateIndex + 1)
             return
         }
 
@@ -283,9 +359,10 @@ final class UpdateChecker: ObservableObject {
         let token = UUID()
         activeDownloadToken = token
         downloadProgress = 0
+        let latencyTag = candidate.latencyMs.map { " (\($0) ms)" } ?? ""
         downloadedBytesText = candidateIndex == 0
-            ? "正在通过 \(candidate.label) 连接下载..."
-            : "主节点无响应，已切换 \(candidate.label) (\(candidateIndex + 1)/\(candidates.count))..."
+            ? (candidate.latencyMs != nil ? "已选最快节点 \(candidate.label)\(latencyTag)，开始下载..." : "测速未响应，尝试 \(candidate.label)...")
+            : "节点异常，切换 \(candidate.label)\(latencyTag) (\(candidateIndex + 1)/\(rankedCandidates.count))..."
 
         let delegate = IPADownloadDelegate()
         delegate.onProgress = { [weak self] progress, written, total in
@@ -294,9 +371,9 @@ final class UpdateChecker: ObservableObject {
             let wMB = String(format: "%.1f", Double(written) / 1_048_576.0)
             if total > 0 {
                 let tMB = String(format: "%.1f", Double(total) / 1_048_576.0)
-                self.downloadedBytesText = "\(candidate.label) · \(wMB) MB / \(tMB) MB"
+                self.downloadedBytesText = "\(candidate.label)\(latencyTag) · \(wMB) MB / \(tMB) MB"
             } else {
-                self.downloadedBytesText = "\(candidate.label) · 已下载 \(wMB) MB"
+                self.downloadedBytesText = "\(candidate.label)\(latencyTag) · 已下载 \(wMB) MB"
             }
         }
         delegate.onFinished = { [weak self] result in
@@ -320,7 +397,7 @@ final class UpdateChecker: ObservableObject {
                     try fm.moveItem(at: tempFile, to: dest)
                     self.downloadProgress = 1.0
                     self.downloadedFileURL = dest
-                    self.downloadedBytesText = "下载完成，可点击下方按钮导入全能签"
+                    self.downloadedBytesText = "下载完成（\(candidate.label)\(latencyTag)），可点击下方按钮导入全能签"
                 } catch {
                     self.downloadError = "保存安装包失败：\(error.localizedDescription)"
                 }
@@ -330,8 +407,8 @@ final class UpdateChecker: ObservableObject {
                     self.isDownloading = false
                     return
                 }
-                if candidateIndex + 1 < candidates.count {
-                    self.startDownloadAttempt(update, candidateIndex: candidateIndex + 1)
+                if candidateIndex + 1 < rankedCandidates.count {
+                    self.startDownloadAttempt(update, rankedCandidates: rankedCandidates, candidateIndex: candidateIndex + 1)
                 } else {
                     self.activeDownloadToken = nil
                     self.isDownloading = false
