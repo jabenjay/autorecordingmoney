@@ -71,7 +71,11 @@ enum BookkeepingCoordinator {
         var usedAI = false
         var learnedRuleName: String? = nil
 
-        if var regexHit = RuleEngine.match(text: rawText, rules: rules, preferredSource: preferredSource) {
+        let junkMerchants: Set<String> = ["", "优惠", "总优惠", "已优惠", "共优惠", "商品优惠", "配送费优惠", "订单截图", "订单已完成", "价格明细", "未分类", "其他", "购物", "餐饮", "外卖"]
+        let matchedCandidate: ParsedBillCandidate? = {
+            guard var regexHit = RuleEngine.match(text: rawText, rules: rules, preferredSource: preferredSource) else {
+                return nil
+            }
             // If an order page contains both per-item "实付" and a final order total "实付款/实付总额/合计",
             // always prefer the explicit order total (supporting 1- or 2-decimal totals like ¥42.2).
             if let totalAmount = BillDetailEnricher.bestOrderTotal(rawText: rawText, currentAmount: regexHit.amount) {
@@ -87,9 +91,18 @@ enum BookkeepingCoordinator {
                     balanceAfter: regexHit.balanceAfter,
                     source: regexHit.source,
                     matchedRuleName: regexHit.matchedRuleName,
-                    rawText: regexHit.rawText
+                    rawText: regexHit.rawText,
+                    note: regexHit.note
                 )
             }
+            // Quality gate: if a local hit produced a junk/empty merchant, fall back to AI to re-learn the rule
+            if regexHit.amount <= 0 || junkMerchants.contains(regexHit.merchant.trimmingCharacters(in: .whitespacesAndNewlines)) {
+                return nil
+            }
+            return regexHit
+        }()
+
+        if let regexHit = matchedCandidate {
             candidate = regexHit
         } else {
             await LiveActivityManager.update(
@@ -166,28 +179,59 @@ enum BookkeepingCoordinator {
             return nil
         }
 
-        // 2. Skip if exact same pattern already exists
-        guard !existingRules.contains(where: { $0.pattern == suggested.pattern }) else {
+        // 2. Validate optional field sub-patterns independently so one bad optional regex doesn't block the whole rule
+        func sanitizedSubPattern(_ pat: String) -> String {
+            let trimmed = pat.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, RuleEngine.validatePattern(trimmed) == nil else { return "" }
+            return trimmed
+        }
+        let validMerchantPat = sanitizedSubPattern(suggested.merchantPattern)
+        let validNotePat = sanitizedSubPattern(suggested.notePattern)
+        let validOrderNoPat = sanitizedSubPattern(suggested.orderNoPattern)
+        let validCardTailPat = sanitizedSubPattern(suggested.cardTailPattern)
+        let validTimePat = sanitizedSubPattern(suggested.timePattern)
+
+        // 3. Skip if exact same fingerprint + pattern already exists
+        let newKeywordsCSV = suggested.keywords.joined(separator: ",")
+        guard !existingRules.contains(where: {
+            $0.pattern == suggested.pattern &&
+            $0.keywordsCSV == newKeywordsCSV &&
+            $0.merchantPattern == validMerchantPat
+        }) else {
             return nil
         }
 
-        // 3. Dry-run verify against rawText: must hit and extract the same amount (±0.01)
+        // 4. Dry-run verify against rawText: must hit and extract the same amount (±0.01)
+        let resolvedSource = BillSource(rawValue: suggested.sourceRaw) ?? source
+        let safeSource: BillSource = (resolvedSource == .ai || resolvedSource == .ocr || resolvedSource == .manual) ? .bill : resolvedSource
         let tempRule = RegexRule(
-            ruleKey: "ai_auto_\(Int(Date().timeIntervalSince1970))",
+            ruleKey: "ai_auto_\(Int(Date().timeIntervalSince1970))_\(Int.random(in: 100...999))",
             name: suggested.name,
-            source: (source == .ai || source == .ocr || source == .manual) ? .bill : source,
+            source: safeSource,
             direction: candidate.direction,
-            platform: candidate.platform,
+            platform: suggested.platform.isEmpty ? candidate.platform : suggested.platform,
             enabled: true,
-            priority: 80,
+            priority: 90,
             keywords: suggested.keywords,
+            excludeKeywords: suggested.excludeKeywords,
             pattern: suggested.pattern,
-            defaultCategory: candidate.category
+            merchantPattern: validMerchantPat,
+            notePattern: validNotePat,
+            orderNoPattern: validOrderNoPat,
+            cardTailPattern: validCardTailPat,
+            timePattern: validTimePat,
+            defaultCategory: suggested.defaultCategory.isEmpty ? candidate.category : suggested.defaultCategory
         )
 
         guard let dryHit = RuleEngine.match(text: rawText, rules: [tempRule], preferredSource: tempRule.source),
               abs(dryHit.amount - candidate.amount) < 0.01 else {
             return nil
+        }
+
+        // Drop merchantPattern if dry-run captured a known junk word
+        let badMerchants: Set<String> = ["优惠", "总优惠", "已优惠", "共优惠", "商品优惠", "配送费优惠", "订单截图", "订单已完成", "价格明细", "商品下架", "已签收"]
+        if !tempRule.merchantPattern.isEmpty && badMerchants.contains(dryHit.merchant.trimmingCharacters(in: .whitespacesAndNewlines)) {
+            tempRule.merchantPattern = ""
         }
 
         context.insert(tempRule)

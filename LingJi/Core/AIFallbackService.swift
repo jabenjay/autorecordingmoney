@@ -5,6 +5,15 @@ struct SuggestedRegexRule {
     let name: String
     let pattern: String
     let keywords: [String]
+    let excludeKeywords: [String]
+    let merchantPattern: String
+    let notePattern: String
+    let orderNoPattern: String
+    let cardTailPattern: String
+    let timePattern: String
+    let sourceRaw: String
+    let platform: String
+    let defaultCategory: String
 }
 
 struct AIFallbackResult {
@@ -175,22 +184,29 @@ enum AIFallbackService {
         """
         你是一个精准的中文账单解析器。必须直接以 { 开头、以 } 结尾输出单个合法 JSON 对象，严禁输出任何开场白、解释、思考过程、核对步骤或 Markdown 代码块。
         请完成两件事：
-        1) 从账单提取记账字段；
-        2) 同时生成一条可复用的通用正则表达式 suggestedRule（供 App 下次本地直接匹配，免再调 AI）。
+        1) 从账单提取本次记账字段；
+        2) 为当前页面版式编写一条可长期复用的「全字段正则规则」suggestedRule，尽可能把整页所有固定结构（页面指纹 + 金额 + 商家 + 商品备注 + 订单号 + 卡尾号 + 时间）都写成通用正则表达式，供下次遇到同版式页面时本地直接秒匹配、不再调用 AI。
 
         JSON 字段说明：
-        - amount: number（必填，实付正数，保留两位小数；若同时出现划线原价/总价/优惠金额，必须取「实付」「实付款」「实付价」后的实际支付金额）
+        - amount: number（必填，实付正数，保留两位小数；若同时出现划线原价/总价/商品单价实付/打包费/配送费/优惠金额，必须取整单最终「实付」「实付款」「合计」后的实际支付总额）
         - direction: "expense" 或 "income"（退款、收款、工资、红包属于 income）
-        - category: string（从 \(availableCategories.joined(separator: "、")) 中选最合适的一个）
-        - merchant: string（必填，真实店铺/商户/品牌名，如「天天特卖工厂」「星巴克」「美团」；若订单页没有明确店铺名再填核心商品名。严禁填入页面状态词、角标、按钮或水印，例如：商品下架、下架、已下架、售罄、已签收、待发货、待收货、待使用、交易成功、直播中、退货宝、15天价保、极速退款、申请售后、闲鱼转卖、去看看、复制、明细、为你推荐更多同款）
-        - cardTail: string（仅限银行卡/信用卡末 4 位数字，如「尾号1873」「信用卡8025」；没有明确支付卡号时必须返回空字符串 ""。严禁把手机号后 4 位如 181****2614、订单号后 4 位、日期年份或地址门牌号当成 cardTail）
-        - platform: string（如 淘宝 / 天猫 / 淘工厂 / 招商银行 / 微信支付 / 支付宝 / 美团 / 抖音）
+        - category: string（从 \(availableCategories.joined(separator: "、")) 中选最合适的一个；有配送地址/送至/打包费/配送费/预计送达/闪购/骑手的外卖单必须归为「外卖」）
+        - merchant: string（必填，真实店铺/商户/品牌名，如「塔斯汀·中国汉堡」「同庆楼」「星巴克」；严禁填入：优惠、总优惠、已优惠、商品优惠、配送费优惠、订单截图、商品下架、已签收、待发货、待收货、待使用、交易成功、价格明细、订单已完成）
+        - cardTail: string（仅限银行卡/信用卡末 4 位数字，如「尾号1873」「信用卡8025」；没有明确支付卡号时必须返回空字符串 ""。严禁把手机号掩码后 4 位如 187****6981、订单号后 4 位、年份或门牌号当成 cardTail）
+        - platform: string（如 淘宝闪购 / 淘宝 / 天猫 / 招商银行 / 微信支付 / 支付宝 / 美团 / 抖音）
         - orderNo: string（交易单号或订单编号，没有则空字符串）
         - balanceAfter: number 或 null（文本明确给出交易后余额时填写）
-        - suggestedRule: 对象或 null，包含：
-          - name: string（简短规则名，如 "招行消费短信" 或 "淘工厂订单页"）
-          - pattern: string（必须使用标准命名捕获组：(?<amount>[\\d,]+(?:\\.\\d{1,2})?)、(?<merchant>.+?)、(?<cardTail>\\d{4}) 等；必须兼容 dotAll 跨行匹配，不要把本次的具体金额或具体商户写死，使用非贪婪 .+?；且 (?<merchant>...) 绝不能捕获「商品下架/下架/已签收/交易成功」等状态词，(?<cardTail>...) 绝不能捕获手机号掩码尾号）
-          - keywords: string[]（1~2 个简短固定关键词，如 ["支付成功"] 或 ["实付款","订单信息"]）
+        - suggestedRule: 对象或 null（务必尽力生成完整多字段规则），包含：
+          - name: string（简短清晰的规则名，如 "淘宝闪购订单页" 或 "招行消费短信"）
+          - source: "sms" | "notice" | "bill" | "order"
+          - keywords: string[]（2~4 个该版式独有的固定中文指纹词，如 ["闪购","订单已完成","价格明细"]，确保不同页面不会串扰）
+          - excludeKeywords: string[]（可选，易混淆版式的排除词，如 ["已退款"]）
+          - pattern: string（必填，主金额正则，必须含命名捕获组 (?<amount>[\d,]+(?:\.\d{1,2})?)；兼容 dotAll 跨行匹配，绝不要写死本次具体金额/商家/订单号；当页面有「价格明细」「总优惠」「实付」汇总行时，必须锚定汇总行而不是单品实付！）
+          - merchantPattern: string（推荐，专门匹配商家/店铺名的正则，用第 1 捕获组或 (?<merchant>...) 提取，兼容单行或换行 OCR；绝不能捕获「优惠/订单截图/价格明细」等词）
+          - notePattern: string（可选，匹配核心商品名/摘要的正则，用第 1 捕获组或 (?<note>...)）
+          - orderNoPattern: string（可选，匹配订单号/交易单号的正则，如 订单号[：:\s]*([A-Za-z0-9]{10,32})）
+          - cardTailPattern: string（可选，仅在页面确有银行卡尾号时填写，如 尾号(\d{4})，严禁匹配手机号掩码）
+          - timePattern: string（可选，匹配下单/支付时间的正则）
         """
     }
 
@@ -314,13 +330,33 @@ enum AIFallbackService {
            let pat = extractFlexibleString(sr["pattern"]),
            !pat.isEmpty {
             let ruleName = extractFlexibleString(sr["name"]) ?? "\(candidate.platform)\(source.displayName)（AI生成）"
-            var kws: [String] = []
-            if let arr = sr["keywords"] as? [Any] {
-                kws = arr.compactMap { extractFlexibleString($0) }
-            } else if let str = extractFlexibleString(sr["keywords"]) {
-                kws = str.components(separatedBy: CharacterSet(charactersIn: ",，、")).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            func parseStringList(_ val: Any?) -> [String] {
+                if let arr = val as? [Any] {
+                    return arr.compactMap { extractFlexibleString($0) }
+                } else if let str = extractFlexibleString(val) {
+                    return str.components(separatedBy: CharacterSet(charactersIn: ",，、"))
+                        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                        .filter { !$0.isEmpty }
+                }
+                return []
             }
-            suggested = SuggestedRegexRule(name: ruleName, pattern: pat, keywords: kws)
+            let kws = parseStringList(sr["keywords"])
+            let exKws = parseStringList(sr["excludeKeywords"])
+            let srcRaw = extractFlexibleString(sr["source"]) ?? source.rawValue
+            suggested = SuggestedRegexRule(
+                name: ruleName,
+                pattern: pat,
+                keywords: kws,
+                excludeKeywords: exKws,
+                merchantPattern: extractFlexibleString(sr["merchantPattern"]) ?? "",
+                notePattern: extractFlexibleString(sr["notePattern"]) ?? "",
+                orderNoPattern: extractFlexibleString(sr["orderNoPattern"]) ?? "",
+                cardTailPattern: extractFlexibleString(sr["cardTailPattern"]) ?? "",
+                timePattern: extractFlexibleString(sr["timePattern"]) ?? "",
+                sourceRaw: srcRaw,
+                platform: candidate.platform,
+                defaultCategory: candidate.category
+            )
         }
         return AIFallbackResult(candidate: candidate, suggestedRule: suggested)
     }

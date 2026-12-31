@@ -14,6 +14,11 @@ final class RegexRule {
     var keywordsCSV: String = ""
     var excludeKeywordsCSV: String = ""
     var pattern: String = ""
+    var merchantPattern: String = ""
+    var notePattern: String = ""
+    var orderNoPattern: String = ""
+    var cardTailPattern: String = ""
+    var timePattern: String = ""
     var groupMappingJSON: String = "{}"
     var defaultCategory: String = "未分类"
     var createdAt: Date = Date()
@@ -30,6 +35,11 @@ final class RegexRule {
         keywords: [String] = [],
         excludeKeywords: [String] = [],
         pattern: String,
+        merchantPattern: String = "",
+        notePattern: String = "",
+        orderNoPattern: String = "",
+        cardTailPattern: String = "",
+        timePattern: String = "",
         groupMapping: [String: Int] = [:],
         defaultCategory: String = "未分类"
     ) {
@@ -44,6 +54,11 @@ final class RegexRule {
         self.keywordsCSV = keywords.joined(separator: ",")
         self.excludeKeywordsCSV = excludeKeywords.joined(separator: ",")
         self.pattern = pattern
+        self.merchantPattern = merchantPattern
+        self.notePattern = notePattern
+        self.orderNoPattern = orderNoPattern
+        self.cardTailPattern = cardTailPattern
+        self.timePattern = timePattern
         if let data = try? JSONEncoder().encode(groupMapping),
            let str = String(data: data, encoding: .utf8) {
             self.groupMappingJSON = str
@@ -69,6 +84,16 @@ final class RegexRule {
 
     var excludeKeywords: [String] {
         excludeKeywordsCSV.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
+    var isAILearned: Bool {
+        ruleKey.hasPrefix("ai_auto_")
+    }
+
+    var fieldPatternCount: Int {
+        [merchantPattern, notePattern, orderNoPattern, cardTailPattern, timePattern]
+            .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .count
     }
 
     var groupMapping: [String: Int] {

@@ -13,10 +13,11 @@ struct ParsedBillCandidate {
     let source: BillSource
     let matchedRuleName: String
     let rawText: String
+    var note: String = ""
 }
 
 enum RuleEngine {
-    static let standardFieldNames = ["amount", "merchant", "cardTail", "time", "balance", "orderNo"]
+    static let standardFieldNames = ["amount", "merchant", "note", "cardTail", "time", "balance", "orderNo"]
 
     static func validatePattern(_ pattern: String) -> String? {
         do {
@@ -83,7 +84,8 @@ enum RuleEngine {
                 balanceAfter: balanceAfter,
                 source: rule.source,
                 matchedRuleName: rule.name,
-                rawText: rawInput
+                rawText: rawInput,
+                note: fields["note"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             )
         }
         return nil
@@ -109,12 +111,43 @@ enum RuleEngine {
             }
         }
 
+        // 3. Dedicated full-page AI-learned field regexes (supplement any missing field)
+        let extraPatterns: [(String, String)] = [
+            ("merchant", rule.merchantPattern),
+            ("note", rule.notePattern),
+            ("orderNo", rule.orderNoPattern),
+            ("cardTail", rule.cardTailPattern),
+            ("time", rule.timePattern)
+        ]
+        let fullRange = NSRange(text.startIndex..<text.endIndex, in: text)
+        for (field, pat) in extraPatterns {
+            let trimmedPat = pat.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmedPat.isEmpty else { continue }
+            guard (result[field] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+            guard let subRegex = try? NSRegularExpression(pattern: trimmedPat, options: [.dotMatchesLineSeparators]),
+                  let subMatch = subRegex.firstMatch(in: text, options: [], range: fullRange) else {
+                continue
+            }
+            let named = subMatch.range(withName: field)
+            if named.location != NSNotFound, let r = Range(named, in: text) {
+                result[field] = String(text[r])
+            } else if subMatch.numberOfRanges > 1 {
+                let g1 = subMatch.range(at: 1)
+                if g1.location != NSNotFound, let r = Range(g1, in: text) {
+                    result[field] = String(text[r])
+                }
+            } else if let r = Range(subMatch.range, in: text) {
+                result[field] = String(text[r])
+            }
+        }
+
         return result
     }
 
 
     private static let genericMerchantPlaceholders: Set<String> = [
-        "", "微信支付", "支付宝", "云闪付", "银行退款", "抖音支付", "美团", "饿了么", "退款", "未分类", "收入", "支出", "账单详情", "退", "退款成功", "支付成功"
+        "", "微信支付", "支付宝", "云闪付", "银行退款", "抖音支付", "美团", "饿了么", "退款", "未分类", "收入", "支出", "账单详情", "退", "退款成功", "支付成功",
+        "优惠", "总优惠", "已优惠", "共优惠", "商品优惠", "配送费优惠", "订单截图", "订单已完成", "价格明细"
     ]
 
     private static let skipMerchantPrefixes: [String] = [

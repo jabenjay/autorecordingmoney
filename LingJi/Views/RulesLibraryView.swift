@@ -8,6 +8,8 @@ struct RulesLibraryView: View {
     @State private var selectedFilter: BillSource? = nil
     @State private var showingAddRule = false
     @State private var showingSpec = false
+    @State private var showingClearConfirm = false
+    @State private var ruleToastMessage = ""
 
     @State private var testInput = "您尾号4821的储蓄卡在星巴克(德基店)消费人民币38.00元。"
     @State private var testResultMessage = ""
@@ -23,16 +25,41 @@ struct RulesLibraryView: View {
             VStack(spacing: 16) {
                 VStack(spacing: 0) {
                     Button {
-                        SharedContainer.seedIfNeeded(context: context)
+                        let count = SharedContainer.restoreBuiltInRules(context: context)
+                        ruleToastMessage = count > 0 ? "已导入 \(count) 条内置规则" : "内置规则已全部存在"
                     } label: {
                         HStack(spacing: 10) {
                             Image(systemName: "arrow.triangle.2.circlepath")
                                 .foregroundStyle(.green)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("一键补全内置默认规则")
+                                Text("手动导入内置默认规则（可选）")
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(.primary)
-                                Text("按 ruleKey 增量导入缺失的银行/微信/支付宝/抖音/云闪付规则")
+                                Text(ruleToastMessage.isEmpty ? "当前为 AI 自主学规则模式；需要时可一键恢复内置规则" : ruleToastMessage)
+                                    .font(.caption2)
+                                    .foregroundStyle(ruleToastMessage.isEmpty ? Color.secondary : Color.green)
+                            }
+                            Spacer()
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 13)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    Divider().padding(.leading, 16)
+
+                    Button(role: .destructive) {
+                        showingClearConfirm = true
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "trash")
+                                .foregroundStyle(.red)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("清空全部规则")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.red)
+                                Text("清空后所有页面将重新由 AI 首次识别并自动写规则")
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                             }
@@ -110,7 +137,7 @@ struct RulesLibraryView: View {
                                             .font(.caption2)
                                             .foregroundStyle(rule.direction == .income ? .green : .red)
                                         if rule.ruleKey.hasPrefix("ai_auto_") {
-                                            Text("AI学习")
+                                            Text(rule.fieldPatternCount > 0 ? "AI全字段(\(rule.fieldPatternCount + 1))" : "AI学习")
                                                 .font(.caption2)
                                                 .padding(.horizontal, 5)
                                                 .padding(.vertical, 1)
@@ -212,6 +239,16 @@ struct RulesLibraryView: View {
         }
         .sheet(isPresented: $showingAddRule) {
             AddRuleSheet()
+        }
+        .confirmationDialog("确定清空全部 \(rules.count) 条规则？", isPresented: $showingClearConfirm, titleVisibility: .visible) {
+            Button("清空全部", role: .destructive) {
+                for r in rules {
+                    context.delete(r)
+                }
+                try? context.save()
+                ruleToastMessage = "已清空全部规则"
+            }
+            Button("取消", role: .cancel) {}
         }
         .sheet(isPresented: $showingSpec) {
             RuleSpecSheet()
