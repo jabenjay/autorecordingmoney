@@ -201,11 +201,11 @@ enum AIFallbackService {
           - source: "sms" | "notice" | "bill" | "order"
           - keywords: string[]（2~4 个该版式独有的固定中文指纹词，如 ["闪购","订单已完成","价格明细"]，确保不同页面不会串扰）
           - excludeKeywords: string[]（可选，易混淆版式的排除词，如 ["已退款"]）
-          - pattern: string（必填，主金额正则，必须含命名捕获组 (?<amount>[\d,]+(?:\.\d{1,2})?)；兼容 dotAll 跨行匹配，绝不要写死本次具体金额/商家/订单号；当页面有「价格明细」「总优惠」「实付」汇总行时，必须锚定汇总行而不是单品实付！）
+          - pattern: string（必填，主金额正则，必须含命名捕获组 (?<amount>[\\d,]+(?:\\.\\d{1,2})?)；兼容 dotAll 跨行匹配，绝不要写死本次具体金额/商家/订单号；当页面有「价格明细」「总优惠」「实付」汇总行时，必须锚定汇总行而不是单品实付！）
           - merchantPattern: string（推荐，专门匹配商家/店铺名的正则，用第 1 捕获组或 (?<merchant>...) 提取，兼容单行或换行 OCR；绝不能捕获「优惠/订单截图/价格明细」等词）
           - notePattern: string（可选，匹配核心商品名/摘要的正则，用第 1 捕获组或 (?<note>...)）
-          - orderNoPattern: string（可选，匹配订单号/交易单号的正则，如 订单号[：:\s]*([A-Za-z0-9]{10,32})）
-          - cardTailPattern: string（可选，仅在页面确有银行卡尾号时填写，如 尾号(\d{4})，严禁匹配手机号掩码）
+          - orderNoPattern: string（可选，匹配订单号/交易单号的正则，如 订单号[：:\\s]*([A-Za-z0-9]{10,32})）
+          - cardTailPattern: string（可选，仅在页面确有银行卡尾号时填写，如 尾号(\\d{4})，严禁匹配手机号掩码）
           - timePattern: string（可选，匹配下单/支付时间的正则）
         """
     }
