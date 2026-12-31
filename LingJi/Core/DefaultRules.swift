@@ -876,7 +876,7 @@ enum DefaultRules {
                 priority: 104,
                 keywords: ["饿了么"],
                 excludeKeywords: ["已取消", "退款"],
-                pattern: "实付\\s*¥?(?<amount>[\\d,]+\\.\\d{2})(?:.*?(?<merchant>[^\\n]{2,24}))?",
+                pattern: "实付(?:款|金额)?\\s*[:：]?\\s*¥?(?<amount>[\\d,]+(?:\\.\\d{1,2})?)(?:.*?(?<merchant>[^\\n]{2,24}))?",
                 defaultCategory: "餐饮"
             ),
             RegexRule(
@@ -888,7 +888,7 @@ enum DefaultRules {
                 priority: 104,
                 keywords: ["实付款"],
                 excludeKeywords: ["已关闭", "退款成功"],
-                pattern: "实付款\\s*¥?(?<amount>[\\d,]+\\.\\d{2}).*?(?:店铺|商家)?\\s*(?<merchant>[^\\n]+)",
+                pattern: "实付款\\s*[:：]?\\s*¥?(?<amount>[\\d,]+(?:\\.\\d{1,2})?)(?:.*?(?:店铺|商家)[:：]?\\s*(?<merchant>[^\\n]+))?",
                 defaultCategory: "购物"
             ),
             RegexRule(
@@ -976,6 +976,18 @@ enum DefaultRules {
                 defaultCategory: "未分类"
             ),
             RegexRule(
+                ruleKey: "generic_order_subtotal_01",
+                name: "通用订单完成页（已优惠/小计）",
+                source: .order,
+                direction: .expense,
+                platform: "订单截图",
+                priority: 42,
+                keywords: ["小计"],
+                excludeKeywords: ["已取消", "退款成功"],
+                pattern: "已优惠\\s*¥?[\\d,]+(?:\\.\\d{1,2})?\\s*小计\\s*[:：]?\\s*¥?(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
+                defaultCategory: "餐饮"
+            ),
+            RegexRule(
                 ruleKey: "generic_order_expense_01",
                 name: "通用订单实付截图",
                 source: .order,
@@ -984,7 +996,7 @@ enum DefaultRules {
                 priority: 40,
                 keywords: ["实付"],
                 excludeKeywords: ["已取消", "退款成功"],
-                pattern: "实付(?:金额|款)?\\s*[:：]?\\s*¥?(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "实付(?:款|金额)?\\s*[:：]?\\s*¥?(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "未分类"
             )
         ]

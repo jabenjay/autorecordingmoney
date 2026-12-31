@@ -2,6 +2,26 @@ import AppIntents
 import Foundation
 import UIKit
 
+enum PendingBGImageStore {
+    private static var fileURL: URL {
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        return caches.appendingPathComponent("lingji_pending_bg_base64.txt")
+    }
+
+    static func save(_ base64: String) {
+        try? base64.write(to: fileURL, atomically: true, encoding: .utf8)
+    }
+
+    static func load() -> String? {
+        guard let str = try? String(contentsOf: fileURL, encoding: .utf8), !str.isEmpty else { return nil }
+        return str
+    }
+
+    static func clear() {
+        try? FileManager.default.removeItem(at: fileURL)
+    }
+}
+
 struct ParseBillImageIntent: AppIntent {
     static var title: LocalizedStringResource = "截图记账"
     static var description = IntentDescription("接收快捷指令截屏后的 Base64 编码后立即返回，后台完成 Vision OCR 与 AI 识别，通过系统通知告知记账结果。")
@@ -13,6 +33,7 @@ struct ParseBillImageIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         let payload = base64Image
+        PendingBGImageStore.save(payload)
         let statusId = "lingji_img_\(UUID().uuidString)"
         var bgTask: UIBackgroundTaskIdentifier = .invalid
         bgTask = UIApplication.shared.beginBackgroundTask(withName: "LingJiParseImage") {
@@ -20,8 +41,8 @@ struct ParseBillImageIntent: AppIntent {
             NotificationManager.removeStatus(id: "lingji_live_status")
             NotificationManager.sendStatus(
                 id: "lingji_err_\(UUID().uuidString)",
-                title: "截图记账未完成",
-                body: "后台识别时间已用尽，请重试一次或打开灵记查看"
+                title: "后台识别超时",
+                body: "已暂存截图，打开灵记将自动继续完成记账"
             )
             if bgTask != .invalid {
                 UIApplication.shared.endBackgroundTask(bgTask)
@@ -41,7 +62,9 @@ struct ParseBillImageIntent: AppIntent {
             SharedContainer.seedIfNeeded(context: context)
             do {
                 _ = try await BookkeepingCoordinator.processBase64Image(payload, context: context)
+                PendingBGImageStore.clear()
             } catch {
+                PendingBGImageStore.clear()
                 NotificationManager.sendStatus(
                     id: "lingji_err_\(UUID().uuidString)",
                     title: "截图记账未完成",

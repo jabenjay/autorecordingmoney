@@ -68,6 +68,10 @@ struct MainTabView: View {
         }
         .onAppear {
             updateChecker.checkOnLaunchIfNeeded()
+            resumePendingBGImageIfNeeded()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            resumePendingBGImageIfNeeded()
         }
         .alert(item: $updateChecker.availableUpdate) { update in
             Alert(
@@ -81,6 +85,23 @@ struct MainTabView: View {
         }
         .sheet(isPresented: $updateChecker.showDownloadSheet) {
             UpdateDownloadSheet(checker: updateChecker)
+        }
+    }
+    private func resumePendingBGImageIfNeeded() {
+        guard let pendingBase64 = PendingBGImageStore.load() else { return }
+        PendingBGImageStore.clear()
+        Task { @MainActor in
+            let context = SharedContainer.shared.mainContext
+            SharedContainer.seedIfNeeded(context: context)
+            do {
+                _ = try await BookkeepingCoordinator.processBase64Image(pendingBase64, context: context)
+            } catch {
+                NotificationManager.sendStatus(
+                    id: "lingji_err_\(UUID().uuidString)",
+                    title: "截图记账未完成",
+                    body: error.localizedDescription
+                )
+            }
         }
     }
 }

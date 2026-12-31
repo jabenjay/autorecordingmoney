@@ -71,7 +71,25 @@ enum BookkeepingCoordinator {
         var usedAI = false
         var learnedRuleName: String? = nil
 
-        if let regexHit = RuleEngine.match(text: rawText, rules: rules, preferredSource: preferredSource) {
+        if var regexHit = RuleEngine.match(text: rawText, rules: rules, preferredSource: preferredSource) {
+            // If an order page contains both per-item "实付" and a final order total "实付款/实付总额/合计",
+            // always prefer the explicit order total (supporting 1- or 2-decimal totals like ¥42.2).
+            if let totalAmount = BillDetailEnricher.bestOrderTotal(rawText: rawText, currentAmount: regexHit.amount) {
+                regexHit = ParsedBillCandidate(
+                    amount: totalAmount,
+                    direction: regexHit.direction,
+                    category: regexHit.category,
+                    merchant: regexHit.merchant,
+                    cardTail: regexHit.cardTail,
+                    platform: regexHit.platform,
+                    orderNo: regexHit.orderNo,
+                    timeRaw: regexHit.timeRaw,
+                    balanceAfter: regexHit.balanceAfter,
+                    source: regexHit.source,
+                    matchedRuleName: regexHit.matchedRuleName,
+                    rawText: regexHit.rawText
+                )
+            }
             candidate = regexHit
         } else {
             await LiveActivityManager.update(
@@ -83,45 +101,20 @@ enum BookkeepingCoordinator {
             let aiResult: AIFallbackResult
             do {
                 if let imageBase64, !imageBase64.isEmpty {
-                    do {
-                        // Try fast text AI first with a realistic 12-second timeout
-                        aiResult = try await AIFallbackService.parseBillText(
-                            String(rawText.prefix(2500)),
-                            availableCategories: allCategories,
-                            preferredSource: preferredSource,
-                            timeout: 8
-                        )
-                    } catch {
-                        // If text AI times out or fails, seamlessly switch to combined Image + OCR Vision parsing
-                        await LiveActivityManager.update(
-                            stage: "AI 正在识图中...",
-                            sourceLabel: "AI 识图",
-                            merchant: "正在发送原图深度识别..."
-                        )
-                        do {
-                            aiResult = try await AIFallbackService.parseBillImage(
-                                base64: imageBase64,
-                                fallbackText: rawText,
-                                availableCategories: allCategories,
-                                preferredSource: preferredSource,
-                                timeout: 15
-                            )
-                        } catch {
-                            let trimmedOCR = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
-                            guard !trimmedOCR.isEmpty else { throw error }
-                            await LiveActivityManager.update(
-                                stage: "AI 正在重解析...",
-                                sourceLabel: "AI 识别",
-                                merchant: "识图返回异常，改用 OCR 深度解析..."
-                            )
-                            aiResult = try await AIFallbackService.parseBillText(
-                                trimmedOCR,
-                                availableCategories: allCategories,
-                                preferredSource: preferredSource,
-                                timeout: 6
-                            )
-                        }
-                    }
+                    // Send ONE single direct Image + OCR request so the AI gets the full iOS background budget
+                    // instead of wasting seconds on a separate text-only request first.
+                    await LiveActivityManager.update(
+                        stage: "AI 正在识图中...",
+                        sourceLabel: "AI 识图",
+                        merchant: "正在识别账单截图..."
+                    )
+                    aiResult = try await AIFallbackService.parseBillImage(
+                        base64: imageBase64,
+                        fallbackText: String(rawText.prefix(2000)),
+                        availableCategories: allCategories,
+                        preferredSource: preferredSource,
+                        timeout: 24
+                    )
                 } else {
                     aiResult = try await AIFallbackService.parseBillText(
                         rawText,
@@ -702,10 +695,54 @@ enum BillDetailEnricher {
             "下架", "商品下架", "已下架", "售罄", "已售罄", "已签收", "待签收",
             "待发货", "待收货", "待评价", "已发货", "已完成", "直播中", "退货宝",
             "极速退款", "申请售后", "闲鱼转卖", "为你推荐更多同款", "去看看", "价格明细",
-            "订单信息", "订单保障", "复制", "明细", "确认收货", "再次购买"
+            "订单信息", "订单保障", "复制", "明细", "确认收货", "再次购买",
+            "费用", "商品费用", "专属权益", "打包费", "配送费", "免配送费", "不支持7天无理由退货",
+            "订单完成", "包装费", "商品总额", "商品优惠", "优惠券", "配送信息", "再来一单", "联系客服"
         ]
         if statusJunk.contains(t) { return true }
         return false
+    }
+
+    /// Extracts an explicit order-level total ("实付款 / 实付总额 / 实付总价 / 实付金额 / 合计")
+    /// when a local regex accidentally grabbed a smaller per-item "实付" line above it (e.g. ¥14.75 vs ¥42.2).
+    static func bestOrderTotal(rawText: String, currentAmount: Double) -> Double? {
+        let lines = rawText
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        let labels = ["实付款", "实付总额", "实付总价", "订单实付", "实付金额", "应付总额", "合计"]
+        let amountRegex = try? NSRegularExpression(pattern: #"[¥￥]?\s*([\d,]+(?:\.\d{1,2})?)"#)
+        guard let amountRegex else { return nil }
+
+        var candidates: [Double] = []
+        for idx in 0..<lines.count {
+            let line = lines[idx]
+            guard let matchedLabel = labels.first(where: { line.contains($0) }) else { continue }
+            // Check text after label on same line first, then next line (for OCR column wrapping)
+            let searchChunks: [String]
+            if let r = line.range(of: matchedLabel) {
+                let tail = String(line[r.upperBound...])
+                searchChunks = idx + 1 < lines.count ? [tail, lines[idx + 1]] : [tail]
+            } else {
+                searchChunks = idx + 1 < lines.count ? [line, lines[idx + 1]] : [line]
+            }
+            for chunk in searchChunks {
+                let ns = chunk as NSString
+                if let m = amountRegex.firstMatch(in: chunk, range: NSRange(location: 0, length: ns.length)),
+                   m.numberOfRanges > 1 {
+                    let rawNum = ns.substring(with: m.range(at: 1)).replacingOccurrences(of: ",", with: "")
+                    if let val = Double(rawNum), val > 0, val < 1_000_000 {
+                        candidates.append((val * 100).rounded() / 100)
+                        break
+                    }
+                }
+            }
+        }
+        // Return the largest explicit order-total label amount if strictly larger than the matched per-item amount
+        if let maxTotal = candidates.max(), maxTotal > currentAmount + 0.01 {
+            return maxTotal
+        }
+        return nil
     }
 
     static func bestMerchant(rawText: String, candidateMerchant: String, fallback: String) -> String {
