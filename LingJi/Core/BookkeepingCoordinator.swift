@@ -72,7 +72,7 @@ enum BookkeepingCoordinator {
         var learnedRuleName: String? = nil
 
         let junkMerchants: Set<String> = ["", "优惠", "总优惠", "已优惠", "共优惠", "商品优惠", "配送费优惠", "订单截图", "订单已完成", "价格明细", "未分类", "其他", "购物", "餐饮", "外卖"]
-        let matchedCandidate: ParsedBillCandidate? = {
+        func localRuleFallback() -> ParsedBillCandidate? {
             guard var regexHit = RuleEngine.match(text: rawText, rules: rules, preferredSource: preferredSource) else {
                 return nil
             }
@@ -95,102 +95,131 @@ enum BookkeepingCoordinator {
                     note: regexHit.note
                 )
             }
-            // Quality gate: if a local hit produced a junk/empty merchant, fall back to AI to re-learn the rule
+            // Quality gate: reject junk/empty merchant results so bad local rules are never silently committed
             let trimmedMerchant = regexHit.merchant.trimmingCharacters(in: .whitespacesAndNewlines)
             if regexHit.amount <= 0 || junkMerchants.contains(trimmedMerchant) || BillDetailEnricher.isGarbage(trimmedMerchant) {
                 return nil
             }
             return regexHit
-        }()
+        }
 
-        if let regexHit = matchedCandidate {
-            candidate = regexHit
-        } else {
-            let allCategories = CategoryMeta.allSubcategoryNames(for: .expense) + CategoryMeta.allSubcategoryNames(for: .income)
-            let aiResult: AIFallbackResult
-            do {
-                let hasGoodOCR = rawText.trimmingCharacters(in: .whitespacesAndNewlines).count >= 12
-                if preferFastTextAI && hasGoodOCR {
-                    // Background fast path: send compact OCR text (~1-2 KB) only, with no regex generation.
-                    // Do NOT fall back to heavy Vision inside iOS's ~25s background window; if it times out,
-                    // let ParseBillImageIntent keep the staged image so opening the app finishes it reliably.
-                    aiResult = try await AIFallbackService.parseBillTextFast(
+        func isNetworkOrTimeoutError(_ error: Error) -> Bool {
+            let ns = error as NSError
+            if ns.domain == NSURLErrorDomain {
+                let netCodes: Set<Int> = [
+                    NSURLErrorTimedOut,
+                    NSURLErrorNotConnectedToInternet,
+                    NSURLErrorNetworkConnectionLost,
+                    NSURLErrorCannotFindHost,
+                    NSURLErrorCannotConnectToHost,
+                    NSURLErrorDNSLookupFailed,
+                    NSURLErrorDataNotAllowed,
+                    NSURLErrorInternationalRoamingOff
+                ]
+                if netCodes.contains(ns.code) { return true }
+            }
+            let lower = error.localizedDescription.lowercased()
+            return lower.contains("timeout") || lower.contains("timed out") || lower.contains("超时")
+                || lower.contains("offline") || lower.contains("not connected") || lower.contains("无网络")
+                || lower.contains("网络") || lower.contains("connection")
+        }
+
+        // AI-first strategy: whenever network & AI are reachable, always prefer AI for higher accuracy
+        // and richer 2-level categorization / colloquial notes.
+        // Fall back to locally saved AI-learned rules only when offline, poor network, or AI times out / fails.
+        let allCategories = CategoryMeta.allSubcategoryNames(for: .expense) + CategoryMeta.allSubcategoryNames(for: .income)
+        var aiResultOpt: AIFallbackResult? = nil
+        var aiErrorOpt: Error? = nil
+
+        do {
+            let hasGoodOCR = rawText.trimmingCharacters(in: .whitespacesAndNewlines).count >= 12
+            if preferFastTextAI && hasGoodOCR {
+                // Background fast path: send compact OCR text (~1-2 KB) only, with no regex generation.
+                // Do NOT fall back to heavy Vision inside iOS's ~25s background window; on timeout/offline,
+                // fall back to local learned rules first (or keep staged image if no rule matches).
+                let aiRes = try await AIFallbackService.parseBillTextFast(
+                    String(rawText.prefix(2000)),
+                    availableCategories: allCategories,
+                    preferredSource: preferredSource,
+                    timeout: 20
+                )
+                aiResultOpt = aiRes
+                PendingRuleLearnStore.enqueue(
+                    rawText: String(rawText.prefix(2200)),
+                    sourceRaw: (preferredSource ?? .bill).rawValue,
+                    amount: aiRes.candidate.amount,
+                    directionRaw: aiRes.candidate.direction.rawValue,
+                    platform: aiRes.candidate.platform,
+                    category: aiRes.candidate.category,
+                    merchant: aiRes.candidate.merchant
+                )
+            } else if hasGoodOCR {
+                // Foreground AI-first path: try fast OCR text JSON first, then enqueue full-field regex learning.
+                // On network/timeout failure, skip slow Vision retry and fall back directly to local learned rules.
+                do {
+                    let aiRes = try await AIFallbackService.parseBillTextFast(
                         String(rawText.prefix(2000)),
                         availableCategories: allCategories,
                         preferredSource: preferredSource,
-                        timeout: 20
+                        timeout: 30
                     )
+                    aiResultOpt = aiRes
                     PendingRuleLearnStore.enqueue(
                         rawText: String(rawText.prefix(2200)),
                         sourceRaw: (preferredSource ?? .bill).rawValue,
-                        amount: aiResult.candidate.amount,
-                        directionRaw: aiResult.candidate.direction.rawValue,
-                        platform: aiResult.candidate.platform,
-                        category: aiResult.candidate.category,
-                        merchant: aiResult.candidate.merchant
+                        amount: aiRes.candidate.amount,
+                        directionRaw: aiRes.candidate.direction.rawValue,
+                        platform: aiRes.candidate.platform,
+                        category: aiRes.candidate.category,
+                        merchant: aiRes.candidate.merchant
                     )
-                } else if hasGoodOCR {
-                    // Foreground fast-first path: get the bill recorded quickly via OCR text JSON first,
-                    // then enqueue full-field regex learning in PendingRuleLearnStore.
-                    // Only fall back to Vision if fast text parsing fails.
-                    do {
-                        aiResult = try await AIFallbackService.parseBillTextFast(
-                            String(rawText.prefix(2000)),
+                } catch {
+                    if isNetworkOrTimeoutError(error) {
+                        throw error
+                    }
+                    if let imageBase64, !imageBase64.isEmpty {
+                        aiResultOpt = try await AIFallbackService.parseBillImage(
+                            base64: imageBase64,
+                            fallbackText: String(rawText.prefix(2000)),
                             availableCategories: allCategories,
                             preferredSource: preferredSource,
-                            timeout: 35
+                            timeout: 45
                         )
-                        PendingRuleLearnStore.enqueue(
-                            rawText: String(rawText.prefix(2200)),
-                            sourceRaw: (preferredSource ?? .bill).rawValue,
-                            amount: aiResult.candidate.amount,
-                            directionRaw: aiResult.candidate.direction.rawValue,
-                            platform: aiResult.candidate.platform,
-                            category: aiResult.candidate.category,
-                            merchant: aiResult.candidate.merchant
+                    } else {
+                        aiResultOpt = try await AIFallbackService.parseBillText(
+                            String(rawText.prefix(2200)),
+                            availableCategories: allCategories,
+                            preferredSource: preferredSource,
+                            timeout: 45
                         )
-                    } catch {
-                        if let imageBase64, !imageBase64.isEmpty {
-                            aiResult = try await AIFallbackService.parseBillImage(
-                                base64: imageBase64,
-                                fallbackText: String(rawText.prefix(2000)),
-                                availableCategories: allCategories,
-                                preferredSource: preferredSource,
-                                timeout: 60
-                            )
-                        } else {
-                            aiResult = try await AIFallbackService.parseBillText(
-                                String(rawText.prefix(2200)),
-                                availableCategories: allCategories,
-                                preferredSource: preferredSource,
-                                timeout: 60
-                            )
-                        }
                     }
-                } else if let imageBase64, !imageBase64.isEmpty {
-                    aiResult = try await AIFallbackService.parseBillImage(
-                        base64: imageBase64,
-                        fallbackText: String(rawText.prefix(2000)),
-                        availableCategories: allCategories,
-                        preferredSource: preferredSource,
-                        timeout: 60
-                    )
-                } else {
-                    aiResult = try await AIFallbackService.parseBillText(
-                        rawText,
-                        availableCategories: allCategories,
-                        preferredSource: preferredSource,
-                        timeout: 60
-                    )
                 }
-            } catch {
-                await LiveActivityManager.fail(message: error.localizedDescription)
-                throw error
+            } else if let imageBase64, !imageBase64.isEmpty {
+                aiResultOpt = try await AIFallbackService.parseBillImage(
+                    base64: imageBase64,
+                    fallbackText: String(rawText.prefix(2000)),
+                    availableCategories: allCategories,
+                    preferredSource: preferredSource,
+                    timeout: 50
+                )
+            } else {
+                aiResultOpt = try await AIFallbackService.parseBillText(
+                    rawText,
+                    availableCategories: allCategories,
+                    preferredSource: preferredSource,
+                    timeout: 50
+                )
             }
+        } catch {
+            aiErrorOpt = error
+        }
+
+        if let aiResult = aiResultOpt {
             candidate = aiResult.candidate
             usedAI = true
 
             // Automatically validate & save the AI-generated regex rule to SwiftData (iCloud synced)
+            // so future offline / timeout scenarios have up-to-date local fallback rules.
             if let suggested = aiResult.suggestedRule {
                 learnedRuleName = validateAndSaveSuggestedRule(
                     suggested,
@@ -201,6 +230,14 @@ enum BookkeepingCoordinator {
                     context: context
                 )
             }
+        } else if let fallbackHit = localRuleFallback() {
+            // AI failed (no network / poor connection / timeout / error) -> fall back to local AI-learned rule
+            candidate = fallbackHit
+            usedAI = false
+        } else {
+            let err = aiErrorOpt ?? NSError(domain: "LingJi", code: -1, userInfo: [NSLocalizedDescriptionKey: "识别超时或未匹配到本地规则"])
+            await LiveActivityManager.fail(message: err.localizedDescription)
+            throw err
         }
 
         let preDetectedCurrency = ExchangeRateService.detectCurrency(in: candidate.rawText)
