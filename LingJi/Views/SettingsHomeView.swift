@@ -11,9 +11,8 @@ struct SettingsHomeView: View {
 
     @State private var aiEnabled = AISettings.isEnabled
     @State private var baseURL = AISettings.baseURL
-    @State private var apiKey = AISettings.apiKey
+    @State private var apiKey = ""
     @State private var modelName = AISettings.model
-    @State private var showKey = false
     @State private var savedBanner = false
     @State private var isTesting = false
     @State private var testStatusMessage = ""
@@ -123,7 +122,7 @@ struct SettingsHomeView: View {
                                 Text("API 地址（OpenAI 兼容 Base URL）")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
-                                TextField("https://api.openai.com/v1", text: $baseURL)
+                                TextField(AISettings.defaultBaseURL, text: $baseURL)
                                     .font(.system(.footnote, design: .monospaced))
                                     .textInputAutocapitalization(.never)
                                     .autocorrectionDisabled()
@@ -134,30 +133,16 @@ struct SettingsHomeView: View {
                             rowDivider
 
                             VStack(alignment: .leading, spacing: 5) {
-                                Text("API Key（安全存储于系统 Keychain）")
+                                Text("API Key（已加密保存，不可查看明文）")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
-                                HStack {
-                                    if showKey {
-                                        TextField("sk-...", text: $apiKey)
-                                            .font(.system(.footnote, design: .monospaced))
-                                            .textInputAutocapitalization(.never)
-                                            .autocorrectionDisabled()
-                                    } else {
-                                        SecureField("sk-...", text: $apiKey)
-                                            .font(.system(.footnote, design: .monospaced))
-                                            .textInputAutocapitalization(.never)
-                                            .autocorrectionDisabled()
-                                    }
-                                    Button {
-                                        showKey.toggle()
-                                    } label: {
-                                        Image(systemName: showKey ? "eye.slash" : "eye")
-                                            .foregroundStyle(.secondary)
-                                            .frame(width: 28, height: 28)
-                                    }
-                                    .buttonStyle(.plain)
-                                }
+                                SecureField(
+                                    AISettings.hasCustomAPIKey ? "已加密保存自定义 Key（留空保持不变）" : "已内置加密默认 Key（可输入覆盖）",
+                                    text: $apiKey
+                                )
+                                .font(.system(.footnote, design: .monospaced))
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
                             }
                             .padding(.horizontal, 16)
                             .padding(.vertical, 11)
@@ -168,7 +153,7 @@ struct SettingsHomeView: View {
                                 Text("模型名称")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
-                                TextField("gemini-3.5-flash-lite", text: $modelName)
+                                TextField(AISettings.defaultModel, text: $modelName)
                                     .font(.system(.footnote, design: .monospaced))
                                     .textInputAutocapitalization(.never)
                                     .autocorrectionDisabled()
@@ -200,9 +185,15 @@ struct SettingsHomeView: View {
 
                                     Button {
                                         AISettings.isEnabled = aiEnabled
-                                        AISettings.baseURL = baseURL
-                                        AISettings.apiKey = apiKey
-                                        AISettings.model = modelName.isEmpty ? "gemini-3.5-flash-lite" : modelName
+                                        let trimmedURL = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+                                        AISettings.baseURL = trimmedURL.isEmpty ? AISettings.defaultBaseURL : trimmedURL
+                                        let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+                                        if !trimmedKey.isEmpty {
+                                            AISettings.customAPIKey = trimmedKey
+                                            apiKey = ""
+                                        }
+                                        let trimmedModel = modelName.trimmingCharacters(in: .whitespacesAndNewlines)
+                                        AISettings.model = trimmedModel.isEmpty ? AISettings.defaultModel : trimmedModel
                                         savedBanner = true
                                         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
                                             savedBanner = false
@@ -678,7 +669,7 @@ struct SettingsHomeView: View {
     private func refreshLocalAISettingsState() {
         aiEnabled = AISettings.isEnabled
         baseURL = AISettings.baseURL
-        apiKey = AISettings.apiKey
+        apiKey = ""
         modelName = AISettings.model
     }
 
@@ -686,7 +677,8 @@ struct SettingsHomeView: View {
         isTesting = true
         testStatusMessage = ""
         let url = baseURL
-        let key = apiKey
+        let trimmed = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        let key = trimmed.isEmpty ? AISettings.apiKey : trimmed
         let model = modelName
         Task {
             let result = await AIFallbackService.testConnection(baseURL: url, apiKey: key, model: model)

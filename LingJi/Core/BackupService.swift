@@ -204,7 +204,7 @@ enum BackupService {
                 isEnabled: AISettings.isEnabled,
                 baseURL: AISettings.baseURL,
                 model: AISettings.model,
-                apiKey: AISettings.apiKey
+                apiKey: AISettings.customAPIKey
             ),
             billingMonthStartDay: max(1, min(28, UserDefaults.standard.integer(forKey: "billing_month_start_day") == 0 ? 1 : UserDefaults.standard.integer(forKey: "billing_month_start_day"))),
             monthlyTotalBudget: UserDefaults.standard.double(forKey: "monthly_total_budget")
@@ -404,7 +404,7 @@ enum BackupService {
         AISettings.baseURL = payload.aiSettings.baseURL
         AISettings.model = payload.aiSettings.model
         if !payload.aiSettings.apiKey.isEmpty {
-            AISettings.apiKey = payload.aiSettings.apiKey
+            AISettings.customAPIKey = payload.aiSettings.apiKey
         }
 
         // 7. Billing period & monthly budget
