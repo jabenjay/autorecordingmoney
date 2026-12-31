@@ -217,6 +217,20 @@ enum BookkeepingCoordinator {
             learned.hitCount += 1
             learned.updatedAt = Date()
         }
+        let usedLearnedRule = merchantRules.contains(where: {
+            $0.direction == candidate.direction &&
+            !$0.merchantKeyword.isEmpty &&
+            candidate.merchant.localizedCaseInsensitiveContains($0.merchantKeyword)
+        })
+        if !usedLearnedRule {
+            let previewMerchant = BillDetailEnricher.bestMerchant(rawText: candidate.rawText, candidateMerchant: candidate.merchant, fallback: resolvedCategory)
+            resolvedCategory = BillDetailEnricher.inferCategory(
+                merchant: previewMerchant,
+                rawText: candidate.rawText,
+                currentCategory: resolvedCategory,
+                direction: candidate.direction
+            )
+        }
         let matchedAccount = AccountMatcher.matchAccount(for: candidate, in: accounts)
 
         // Dedup check: 1) exact orderNo, 2) 5-minute same amount + direction + account
@@ -745,6 +759,32 @@ enum BillDetailEnricher {
         return nil
     }
 
+    /// Infers a sensible category (e.g. 外卖 / 咖啡奶茶 / 餐饮 / 买菜生鲜 / 交通) when the rule/AI
+    /// only returned a generic fallback like 未分类 / 购物 / 其他.
+    static func inferCategory(merchant: String, rawText: String, currentCategory: String, direction: BillDirection) -> String {
+        guard direction == .expense else { return currentCategory }
+        let generic: Set<String> = ["", "未分类", "购物", "其他", "其他支出"]
+        guard generic.contains(currentCategory) else { return currentCategory }
+
+        let hay = "\(merchant) \(rawText)".lowercased()
+        if ["奶茶", "咖啡", "瑞幸", "星巴克", "霸王茶姬", "喜茶", "奈雪", "爷爷不泡茶", "茉莉奶白", "蜜雪冰城", "库迪", "manner", "茶百道", "古茗", "沪上阿姨"].contains(where: { hay.contains($0) }) {
+            return "咖啡奶茶"
+        }
+        if ["打赏骑士", "联系骑士", "骑手", "蜂鸟准时达", "超20分钟免单", "淘宝闪购", "外卖", "美团外卖", "饿了么", "闪购"].contains(where: { hay.contains($0) }) {
+            return "外卖"
+        }
+        if ["牛肉汤", "拉面", "拌面", "米粉", "螺蛳粉", "炒饭", "盖浇饭", "饺子", "火锅", "烤肉", "烧烤", "汉堡", "赛百味", "麦当劳", "肯德基", "食堂", "包子", "餐厅", "饭店", "小炒", "麻辣烫", "炸鸡", "啤酒", "精酿"].contains(where: { hay.contains($0) }) {
+            return "餐饮"
+        }
+        if ["盒马", "叮咚买菜", "山姆", "小象超市", "买菜", "生鲜", "菜市场", "便利店", "全家", "罗森", "7-eleven"].contains(where: { hay.contains($0) }) {
+            return "买菜生鲜"
+        }
+        if ["滴滴", "高德打车", "12306", "火车票", "高铁", "地铁", "公交", "停车费", "加油站", "哈啰"].contains(where: { hay.contains($0) }) {
+            return "交通"
+        }
+        return currentCategory
+    }
+
     static func bestMerchant(rawText: String, candidateMerchant: String, fallback: String) -> String {
         let lines = rawText
             .replacingOccurrences(of: "\r\n", with: "\n")
@@ -767,14 +807,26 @@ enum BillDetailEnricher {
             return cleanedCandidate
         }
 
-        // 2b. On Flash-Buy / takeaway order pages ("闪购 牛源味淮南牛肉汤(...) >") extract the shop name
-        if let sgLine = lines.first(where: { $0.hasPrefix("闪购") && $0.count > 3 }) {
-            let trimmed = sgLine
-                .replacingOccurrences(of: #"^闪购\s*"#, with: "", options: .regularExpression)
-                .replacingOccurrences(of: #"\s*>\s*$"#, with: "", options: .regularExpression)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            if !isGarbage(trimmed) && trimmed.count >= 2 {
-                return trimmed
+        // 2b. On Flash-Buy / takeaway order pages ("闪购 牛源味淮南牛肉汤(...) >" — same line OR split across 2 lines by Vision OCR)
+        let shopBadges = ["淘宝闪购", "闪购", "美团外卖", "饿了么", "京东秒送", "京东外卖"]
+        for (idx, line) in lines.enumerated() {
+            if let badge = shopBadges.first(where: { line.hasPrefix($0) }) {
+                let sameLine = line
+                    .dropFirst(badge.count)
+                    .replacingOccurrences(of: #"^[:：\s]+"#, with: "", options: .regularExpression)
+                    .replacingOccurrences(of: #"\s*>\s*$"#, with: "", options: .regularExpression)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if !isGarbage(sameLine) && sameLine.count >= 2 {
+                    return sameLine
+                }
+                if idx + 1 < lines.count {
+                    let next = lines[idx + 1]
+                        .replacingOccurrences(of: #"\s*>\s*$"#, with: "", options: .regularExpression)
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !isGarbage(next) && next.count >= 2 && next.count <= 32 {
+                        return next
+                    }
+                }
             }
         }
 
@@ -1221,6 +1273,17 @@ enum BillDetailEnricher {
                 let v = valueAfterLabel(["商户全称", "收款方全称", "商家全称"], in: line, nextLine: nextLine)
                 if !v.isEmpty && !isGarbage(v) && v.count <= 80 {
                     meta.fullMerchantName = v
+                }
+            }
+        }
+        // Two-column Vision OCR fallback: when "订单号" appears in a different column from its value
+        // (e.g. "订单号" followed by "订单信息", while "8081240390196430167 复制" sits elsewhere),
+        // grab the standalone 15-32 digit order ID.
+        if meta.orderNo.isEmpty && (rawText.contains("订单号") || rawText.contains("订单编号")) {
+            if let longNumRe = try? NSRegularExpression(pattern: #"(?<!\d)(\d{15,32})(?!\d)"#) {
+                let ns = rawText as NSString
+                if let m = longNumRe.firstMatch(in: rawText, range: NSRange(location: 0, length: ns.length)) {
+                    meta.orderNo = ns.substring(with: m.range(at: 1))
                 }
             }
         }

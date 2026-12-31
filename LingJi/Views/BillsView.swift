@@ -492,6 +492,11 @@ struct BillsView: View {
 
     private func billRow(_ bill: BillRecord) -> some View {
         let meta = CategoryMeta.meta(for: bill.category, direction: bill.direction)
+        let genericTitles: Set<String> = ["购物", "餐饮", "外卖", "未分类", "其他", "其他支出", "订单截图", "费用", "总额", "小计", "赠送"]
+        let displayNote = (!bill.note.isEmpty && !bill.note.contains("账单详情(") && !bill.note.contains("支付成功页") && !bill.note.contains("通知")) ? bill.note : ""
+        let promotedNote = (genericTitles.contains(bill.merchant) && !displayNote.isEmpty) ? displayNote : nil
+        let primaryTitle = promotedNote ?? bill.merchant
+        let showSecondaryNote = (promotedNote == nil && !displayNote.isEmpty)
         return HStack(spacing: 12) {
             Image(systemName: meta.sfSymbol)
                 .font(.system(size: 16, weight: .semibold))
@@ -502,8 +507,8 @@ struct BillsView: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text(bill.merchant)
-                        .font(.subheadline.weight(.semibold))
+                    Text(primaryTitle)
+                        .font(promotedNote != nil ? .system(size: 13.5, weight: .semibold) : .subheadline.weight(.semibold))
                         .lineLimit(1)
                     if bill.accountId == nil && RecordingMode.current != .expenseOnly {
                         Text("待选账户")
@@ -566,8 +571,8 @@ struct BillsView: View {
                         }
                     }
                 }
-                if !bill.note.isEmpty && !bill.note.contains("账单详情(") && !bill.note.contains("支付成功页") && !bill.note.contains("通知") {
-                    Text(bill.note)
+                if showSecondaryNote {
+                    Text(displayNote)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
