@@ -508,17 +508,8 @@ struct BillsView: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(primaryTitle)
-                        .font(promotedNote != nil ? .system(size: 13.5, weight: .semibold) : .subheadline.weight(.semibold))
+                        .font(.system(size: 13.5, weight: .semibold))
                         .lineLimit(1)
-                    if bill.accountId == nil && RecordingMode.current != .expenseOnly {
-                        Text("待选账户")
-                            .font(.system(size: 10, weight: .semibold))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color.orange.opacity(0.16))
-                            .foregroundStyle(.orange)
-                            .clipShape(Capsule())
-                    }
                     if bill.isRefunded {
                         Text("已退款")
                             .font(.system(size: 10, weight: .semibold))
@@ -577,10 +568,20 @@ struct BillsView: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
-                Text("\(bill.category) · \(bill.accountNameSnapshot)\(bill.cardTail.isEmpty ? "" : " ••\(bill.cardTail)") · \(bill.date.formatted(date: .omitted, time: .shortened))")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
+                let isPendingAccount = bill.accountId == nil && RecordingMode.current != .expenseOnly && bill.accountNameSnapshot == "待选账户"
+                let accountLabel = bill.accountNameSnapshot + (bill.cardTail.isEmpty ? "" : " ••\(bill.cardTail)")
+                let timeLabel = bill.date.formatted(date: .omitted, time: .shortened)
+                HStack(spacing: 0) {
+                    Text("\(bill.category) · ")
+                        .foregroundStyle(.tertiary)
+                    Text(accountLabel)
+                        .foregroundStyle(isPendingAccount ? AnyShapeStyle(Color.orange) : AnyShapeStyle(.tertiary))
+                        .fontWeight(isPendingAccount ? .medium : .regular)
+                    Text(" · \(timeLabel)")
+                        .foregroundStyle(.tertiary)
+                }
+                .font(.caption2)
+                .lineLimit(1)
             }
 
             Spacer()
