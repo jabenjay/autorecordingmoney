@@ -18,12 +18,13 @@ enum BookkeepingCoordinator {
     }
 
     static func processCGImage(_ cgImage: CGImage, context: ModelContext) async throws -> RecordingResult {
+        await LiveActivityManager.start(stage: "OCR 识别中", sourceLabel: "截图")
         let ocrText = try await OCRService.recognizeText(from: cgImage)
         return try await processText(ocrText, preferredSource: .bill, context: context)
     }
 
     static func processBase64Image(_ base64: String, context: ModelContext) async throws -> RecordingResult {
-        LiveActivityManager.start(stage: "OCR 识别中", sourceLabel: "截图")
+        await LiveActivityManager.start(stage: "OCR 识别中", sourceLabel: "截图")
         let ocrText = try await OCRService.recognizeText(fromBase64: base64)
         return try await processText(ocrText, preferredSource: .bill, context: context)
     }
@@ -37,12 +38,23 @@ enum BookkeepingCoordinator {
         if let regexHit = RuleEngine.match(text: rawText, rules: rules, preferredSource: preferredSource) {
             candidate = regexHit
         } else {
-            let allCategories = (CategoryMeta.expense + CategoryMeta.income).map { $0.name }
-            let aiResult = try await AIFallbackService.parseBillText(
-                rawText,
-                availableCategories: allCategories,
-                preferredSource: preferredSource
+            await LiveActivityManager.update(
+                stage: "AI 正在识别中...",
+                sourceLabel: "AI 识别",
+                merchant: "正在深度解析账单内容，请稍候"
             )
+            let allCategories = (CategoryMeta.expense + CategoryMeta.income).map { $0.name }
+            let aiResult: AIFallbackResult
+            do {
+                aiResult = try await AIFallbackService.parseBillText(
+                    rawText,
+                    availableCategories: allCategories,
+                    preferredSource: preferredSource
+                )
+            } catch {
+                await LiveActivityManager.fail(message: error.localizedDescription)
+                throw error
+            }
             candidate = aiResult.candidate
             usedAI = true
 

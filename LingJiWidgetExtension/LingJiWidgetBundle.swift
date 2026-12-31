@@ -9,11 +9,59 @@ struct LingJiWidgetBundle: WidgetBundle {
     }
 }
 
+/// Pulsing AI sparkle + spinning arc shown in Dynamic Island and Lock Screen Live Activity
+/// while AI fallback recognition is running.
+private struct AIRecognizingIconView: View {
+    var size: CGFloat = 22
+    @State private var isSpinning = false
+    @State private var isPulsing = false
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .stroke(Color.purple.opacity(0.28), lineWidth: max(1.8, size * 0.10))
+
+            Circle()
+                .trim(from: 0, to: 0.34)
+                .stroke(
+                    LinearGradient(
+                        colors: [.cyan, .purple],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    ),
+                    style: StrokeStyle(lineWidth: max(1.8, size * 0.10), lineCap: .round)
+                )
+                .rotationEffect(.degrees(isSpinning ? 360 : 0))
+
+            Image(systemName: "sparkles")
+                .font(.system(size: size * 0.48, weight: .bold))
+                .foregroundStyle(
+                    LinearGradient(
+                        colors: [.purple, .cyan],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .scaleEffect(isPulsing ? 1.12 : 0.88)
+        }
+        .frame(width: size, height: size)
+        .onAppear {
+            withAnimation(.linear(duration: 1.1).repeatForever(autoreverses: false)) {
+                isSpinning = true
+            }
+            withAnimation(.easeInOut(duration: 0.75).repeatForever(autoreverses: true)) {
+                isPulsing = true
+            }
+        }
+    }
+}
+
 /// A compact vector bill + moving pen animation used on the leading side of the
 /// Dynamic Island and Lock Screen Live Activity while a bill is being recorded.
 private struct BillWritingIconView: View {
     let isDone: Bool
     let isIncome: Bool
+    let isAI: Bool
     var size: CGFloat = 22
 
     @State private var strokePhase: CGFloat = 0
@@ -26,9 +74,11 @@ private struct BillWritingIconView: View {
                     .foregroundStyle(isIncome ? .green : .blue)
                     .contentTransition(.symbolEffect(.replace))
                     .transition(.scale.combined(with: .opacity))
+            } else if isAI {
+                AIRecognizingIconView(size: size)
+                    .transition(.scale.combined(with: .opacity))
             } else {
                 ZStack(alignment: .topLeading) {
-                    // Bill / receipt sheet
                     RoundedRectangle(cornerRadius: max(2.5, size * 0.14), style: .continuous)
                         .fill(Color.blue.opacity(0.18))
                         .overlay(
@@ -38,7 +88,6 @@ private struct BillWritingIconView: View {
                         .frame(width: size * 0.72, height: size * 0.88)
                         .offset(x: size * 0.02, y: size * 0.06)
 
-                    // Bill text lines being filled in
                     VStack(alignment: .leading, spacing: max(1.8, size * 0.10)) {
                         Capsule()
                             .fill(Color.blue.opacity(0.85))
@@ -52,7 +101,6 @@ private struct BillWritingIconView: View {
                     }
                     .offset(x: size * 0.16, y: size * 0.26)
 
-                    // Tilted pen sweeping across the bill lines
                     Image(systemName: "pencil")
                         .font(.system(size: size * 0.56, weight: .bold))
                         .foregroundStyle(Color.cyan)
@@ -69,12 +117,37 @@ private struct BillWritingIconView: View {
         }
         .frame(width: size, height: size)
         .animation(.spring(response: 0.32, dampingFraction: 0.72), value: isDone)
+        .animation(.spring(response: 0.32, dampingFraction: 0.78), value: isAI)
         .onAppear {
-            guard !isDone else { return }
+            guard !isDone && !isAI else { return }
             strokePhase = 0
-            withAnimation(.easeInOut(duration: 0.42).repeatCount(4, autoreverses: true)) {
+            withAnimation(.easeInOut(duration: 0.45).repeatForever(autoreverses: true)) {
                 strokePhase = 1
             }
+        }
+    }
+}
+
+private struct AnimatedDotsView: View {
+    @State private var active = false
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(0..<3, id: \.self) { idx in
+                Circle()
+                    .fill(Color.purple.opacity(active ? 0.95 : 0.25))
+                    .frame(width: 5, height: 5)
+                    .scaleEffect(active ? 1.15 : 0.75)
+                    .animation(
+                        .easeInOut(duration: 0.55)
+                            .repeatForever(autoreverses: true)
+                            .delay(Double(idx) * 0.16),
+                        value: active
+                    )
+            }
+        }
+        .onAppear {
+            active = true
         }
     }
 }
@@ -83,12 +156,13 @@ struct BookkeepingLiveActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: BookkeepingActivityAttributes.self) { context in
             let isDone = !context.state.amountText.isEmpty
+            let isAI = !isDone && context.state.stage.contains("AI")
             HStack(spacing: 10) {
-                BillWritingIconView(isDone: isDone, isIncome: context.state.isIncome, size: 26)
+                BillWritingIconView(isDone: isDone, isIncome: context.state.isIncome, isAI: isAI, size: 26)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(context.state.stage)
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(isAI ? .purple : .secondary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
                     Text(context.state.merchant)
@@ -107,19 +181,22 @@ struct BookkeepingLiveActivityWidget: Widget {
                         .minimumScaleFactor(0.7)
                         .fixedSize(horizontal: true, vertical: false)
                         .contentTransition(.numericText())
+                } else if isAI {
+                    AnimatedDotsView()
                 }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
         } dynamicIsland: { context in
             let isDone = !context.state.amountText.isEmpty
+            let isAI = !isDone && context.state.stage.contains("AI")
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     HStack(spacing: 5) {
-                        BillWritingIconView(isDone: isDone, isIncome: context.state.isIncome, size: 20)
-                        Text(context.state.sourceLabel)
+                        BillWritingIconView(isDone: isDone, isIncome: context.state.isIncome, isAI: isAI, size: 20)
+                        Text(isAI ? "AI 识别" : context.state.sourceLabel)
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.blue)
+                            .foregroundStyle(isAI ? .purple : .blue)
                             .lineLimit(1)
                             .minimumScaleFactor(0.75)
                             .fixedSize(horizontal: true, vertical: false)
@@ -134,6 +211,8 @@ struct BookkeepingLiveActivityWidget: Widget {
                             .minimumScaleFactor(0.72)
                             .fixedSize(horizontal: true, vertical: false)
                             .contentTransition(.numericText())
+                    } else if isAI {
+                        AnimatedDotsView()
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
@@ -153,23 +232,24 @@ struct BookkeepingLiveActivityWidget: Widget {
                         } else {
                             Text(context.state.stage)
                                 .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(isAI ? .purple : .secondary)
                                 .lineLimit(2)
                                 .minimumScaleFactor(0.75)
                         }
                     }
                 }
             } compactLeading: {
-                BillWritingIconView(isDone: isDone, isIncome: context.state.isIncome, size: 20)
+                BillWritingIconView(isDone: isDone, isIncome: context.state.isIncome, isAI: isAI, size: 20)
             } compactTrailing: {
-                Text(isDone ? context.state.amountText : "记录中")
+                Text(isDone ? context.state.amountText : (isAI ? "AI识别" : "记录中"))
                     .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(isAI ? .purple : .primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
                     .fixedSize(horizontal: true, vertical: false)
                     .contentTransition(.numericText())
             } minimal: {
-                BillWritingIconView(isDone: isDone, isIncome: context.state.isIncome, size: 18)
+                BillWritingIconView(isDone: isDone, isIncome: context.state.isIncome, isAI: isAI, size: 18)
             }
         }
     }

@@ -10,61 +10,53 @@ enum LiveActivityManager {
     private static var currentActivity: Activity<BookkeepingActivityAttributes>?
     #endif
 
-    /// Detects whether the current iPhone has a Dynamic Island (iPhone 14 Pro / 15 / 16 / 17 series).
-    /// Uses active window safeAreaInsets first (>= 59pt), with a hardware model fallback for background Shortcut runs.
-    static var hasDynamicIsland: Bool {
-        if let window = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .flatMap({ $0.windows })
-            .first(where: { $0.isKeyWindow }) ?? UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .flatMap({ $0.windows })
-            .first {
-            if window.safeAreaInsets.top >= 59 {
-                return true
-            }
-        }
-        var systemInfo = utsname()
-        uname(&systemInfo)
-        let model = withUnsafePointer(to: &systemInfo.machine) {
-            $0.withMemoryRebound(to: CChar.self, capacity: 1) { String(cString: $0) }
-        }
-        // Dynamic Island identifiers: iPhone15,2 / 15,3 (14 Pro/Max), iPhone15,4 / 15,5 (15/Plus), iPhone16,* (15 Pro/Max), iPhone17,* (16 series), iPhone18,*+ (17+)
-        if model.hasPrefix("iPhone") {
-            let parts = model.dropFirst(6).split(separator: ",")
-            if let major = parts.first.flatMap({ Int($0) }),
-               let minor = parts.dropFirst().first.flatMap({ Int($0) }) {
-                if major >= 16 { return true }
-                if major == 15 && minor >= 2 { return true }
-            }
-        }
-        return false
-    }
-
+    /// Checks whether Live Activities are enabled in system settings.
+    /// (Works on both Dynamic Island iPhones and notched iPhones like iPhone 12 via Lock Screen Live Activities.)
     static var shouldUseDynamicIsland: Bool {
         #if canImport(ActivityKit)
-        return hasDynamicIsland && ActivityAuthorizationInfo().areActivitiesEnabled
+        return ActivityAuthorizationInfo().areActivitiesEnabled
         #else
         return false
         #endif
     }
 
-    static func start(stage: String, sourceLabel: String) {
+    static func start(stage: String, sourceLabel: String, merchant: String = "正在解析账单...") {
         #if canImport(ActivityKit)
         guard shouldUseDynamicIsland else { return }
         let state = BookkeepingActivityAttributes.ContentState(
             stage: stage,
-            merchant: "正在解析账单...",
+            merchant: merchant,
             amountText: "",
             isIncome: false,
             sourceLabel: sourceLabel,
             learnedRuleName: nil
         )
         let attrs = BookkeepingActivityAttributes(startedAt: Date())
-        let content = ActivityContent(state: state, staleDate: Date().addingTimeInterval(30))
+        let content = ActivityContent(state: state, staleDate: Date().addingTimeInterval(120))
         if let existing = currentActivity {
             Task { await existing.update(content) }
         } else {
+            currentActivity = try? Activity.request(attributes: attrs, content: content, pushType: nil)
+        }
+        #endif
+    }
+
+    static func update(stage: String, sourceLabel: String, merchant: String) {
+        #if canImport(ActivityKit)
+        guard shouldUseDynamicIsland else { return }
+        let state = BookkeepingActivityAttributes.ContentState(
+            stage: stage,
+            merchant: merchant,
+            amountText: "",
+            isIncome: false,
+            sourceLabel: sourceLabel,
+            learnedRuleName: nil
+        )
+        let content = ActivityContent(state: state, staleDate: Date().addingTimeInterval(120))
+        if let existing = currentActivity {
+            Task { await existing.update(content) }
+        } else {
+            let attrs = BookkeepingActivityAttributes(startedAt: Date())
             currentActivity = try? Activity.request(attributes: attrs, content: content, pushType: nil)
         }
         #endif

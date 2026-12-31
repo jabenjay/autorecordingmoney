@@ -323,6 +323,7 @@ struct AccountEditorSheet: View {
     @State private var isDefault: Bool
     @State private var showingDeleteConfirm = false
     @State private var showingPlatformPicker = false
+    @FocusState private var isBalanceFocused: Bool
 
     init(existing: Account?, allAccounts: [Account], prefill: SuggestedAccount? = nil, onSaved: ((Account) -> Void)? = nil) {
         self.existing = existing
@@ -474,6 +475,7 @@ struct AccountEditorSheet: View {
                                     .font(.subheadline)
                                     .keyboardType(.numbersAndPunctuation)
                                     .multilineTextAlignment(.trailing)
+                                    .focused($isBalanceFocused)
                             }
                             .padding(.horizontal, 16)
                             .padding(.vertical, 13)
@@ -623,6 +625,9 @@ struct AccountEditorSheet: View {
                     isDefault = existing.isDefault
                 } else if let prefill {
                     if name.isEmpty { name = prefill.name }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        isBalanceFocused = true
+                    }
                     if tail.isEmpty { tail = prefill.tail }
                     if bankKeyword.isEmpty { bankKeyword = prefill.bankKeyword }
                     type = prefill.type
