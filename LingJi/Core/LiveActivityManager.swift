@@ -32,7 +32,7 @@ enum LiveActivityManager {
             learnedRuleName: nil
         )
         let attrs = BookkeepingActivityAttributes(startedAt: Date())
-        let content = ActivityContent(state: state, staleDate: Date().addingTimeInterval(120))
+        let content = ActivityContent(state: state, staleDate: nil)
         if let existing = currentActivity {
             Task { await existing.update(content) }
         } else {
@@ -52,7 +52,7 @@ enum LiveActivityManager {
             sourceLabel: sourceLabel,
             learnedRuleName: nil
         )
-        let content = ActivityContent(state: state, staleDate: Date().addingTimeInterval(120))
+        let content = ActivityContent(state: state, staleDate: nil)
         if let existing = currentActivity {
             Task { await existing.update(content) }
         } else {
@@ -78,8 +78,8 @@ enum LiveActivityManager {
         let content = ActivityContent(state: state, staleDate: nil)
         Task {
             await activity.update(content)
-            try? await Task.sleep(nanoseconds: 4_000_000_000)
-            await activity.end(content, dismissalPolicy: .default)
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            await activity.end(content, dismissalPolicy: .immediate)
         }
         currentActivity = nil
         return true

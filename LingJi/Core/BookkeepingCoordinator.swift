@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import UIKit
 import SwiftData
 
 struct RecordingResult {
@@ -17,19 +18,38 @@ enum BookkeepingCoordinator {
         return up.isEmpty || up == "CNY" || up == "RMB"
     }
 
+    private static func makeCompactJPEGBASE64(from cgImage: CGImage, maxWidth: CGFloat = 1024, quality: CGFloat = 0.72) -> String? {
+        let uiImage = UIImage(cgImage: cgImage)
+        let size = uiImage.size
+        guard size.width > 0, size.height > 0 else { return nil }
+        let targetSize: CGSize
+        if size.width > maxWidth {
+            let scale = maxWidth / size.width
+            targetSize = CGSize(width: maxWidth, height: size.height * scale)
+        } else {
+            targetSize = size
+        }
+        let renderer = UIGraphicsImageRenderer(size: targetSize)
+        let resized = renderer.image { _ in
+            uiImage.draw(in: CGRect(origin: .zero, size: targetSize))
+        }
+        return resized.jpegData(compressionQuality: quality)?.base64EncodedString()
+    }
+
     static func processCGImage(_ cgImage: CGImage, context: ModelContext) async throws -> RecordingResult {
         await LiveActivityManager.start(stage: "OCR 识别中", sourceLabel: "截图")
         let ocrText = try await OCRService.recognizeText(from: cgImage)
-        return try await processText(ocrText, preferredSource: .bill, context: context)
+        let fallbackImg = makeCompactJPEGBASE64(from: cgImage)
+        return try await processText(ocrText, preferredSource: .bill, imageBase64: fallbackImg, context: context)
     }
 
     static func processBase64Image(_ base64: String, context: ModelContext) async throws -> RecordingResult {
         await LiveActivityManager.start(stage: "OCR 识别中", sourceLabel: "截图")
         let ocrText = try await OCRService.recognizeText(fromBase64: base64)
-        return try await processText(ocrText, preferredSource: .bill, context: context)
+        return try await processText(ocrText, preferredSource: .bill, imageBase64: base64, context: context)
     }
 
-    static func processText(_ rawText: String, preferredSource: BillSource?, context: ModelContext) async throws -> RecordingResult {
+    static func processText(_ rawText: String, preferredSource: BillSource?, imageBase64: String? = nil, context: ModelContext) async throws -> RecordingResult {
         let rules = (try? context.fetch(FetchDescriptor<RegexRule>())) ?? []
         let candidate: ParsedBillCandidate
         var usedAI = false
@@ -46,11 +66,38 @@ enum BookkeepingCoordinator {
             let allCategories = (CategoryMeta.expense + CategoryMeta.income).map { $0.name }
             let aiResult: AIFallbackResult
             do {
-                aiResult = try await AIFallbackService.parseBillText(
-                    rawText,
-                    availableCategories: allCategories,
-                    preferredSource: preferredSource
-                )
+                if let imageBase64, !imageBase64.isEmpty {
+                    do {
+                        // First try fast text AI with a 5-second timeout
+                        aiResult = try await AIFallbackService.parseBillText(
+                            rawText,
+                            availableCategories: allCategories,
+                            preferredSource: preferredSource,
+                            timeout: 5
+                        )
+                    } catch {
+                        // If text AI doesn't respond within 5s (or fails), immediately send the image directly to AI Vision
+                        await LiveActivityManager.update(
+                            stage: "AI 正在识图中...",
+                            sourceLabel: "AI 识图",
+                            merchant: "文字响应超时，已发送原图识别..."
+                        )
+                        aiResult = try await AIFallbackService.parseBillImage(
+                            base64: imageBase64,
+                            fallbackText: rawText,
+                            availableCategories: allCategories,
+                            preferredSource: preferredSource,
+                            timeout: 35
+                        )
+                    }
+                } else {
+                    aiResult = try await AIFallbackService.parseBillText(
+                        rawText,
+                        availableCategories: allCategories,
+                        preferredSource: preferredSource,
+                        timeout: 45
+                    )
+                }
             } catch {
                 await LiveActivityManager.fail(message: error.localizedDescription)
                 throw error
@@ -127,6 +174,7 @@ enum BookkeepingCoordinator {
         let mode = RecordingMode.current
         if !mode.allows(candidate.direction) {
             let reason = "当前为「\(mode.title)」，已跳过\(candidate.direction.shortName)记录"
+            LiveActivityManager.fail(message: reason)
             NotificationManager.sendStatus(id: "lingji_mode_skip", title: "已按记账模式跳过", body: "\(reason)：\(candidate.merchant) ¥\(String(format: "%.2f", candidate.amount))", silent: true)
             throw NSError(domain: "LingJi", code: 1001, userInfo: [NSLocalizedDescriptionKey: reason])
         }
@@ -239,17 +287,14 @@ enum BookkeepingCoordinator {
         if let suggestedAccount {
             SuggestedAccountStore.shared.add(suggestedAccount)
         }
-        let usedIsland = LiveActivityManager.finish(bill: bill, learnedRuleName: learnedRuleName)
-        let needsFollowUpBanner = (suggestedAccount != nil) || (matchedAccount == nil)
-        if !usedIsland || needsFollowUpBanner {
-            NotificationManager.sendBillRecorded(
-                bill: bill,
-                sourceLabel: candidate.source.displayName,
-                learnedRuleName: learnedRuleName,
-                suggestedAccountName: suggestedAccount?.name,
-                needsAccountSelection: matchedAccount == nil
-            )
-        }
+        NotificationManager.sendBillRecorded(
+            bill: bill,
+            sourceLabel: candidate.source.displayName,
+            learnedRuleName: learnedRuleName,
+            suggestedAccountName: suggestedAccount?.name,
+            needsAccountSelection: matchedAccount == nil
+        )
+        _ = LiveActivityManager.finish(bill: bill, learnedRuleName: learnedRuleName)
         return RecordingResult(bill: bill, deduplicated: false, usedAI: usedAI, learnedRuleName: learnedRuleName, suggestedAccount: suggestedAccount)
     }
 
@@ -604,6 +649,13 @@ enum BillDetailEnricher {
         if t.hasPrefix("共") && t.hasSuffix("件") { return true }
         if t.hasPrefix("立即领取") || t.hasPrefix("已领取") { return true }
         if t.hasPrefix("20") && t.contains("年度总结") { return true }
+        let statusJunk: Set<String> = [
+            "下架", "商品下架", "已下架", "售罄", "已售罄", "已签收", "待签收",
+            "待发货", "待收货", "待评价", "已发货", "已完成", "直播中", "退货宝",
+            "极速退款", "申请售后", "闲鱼转卖", "为你推荐更多同款", "去看看", "价格明细",
+            "订单信息", "订单保障", "复制", "明细", "确认收货", "再次购买"
+        ]
+        if statusJunk.contains(t) { return true }
         return false
     }
 

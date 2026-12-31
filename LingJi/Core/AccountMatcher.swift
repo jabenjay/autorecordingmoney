@@ -148,8 +148,15 @@ enum AccountMatcher {
 
         let tailInPayerPattern = #"(?:[（(]|尾号|••|\*\*|\*|\s|^)(\d{4})(?:[)）]|\s|$)"#
 
+        // Strip masked phone numbers (e.g. 86-181****2614 / 138****1234) so phone suffixes are never mistaken for card tails
+        let sanitizedRaw = rawText.replacingOccurrences(
+            of: #"(?:\+?86[-\s]?)?1[3-9]\d\s*\*{2,5}\s*\d{4}"#,
+            with: "",
+            options: .regularExpression
+        )
+
         // 1) Explicit payment method line (after 支付方式 / 付款方式 etc.)
-        let payerLine = extractPaymentMethodText(from: rawText)
+        let payerLine = extractPaymentMethodText(from: sanitizedRaw)
         if let hit = firstMatch(in: payerLine, pattern: tailInPayerPattern) {
             return hit
         }

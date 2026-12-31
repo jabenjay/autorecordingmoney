@@ -151,7 +151,156 @@ enum AIFallbackService {
         }
     }
 
-    static func parseBillText(_ text: String, availableCategories: [String], preferredSource: BillSource?) async throws -> AIFallbackResult {
+    private struct VisionChatRequest: Encodable {
+        struct ContentPart: Encodable {
+            struct ImageURL: Encodable {
+                let url: String
+            }
+            let type: String
+            let text: String?
+            let image_url: ImageURL?
+        }
+        struct Message: Encodable {
+            let role: String
+            let content: [ContentPart]
+        }
+        let model: String
+        let messages: [Message]
+        let temperature: Double
+        let stream: Bool
+    }
+
+    private static func makeSystemPrompt(availableCategories: [String]) -> String {
+        """
+        你是一个精准的中文账单解析器。只返回合法 JSON，不要包含 Markdown 代码块或任何多余文字。
+        请完成两件事：
+        1) 从账单提取记账字段；
+        2) 同时生成一条可复用的通用正则表达式 suggestedRule（供 App 下次本地直接匹配，免再调 AI）。
+
+        JSON 字段说明：
+        - amount: number（必填，实付正数，保留两位小数；若同时出现划线原价/总价/优惠金额，必须取「实付」「实付款」「实付价」后的实际支付金额）
+        - direction: "expense" 或 "income"（退款、收款、工资、红包属于 income）
+        - category: string（从 \(availableCategories.joined(separator: "、")) 中选最合适的一个）
+        - merchant: string（必填，真实店铺/商户/品牌名，如「天天特卖工厂」「星巴克」「美团」；若订单页没有明确店铺名再填核心商品名。严禁填入页面状态词、角标、按钮或水印，例如：商品下架、下架、已下架、售罄、已签收、待发货、待收货、待使用、交易成功、直播中、退货宝、15天价保、极速退款、申请售后、闲鱼转卖、去看看、复制、明细、为你推荐更多同款）
+        - cardTail: string（仅限银行卡/信用卡末 4 位数字，如「尾号1873」「信用卡8025」；没有明确支付卡号时必须返回空字符串 ""。严禁把手机号后 4 位如 181****2614、订单号后 4 位、日期年份或地址门牌号当成 cardTail）
+        - platform: string（如 淘宝 / 天猫 / 淘工厂 / 招商银行 / 微信支付 / 支付宝 / 美团 / 抖音）
+        - orderNo: string（交易单号或订单编号，没有则空字符串）
+        - balanceAfter: number 或 null（文本明确给出交易后余额时填写）
+        - suggestedRule: 对象或 null，包含：
+          - name: string（简短规则名，如 "招行消费短信" 或 "淘工厂订单页"）
+          - pattern: string（必须使用标准命名捕获组：(?<amount>[\\d,]+\\.\\d{2})、(?<merchant>.+?)、(?<cardTail>\\d{4}) 等；必须兼容 dotAll 跨行匹配，不要把本次的具体金额或具体商户写死，使用非贪婪 .+?；且 (?<merchant>...) 绝不能捕获「商品下架/下架/已签收/交易成功」等状态词，(?<cardTail>...) 绝不能捕获手机号掩码尾号）
+          - keywords: string[]（1~2 个简短固定关键词，如 ["支付成功"] 或 ["实付款","订单信息"]）
+        """
+    }
+
+    private static func decodeFallbackResult(from data: Data, rawText: String, preferredSource: BillSource?, isVision: Bool) throws -> AIFallbackResult {
+        let chatResp = try JSONDecoder().decode(ChatResponse.self, from: data)
+        guard let rawContent = chatResp.choices.first?.message.content else {
+            throw AIFallbackError.badResponse("模型未返回内容")
+        }
+        let jsonStr = rawContent
+            .replacingOccurrences(of: "```json", with: "")
+            .replacingOccurrences(of: "```", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let jsonData = jsonStr.data(using: .utf8) else {
+            throw AIFallbackError.badResponse("JSON 编码错误")
+        }
+        let payload = try JSONDecoder().decode(AIParsedPayload.self, from: jsonData)
+        guard payload.amount > 0 else {
+            throw AIFallbackError.badResponse("金额无效")
+        }
+        let dir: BillDirection = payload.direction.lowercased() == "income" ? .income : .expense
+        let fallbackCat = dir == .income ? "其他" : "未分类"
+        let source = preferredSource ?? .ai
+        let tag = isVision ? "AI 识图" : "AI 识别"
+
+        let candidate = ParsedBillCandidate(
+            amount: (payload.amount * 100).rounded() / 100,
+            direction: dir,
+            category: payload.category ?? fallbackCat,
+            merchant: payload.merchant ?? fallbackCat,
+            cardTail: (payload.cardTail ?? "").filter { $0.isNumber },
+            platform: payload.platform ?? tag,
+            orderNo: payload.orderNo ?? "",
+            timeRaw: "",
+            balanceAfter: payload.balanceAfter,
+            source: .ai,
+            matchedRuleName: "\(tag) (\(AISettings.model))",
+            rawText: rawText
+        )
+
+        var suggested: SuggestedRegexRule? = nil
+        if let sr = payload.suggestedRule,
+           let pat = sr.pattern?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !pat.isEmpty {
+            let ruleName = (sr.name?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 }
+                ?? "\(candidate.platform)\(source.displayName)（AI生成）"
+            let kws = (sr.keywords ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            suggested = SuggestedRegexRule(name: ruleName, pattern: pat, keywords: kws)
+        }
+        return AIFallbackResult(candidate: candidate, suggestedRule: suggested)
+    }
+
+    static func parseBillImage(
+        base64: String,
+        fallbackText: String,
+        availableCategories: [String],
+        preferredSource: BillSource?,
+        timeout: TimeInterval = 35
+    ) async throws -> AIFallbackResult {
+        guard AISettings.isEnabled else { throw AIFallbackError.disabled }
+        let apiKey = AISettings.apiKey
+        guard !apiKey.isEmpty else { throw AIFallbackError.missingAPIKey }
+
+        var base = AISettings.baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if !base.hasSuffix("/chat/completions") {
+            base += "/chat/completions"
+        }
+        guard let url = URL(string: base) else { throw AIFallbackError.invalidURL }
+
+        let cleanedBase64: String
+        if let range = base64.range(of: "base64,") {
+            cleanedBase64 = String(base64[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        } else {
+            cleanedBase64 = base64.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let mimeType = cleanedBase64.hasPrefix("iVBOR") ? "image/png" : "image/jpeg"
+        let dataURL = "data:\(mimeType);base64,\(cleanedBase64)"
+
+        let systemText = makeSystemPrompt(availableCategories: availableCategories)
+        let body = VisionChatRequest(
+            model: AISettings.model,
+            messages: [
+                .init(role: "system", content: [.init(type: "text", text: systemText, image_url: nil)]),
+                .init(role: "user", content: [
+                    .init(type: "text", text: "请直接识别这张账单/订单/券截图并提取记账 JSON（注意区分实付金额与原价、购买日期与券到期日）。", image_url: nil),
+                    .init(type: "image_url", text: nil, image_url: .init(url: dataURL))
+                ])
+            ],
+            temperature: 0.1,
+            stream: false
+        )
+
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = timeout
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        req.httpBody = try JSONEncoder().encode(body)
+
+        let session = makeSession(timeout: timeout)
+        defer { session.finishTasksAndInvalidate() }
+
+        let (data, response) = try await session.data(for: req)
+        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            let errText = String(data: data, encoding: .utf8) ?? "HTTP \(http.statusCode)"
+            throw AIFallbackError.badResponse(errText)
+        }
+        return try decodeFallbackResult(from: data, rawText: fallbackText, preferredSource: preferredSource, isVision: true)
+    }
+
+    static func parseBillText(_ text: String, availableCategories: [String], preferredSource: BillSource?, timeout: TimeInterval = 45) async throws -> AIFallbackResult {
         guard AISettings.isEnabled else { throw AIFallbackError.disabled }
         let apiKey = AISettings.apiKey
         guard !apiKey.isEmpty else { throw AIFallbackError.missingAPIKey }
@@ -195,13 +344,13 @@ enum AIFallbackService {
 
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
-        req.timeoutInterval = 45
+        req.timeoutInterval = timeout
         req.cachePolicy = .reloadIgnoringLocalCacheData
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         req.httpBody = try JSONEncoder().encode(body)
 
-        let session = makeSession(timeout: 45)
+        let session = makeSession(timeout: timeout)
         defer { session.finishTasksAndInvalidate() }
 
         let (data, response) = try await session.data(for: req)
