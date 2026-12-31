@@ -14,8 +14,19 @@ struct ParseBillImageIntent: AppIntent {
     func perform() async throws -> some IntentResult {
         let payload = base64Image
         let statusId = "lingji_img_\(UUID().uuidString)"
-        let bgTask = UIApplication.shared.beginBackgroundTask(withName: "LingJiParseImage") {
+        var bgTask: UIBackgroundTaskIdentifier = .invalid
+        bgTask = UIApplication.shared.beginBackgroundTask(withName: "LingJiParseImage") {
             NotificationManager.removeStatus(id: statusId)
+            NotificationManager.removeStatus(id: "lingji_live_status")
+            NotificationManager.sendStatus(
+                id: "lingji_err_\(UUID().uuidString)",
+                title: "截图记账未完成",
+                body: "后台识别时间已用尽，请重试一次或打开灵记查看"
+            )
+            if bgTask != .invalid {
+                UIApplication.shared.endBackgroundTask(bgTask)
+                bgTask = .invalid
+            }
         }
 
         Task { @MainActor in
@@ -23,6 +34,7 @@ struct ParseBillImageIntent: AppIntent {
                 NotificationManager.removeStatus(id: statusId)
                 if bgTask != .invalid {
                     UIApplication.shared.endBackgroundTask(bgTask)
+                    bgTask = .invalid
                 }
             }
             let context = SharedContainer.shared.mainContext

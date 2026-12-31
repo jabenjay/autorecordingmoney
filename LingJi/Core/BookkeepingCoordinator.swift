@@ -18,7 +18,7 @@ enum BookkeepingCoordinator {
         return up.isEmpty || up == "CNY" || up == "RMB"
     }
 
-    private static func makeCompactJPEGBASE64(from cgImage: CGImage, maxWidth: CGFloat = 1024, quality: CGFloat = 0.72) -> String? {
+    private static func makeCompactJPEGBASE64(from cgImage: CGImage, maxWidth: CGFloat = 768, quality: CGFloat = 0.60) -> String? {
         let uiImage = UIImage(cgImage: cgImage)
         let size = uiImage.size
         guard size.width > 0, size.height > 0 else { return nil }
@@ -36,7 +36,7 @@ enum BookkeepingCoordinator {
         return resized.jpegData(compressionQuality: quality)?.base64EncodedString()
     }
 
-    private static func makeCompactJPEGBASE64(fromBase64 raw: String, maxWidth: CGFloat = 1024, quality: CGFloat = 0.72) -> String? {
+    private static func makeCompactJPEGBASE64(fromBase64 raw: String, maxWidth: CGFloat = 768, quality: CGFloat = 0.60) -> String? {
         let stripped: String
         if let range = raw.range(of: "base64,", options: .caseInsensitive) {
             stripped = String(raw[range.upperBound...])
@@ -89,7 +89,7 @@ enum BookkeepingCoordinator {
                             String(rawText.prefix(2500)),
                             availableCategories: allCategories,
                             preferredSource: preferredSource,
-                            timeout: 12
+                            timeout: 8
                         )
                     } catch {
                         // If text AI times out or fails, seamlessly switch to combined Image + OCR Vision parsing
@@ -104,7 +104,7 @@ enum BookkeepingCoordinator {
                                 fallbackText: rawText,
                                 availableCategories: allCategories,
                                 preferredSource: preferredSource,
-                                timeout: 35
+                                timeout: 15
                             )
                         } catch {
                             let trimmedOCR = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -118,7 +118,7 @@ enum BookkeepingCoordinator {
                                 trimmedOCR,
                                 availableCategories: allCategories,
                                 preferredSource: preferredSource,
-                                timeout: 25
+                                timeout: 6
                             )
                         }
                     }
@@ -233,6 +233,13 @@ enum BookkeepingCoordinator {
             if dup.merchant.isEmpty || dup.merchant == "未分类" { dup.merchant = candidate.merchant }
             if dup.cardTail.isEmpty { dup.cardTail = candidate.cardTail }
             try context.save()
+            NotificationManager.removeStatus(id: "lingji_live_status")
+            _ = LiveActivityManager.finish(bill: dup, learnedRuleName: learnedRuleName)
+            NotificationManager.sendStatus(
+                id: "lingji_dup_\(dup.id.uuidString)",
+                title: "已记录过该笔账单（已去重）",
+                body: "\(dup.merchant) · ¥\(String(format: "%.2f", dup.amount)) 已在账单列表中"
+            )
             return RecordingResult(bill: dup, deduplicated: true, usedAI: usedAI, learnedRuleName: learnedRuleName)
         }
 
@@ -247,6 +254,13 @@ enum BookkeepingCoordinator {
             if fuzzyDup.orderNo.isEmpty && !candidate.orderNo.isEmpty { fuzzyDup.orderNo = candidate.orderNo }
             if fuzzyDup.category == "未分类" && candidate.category != "未分类" { fuzzyDup.category = candidate.category }
             try context.save()
+            NotificationManager.removeStatus(id: "lingji_live_status")
+            _ = LiveActivityManager.finish(bill: fuzzyDup, learnedRuleName: learnedRuleName)
+            NotificationManager.sendStatus(
+                id: "lingji_dup_\(fuzzyDup.id.uuidString)",
+                title: "已记录过该笔账单（已去重）",
+                body: "\(fuzzyDup.merchant) · ¥\(String(format: "%.2f", fuzzyDup.amount)) 已在账单列表中"
+            )
             return RecordingResult(bill: fuzzyDup, deduplicated: true, usedAI: usedAI, learnedRuleName: learnedRuleName)
         }
 
