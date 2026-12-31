@@ -149,7 +149,13 @@ enum SharedContainer {
             "meituan_order_01",
             "eleme_order_01",
             "ecom_order_01",
-            "generic_order_expense_01"
+            "generic_order_expense_01",
+            "generic_order_subtotal_01",
+            "pdd_order_01",
+            "didi_order_01",
+            "train_order_01",
+            "douyin_pay_bill_01",
+            "meituan_pay_bill_01"
         ]
         for rule in DefaultRules.all() {
             if !existingKeys.contains(rule.ruleKey) {

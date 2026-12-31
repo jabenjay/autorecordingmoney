@@ -12,7 +12,7 @@ enum DefaultRules {
                 priority: 120,
                 keywords: ["招商银行", "交易成功"],
                 excludeKeywords: ["退款", "取消"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:消费|交易).*?(?<amount>[\\d,]+\\.\\d{2}).*?(?:商户|地点|于)?[:：]?\\s*(?<merchant>[^\\n，。]+)",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:消费|交易).*?(?<amount>[\\d,]+(?:\\.\\d{1,2})?).*?(?:商户|地点|于)?[:：]?\\s*(?<merchant>[^\\n，。]+)",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -24,7 +24,7 @@ enum DefaultRules {
                 priority: 115,
                 keywords: ["招商银行", "消费"],
                 excludeKeywords: ["验证码", "失败", "取消", "退款"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:在|于)(?<merchant>.+?)消费(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:在|于)(?<merchant>.+?)消费(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -36,7 +36,7 @@ enum DefaultRules {
                 priority: 112,
                 keywords: ["招商银行", "消费"],
                 excludeKeywords: ["验证码", "失败", "取消", "退款"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?消费(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2}).*?(?:余额(?<balance>[\\d,]+\\.\\d{2}))?",
+                pattern: "尾号(?<cardTail>\\d{4}).*?消费(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?).*?(?:余额(?<balance>[\\d,]+\\.\\d{2}))?",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -48,7 +48,7 @@ enum DefaultRules {
                 priority: 112,
                 keywords: ["招商银行"],
                 excludeKeywords: ["验证码", "失败", "退款", "转入", "入账"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:快捷支付|银联快捷|网上支付|扣款|支付)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:快捷支付|银联快捷|网上支付|扣款|支付)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -60,7 +60,7 @@ enum DefaultRules {
                 priority: 112,
                 keywords: ["招商银行"],
                 excludeKeywords: ["验证码", "失败", "转入", "收到"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:转出|转账支出|跨行转出|付款)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})(?:.*?余额(?<balance>[\\d,]+\\.\\d{2}))?",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:转出|转账支出|跨行转出|付款)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)(?:.*?余额(?<balance>[\\d,]+\\.\\d{2}))?",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -72,7 +72,7 @@ enum DefaultRules {
                 priority: 118,
                 keywords: ["招商银行"],
                 excludeKeywords: ["验证码", "消费", "转出", "扣款"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:入账|收款|转入|发薪|代发工资|汇入)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})(?:.*?余额(?<balance>[\\d,]+\\.\\d{2}))?",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:入账|收款|转入|发薪|代发工资|汇入)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)(?:.*?余额(?<balance>[\\d,]+\\.\\d{2}))?",
                 defaultCategory: "其他"
             ),
             RegexRule(
@@ -84,7 +84,7 @@ enum DefaultRules {
                 priority: 120,
                 keywords: ["招商银行", "退"],
                 excludeKeywords: ["失败", "申请"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:退款|退货|退回)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:退款|退货|退回)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "退款"
             ),
             RegexRule(
@@ -96,7 +96,7 @@ enum DefaultRules {
                 priority: 115,
                 keywords: ["工商银行"],
                 excludeKeywords: ["验证码", "失败", "收入", "转入", "退款"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:支出|消费|扣款)(?:\\(.*?\\))?(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})(?:元)?(?:.*?余额(?<balance>[\\d,]+\\.\\d{2}))?",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:支出|消费|扣款)(?:\\(.*?\\))?(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)(?:元)?(?:.*?余额(?<balance>[\\d,]+\\.\\d{2}))?",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -108,7 +108,7 @@ enum DefaultRules {
                 priority: 112,
                 keywords: ["工商银行"],
                 excludeKeywords: ["验证码", "失败", "收入", "转入"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:转出|汇出|转账)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:转出|汇出|转账)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -120,7 +120,7 @@ enum DefaultRules {
                 priority: 118,
                 keywords: ["工商银行"],
                 excludeKeywords: ["验证码", "支出", "消费", "扣款"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:收入|转入|入账|工资|收款)(?:\\(.*?\\))?(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})(?:元)?(?:.*?余额(?<balance>[\\d,]+\\.\\d{2}))?",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:收入|转入|入账|工资|收款)(?:\\(.*?\\))?(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)(?:元)?(?:.*?余额(?<balance>[\\d,]+\\.\\d{2}))?",
                 defaultCategory: "其他"
             ),
             RegexRule(
@@ -132,7 +132,7 @@ enum DefaultRules {
                 priority: 120,
                 keywords: ["工商银行"],
                 excludeKeywords: ["失败", "申请"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:退款|退货|冲正|退回)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:退款|退货|冲正|退回)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "退款"
             ),
             RegexRule(
@@ -144,7 +144,7 @@ enum DefaultRules {
                 priority: 115,
                 keywords: ["建设银行"],
                 excludeKeywords: ["验证码", "失败", "收入", "存入", "退款"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:支出|消费|扣款|付款)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})(?:元)?(?:.*?余额(?<balance>[\\d,]+\\.\\d{2}))?",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:支出|消费|扣款|付款)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)(?:元)?(?:.*?余额(?<balance>[\\d,]+\\.\\d{2}))?",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -156,7 +156,7 @@ enum DefaultRules {
                 priority: 112,
                 keywords: ["建设银行"],
                 excludeKeywords: ["验证码", "失败", "存入", "转入"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:转账|转出|跨行转账)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:转账|转出|跨行转账)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -168,7 +168,7 @@ enum DefaultRules {
                 priority: 118,
                 keywords: ["建设银行"],
                 excludeKeywords: ["验证码", "支出", "消费", "扣款"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:收入|存入|入账|转入|工资|收款)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})(?:元)?(?:.*?余额(?<balance>[\\d,]+\\.\\d{2}))?",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:收入|存入|入账|转入|工资|收款)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)(?:元)?(?:.*?余额(?<balance>[\\d,]+\\.\\d{2}))?",
                 defaultCategory: "其他"
             ),
             RegexRule(
@@ -180,7 +180,7 @@ enum DefaultRules {
                 priority: 120,
                 keywords: ["建设银行"],
                 excludeKeywords: ["失败", "申请"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:退款|退货|退回)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:退款|退货|退回)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "退款"
             ),
             RegexRule(
@@ -192,7 +192,7 @@ enum DefaultRules {
                 priority: 115,
                 keywords: ["农业银行"],
                 excludeKeywords: ["验证码", "失败", "收入", "转入", "退款"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:支出|消费|扣款|支取)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})(?:元)?(?:.*?余额(?<balance>[\\d,]+\\.\\d{2}))?",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:支出|消费|扣款|支取)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)(?:元)?(?:.*?余额(?<balance>[\\d,]+\\.\\d{2}))?",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -204,7 +204,7 @@ enum DefaultRules {
                 priority: 118,
                 keywords: ["农业银行"],
                 excludeKeywords: ["验证码", "支出", "消费", "扣款"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:转入|收入|入账|收款|工资|存入)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})(?:元)?(?:.*?余额(?<balance>[\\d,]+\\.\\d{2}))?",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:转入|收入|入账|收款|工资|存入)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)(?:元)?(?:.*?余额(?<balance>[\\d,]+\\.\\d{2}))?",
                 defaultCategory: "其他"
             ),
             RegexRule(
@@ -216,7 +216,7 @@ enum DefaultRules {
                 priority: 120,
                 keywords: ["农业银行"],
                 excludeKeywords: ["失败", "申请"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:退款|退货|退回)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:退款|退货|退回)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "退款"
             ),
             RegexRule(
@@ -228,7 +228,7 @@ enum DefaultRules {
                 priority: 115,
                 keywords: ["中国银行"],
                 excludeKeywords: ["验证码", "失败", "收入", "转入", "退款"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:支出|消费|扣款|支取|网上快捷支付)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})(?:元)?(?:.*?余额(?<balance>[\\d,]+\\.\\d{2}))?",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:支出|消费|扣款|支取|网上快捷支付)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)(?:元)?(?:.*?余额(?<balance>[\\d,]+\\.\\d{2}))?",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -240,7 +240,7 @@ enum DefaultRules {
                 priority: 118,
                 keywords: ["中国银行"],
                 excludeKeywords: ["验证码", "支出", "消费", "扣款"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:收入|转入|入账|收款|工资|汇入)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})(?:元)?(?:.*?余额(?<balance>[\\d,]+\\.\\d{2}))?",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:收入|转入|入账|收款|工资|汇入)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)(?:元)?(?:.*?余额(?<balance>[\\d,]+\\.\\d{2}))?",
                 defaultCategory: "其他"
             ),
             RegexRule(
@@ -252,7 +252,7 @@ enum DefaultRules {
                 priority: 120,
                 keywords: ["中国银行"],
                 excludeKeywords: ["失败", "申请"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:退款|退货|退回)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:退款|退货|退回)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "退款"
             ),
             RegexRule(
@@ -264,7 +264,7 @@ enum DefaultRules {
                 priority: 114,
                 keywords: ["交通银行"],
                 excludeKeywords: ["验证码", "失败", "转入", "退款"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:消费|支出|扣款|转出)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:消费|支出|扣款|转出)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -276,7 +276,7 @@ enum DefaultRules {
                 priority: 116,
                 keywords: ["交通银行"],
                 excludeKeywords: ["验证码", "消费", "支出", "扣款"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:转入|入账|收入|退款|退回|工资)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:转入|入账|收入|退款|退回|工资)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "其他"
             ),
             RegexRule(
@@ -288,7 +288,7 @@ enum DefaultRules {
                 priority: 114,
                 keywords: ["邮储银行"],
                 excludeKeywords: ["验证码", "失败", "收入", "转入", "退款"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:支出|消费|快捷支付|扣款)(?:金额)?(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})(?:元)?(?:.*?余额(?<balance>[\\d,]+\\.\\d{2}))?",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:支出|消费|快捷支付|扣款)(?:金额)?(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)(?:元)?(?:.*?余额(?<balance>[\\d,]+\\.\\d{2}))?",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -300,7 +300,7 @@ enum DefaultRules {
                 priority: 116,
                 keywords: ["邮储银行"],
                 excludeKeywords: ["验证码", "支出", "消费"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:收入|转入|入账|退款|工资|收款)(?:金额)?(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:收入|转入|入账|退款|工资|收款)(?:金额)?(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "其他"
             ),
             RegexRule(
@@ -312,7 +312,7 @@ enum DefaultRules {
                 priority: 113,
                 keywords: ["兴业银行"],
                 excludeKeywords: ["验证码", "失败", "转入", "退款"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:消费|支出|扣款|转出)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:消费|支出|扣款|转出)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -324,7 +324,7 @@ enum DefaultRules {
                 priority: 115,
                 keywords: ["兴业银行"],
                 excludeKeywords: ["验证码", "消费", "支出"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:收入|入账|转入|退款|收款)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:收入|入账|转入|退款|收款)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "其他"
             ),
             RegexRule(
@@ -336,7 +336,7 @@ enum DefaultRules {
                 priority: 113,
                 keywords: ["中信银行"],
                 excludeKeywords: ["验证码", "失败", "转入", "退款"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:消费|支出|扣款|转出)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:消费|支出|扣款|转出)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -348,7 +348,7 @@ enum DefaultRules {
                 priority: 115,
                 keywords: ["中信银行"],
                 excludeKeywords: ["验证码", "消费", "支出"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:收入|入账|转入|退款|收款)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:收入|入账|转入|退款|收款)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "其他"
             ),
             RegexRule(
@@ -360,7 +360,7 @@ enum DefaultRules {
                 priority: 113,
                 keywords: ["光大银行"],
                 excludeKeywords: ["验证码", "失败", "转入", "退款"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:消费|支出|扣款|转出)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:消费|支出|扣款|转出)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -372,7 +372,7 @@ enum DefaultRules {
                 priority: 115,
                 keywords: ["光大银行"],
                 excludeKeywords: ["验证码", "消费", "支出"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:收入|入账|转入|退款|收款)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:收入|入账|转入|退款|收款)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "其他"
             ),
             RegexRule(
@@ -384,7 +384,7 @@ enum DefaultRules {
                 priority: 113,
                 keywords: ["平安银行"],
                 excludeKeywords: ["验证码", "失败", "转入", "退款"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:消费|支出|扣款|转出|快捷支付)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:消费|支出|扣款|转出|快捷支付)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -396,7 +396,7 @@ enum DefaultRules {
                 priority: 115,
                 keywords: ["平安银行"],
                 excludeKeywords: ["验证码", "消费", "支出"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:收入|入账|转入|退款|收款|工资)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:收入|入账|转入|退款|收款|工资)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "其他"
             ),
             RegexRule(
@@ -408,7 +408,7 @@ enum DefaultRules {
                 priority: 113,
                 keywords: ["浦发银行"],
                 excludeKeywords: ["验证码", "失败", "转入", "退款"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:消费|支出|扣款|转出)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:消费|支出|扣款|转出)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -420,7 +420,7 @@ enum DefaultRules {
                 priority: 115,
                 keywords: ["浦发银行"],
                 excludeKeywords: ["验证码", "消费", "支出"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:收入|入账|转入|退款|收款)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:收入|入账|转入|退款|收款)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "其他"
             ),
             RegexRule(
@@ -432,7 +432,7 @@ enum DefaultRules {
                 priority: 113,
                 keywords: ["民生银行"],
                 excludeKeywords: ["验证码", "失败", "转入", "退款"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:消费|支出|扣款|转出)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:消费|支出|扣款|转出)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -444,7 +444,7 @@ enum DefaultRules {
                 priority: 115,
                 keywords: ["民生银行"],
                 excludeKeywords: ["验证码", "消费", "支出"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:收入|入账|转入|退款|收款)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:收入|入账|转入|退款|收款)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "其他"
             ),
             RegexRule(
@@ -456,7 +456,7 @@ enum DefaultRules {
                 priority: 113,
                 keywords: ["广发银行"],
                 excludeKeywords: ["验证码", "失败", "转入", "退款"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:消费|支出|扣款|转出)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:消费|支出|扣款|转出)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -468,7 +468,7 @@ enum DefaultRules {
                 priority: 115,
                 keywords: ["广发银行"],
                 excludeKeywords: ["验证码", "消费", "支出"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:收入|入账|转入|退款|收款)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:收入|入账|转入|退款|收款)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "其他"
             ),
             RegexRule(
@@ -480,7 +480,7 @@ enum DefaultRules {
                 priority: 112,
                 keywords: ["华夏银行"],
                 excludeKeywords: ["验证码", "失败", "转入", "退款"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:消费|支出|扣款|转出)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:消费|支出|扣款|转出)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -492,7 +492,7 @@ enum DefaultRules {
                 priority: 114,
                 keywords: ["华夏银行"],
                 excludeKeywords: ["验证码", "消费", "支出"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:收入|入账|转入|退款|收款)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:收入|入账|转入|退款|收款)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "其他"
             ),
             RegexRule(
@@ -504,7 +504,7 @@ enum DefaultRules {
                 priority: 112,
                 keywords: ["北京银行"],
                 excludeKeywords: ["验证码", "失败", "转入", "退款"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:消费|支出|扣款|转出)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:消费|支出|扣款|转出)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -516,7 +516,7 @@ enum DefaultRules {
                 priority: 112,
                 keywords: ["上海银行"],
                 excludeKeywords: ["验证码", "失败", "转入", "退款"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:消费|支出|扣款|转出)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:消费|支出|扣款|转出)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -528,7 +528,7 @@ enum DefaultRules {
                 priority: 112,
                 keywords: ["宁波银行"],
                 excludeKeywords: ["验证码", "失败", "转入", "退款"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:消费|支出|扣款|转出)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:消费|支出|扣款|转出)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -540,7 +540,7 @@ enum DefaultRules {
                 priority: 112,
                 keywords: ["南京银行"],
                 excludeKeywords: ["验证码", "失败", "转入", "退款"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:消费|支出|扣款|转出)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:消费|支出|扣款|转出)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -552,7 +552,7 @@ enum DefaultRules {
                 priority: 114,
                 keywords: ["南京银行"],
                 excludeKeywords: ["验证码", "消费", "支出"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:收入|入账|转入|退款|收款)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:收入|入账|转入|退款|收款)(?:人民币|RMB)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "其他"
             ),
             RegexRule(
@@ -564,7 +564,7 @@ enum DefaultRules {
                 priority: 110,
                 keywords: ["支付成功"],
                 excludeKeywords: ["退款成功"],
-                pattern: "¥?(?<amount>[\\d,]+\\.\\d{2}).*?收款方\\s*(?<merchant>[^\\n]+)",
+                pattern: "¥?(?<amount>[\\d,]+(?:\\.\\d{1,2})?).*?收款方\\s*(?<merchant>[^\\n]+)",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -576,7 +576,7 @@ enum DefaultRules {
                 priority: 119,
                 keywords: ["当前状态", "支付成功"],
                 excludeKeywords: ["已全额退款", "已退款", "花呗", "支付宝", "余额宝", "亲情卡"],
-                pattern: "(?:(?<merchant>[^\\n]{2,40})\\s*[\\n\\r]+\\s*)?-(?<amount>[\\d,]+\\.\\d{2})(?:[\\s\\S]*?支付时间[:：]?\\s*(?<time>\\d{4}[年\\-/]\\d{1,2}[月\\-/]\\d{1,2}日?\\s+\\d{2}:\\d{2}(?::\\d{2})?))?(?:[\\s\\S]*?(?:支付方式|付款方式)[:：]?\\s*[^\\n]*?(?<cardTail>\\d{4})[)）]?)?(?:[\\s\\S]*?交易单号[:：]?\\s*(?<orderNo>\\d+))?",
+                pattern: "(?:(?<merchant>[^\\n]{2,40})\\s*[\\n\\r]+\\s*)?-(?<amount>[\\d,]+(?:\\.\\d{1,2})?)(?:[\\s\\S]*?支付时间[:：]?\\s*(?<time>\\d{4}[年\\-/]\\d{1,2}[月\\-/]\\d{1,2}日?\\s+\\d{2}:\\d{2}(?::\\d{2})?))?(?:[\\s\\S]*?(?:支付方式|付款方式)[:：]?\\s*[^\\n]*?(?<cardTail>\\d{4})[)）]?)?(?:[\\s\\S]*?交易单号[:：]?\\s*(?<orderNo>\\d+))?",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -588,7 +588,7 @@ enum DefaultRules {
                 priority: 108,
                 keywords: ["账单详情", "-"],
                 excludeKeywords: ["已全额退款", "已退款", "花呗", "支付宝", "余额宝", "亲情卡"],
-                pattern: "-(?<amount>[\\d,]+\\.\\d{2}).*?(?:商户全称|商品说明|收款方)(?:[:：]|\\s+)\\s*(?<merchant>[^\\n]+)",
+                pattern: "-(?<amount>[\\d,]+(?:\\.\\d{1,2})?).*?(?:商户全称|商品说明|收款方)(?:[:：]|\\s+)\\s*(?<merchant>[^\\n]+)",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -600,7 +600,7 @@ enum DefaultRules {
                 priority: 108,
                 keywords: ["待确认收款", "已转账"],
                 excludeKeywords: [],
-                pattern: "转账金额.*?¥?(?<amount>[\\d,]+\\.\\d{2})(?:.*?(?:收款方|转账给)[:：]?\\s*(?<merchant>[^\\n]+))?",
+                pattern: "转账金额.*?¥?(?<amount>[\\d,]+(?:\\.\\d{1,2})?)(?:.*?(?:收款方|转账给)[:：]?\\s*(?<merchant>[^\\n]+))?",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -612,7 +612,7 @@ enum DefaultRules {
                 priority: 112,
                 keywords: ["已收款", "已存入零钱"],
                 excludeKeywords: [],
-                pattern: "\\+?¥?(?<amount>[\\d,]+\\.\\d{2}).*?(?:来自|付款方)?[:：]?\\s*(?<merchant>[^\\n]+)?",
+                pattern: "\\+?¥?(?<amount>[\\d,]+(?:\\.\\d{1,2})?).*?(?:来自|付款方)?[:：]?\\s*(?<merchant>[^\\n]+)?",
                 defaultCategory: "其他"
             ),
             RegexRule(
@@ -624,7 +624,7 @@ enum DefaultRules {
                 priority: 115,
                 keywords: ["红包", "已存入零钱"],
                 excludeKeywords: ["发出"],
-                pattern: "(?<merchant>[^\\n]{1,20})的红包.*?(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "(?<merchant>[^\\n]{1,20})的红包.*?(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "红包"
             ),
             RegexRule(
@@ -636,7 +636,7 @@ enum DefaultRules {
                 priority: 118,
                 keywords: ["退款", "微信"],
                 excludeKeywords: ["申请", "支付宝", "云闪付", "账单详情", "付款方式", "退款方式", "收款方全称", "商品说明"],
-                pattern: "(?:(?<merchant>[^\\n]{1,32})\\n)?.*?\\+?¥?(?<amount>[\\d,]+\\.\\d{2}).*?退款(?:成功|到账)?",
+                pattern: "(?:(?<merchant>[^\\n]{1,32})\\n)?.*?\\+?¥?(?<amount>[\\d,]+(?:\\.\\d{1,2})?).*?退款(?:成功|到账)?",
                 defaultCategory: "退款"
             ),
             RegexRule(
@@ -648,7 +648,7 @@ enum DefaultRules {
                 priority: 100,
                 keywords: ["微信支付"],
                 excludeKeywords: ["收款", "退款"],
-                pattern: "微信支付.*?[¥]?(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "微信支付.*?[¥]?(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -660,7 +660,7 @@ enum DefaultRules {
                 priority: 105,
                 keywords: ["微信收款", "到账"],
                 excludeKeywords: [],
-                pattern: "到账[¥]?(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "到账[¥]?(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "其他"
             ),
             RegexRule(
@@ -672,7 +672,7 @@ enum DefaultRules {
                 priority: 110,
                 keywords: ["支付成功"],
                 excludeKeywords: ["退款"],
-                pattern: "(?:支付成功|付款成功).*?¥?(?<amount>[\\d,]+\\.\\d{2})(?:.*?收款方[:：]?\\s*(?<merchant>[^\\n]+))?",
+                pattern: "(?:支付成功|付款成功).*?¥?(?<amount>[\\d,]+(?:\\.\\d{1,2})?)(?:.*?收款方[:：]?\\s*(?<merchant>[^\\n]+))?",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -684,7 +684,7 @@ enum DefaultRules {
                 priority: 118,
                 keywords: ["账单详情", "付款方式"],
                 excludeKeywords: ["退款成功", "微信支付", "财付通", "零钱通"],
-                pattern: "-(?<amount>[\\d,]+\\.\\d{2})(?:[\\s\\S]*?支付时间[:：]?\\s*(?<time>\\d{4}-\\d{2}-\\d{2}\\s+\\d{2}:\\d{2}(?::\\d{2})?))?(?:[\\s\\S]*?付款方式[:：]?\\s*[^\\n]*?(?<cardTail>\\d{4})[)）]?)?(?:[\\s\\S]*?(?:收款方全称|商户全称|商品说明)[:：]?\\s*(?<merchant>[^\\n]+))?",
+                pattern: "-(?<amount>[\\d,]+(?:\\.\\d{1,2})?)(?:[\\s\\S]*?支付时间[:：]?\\s*(?<time>\\d{4}-\\d{2}-\\d{2}\\s+\\d{2}:\\d{2}(?::\\d{2})?))?(?:[\\s\\S]*?付款方式[:：]?\\s*[^\\n]*?(?<cardTail>\\d{4})[)）]?)?(?:[\\s\\S]*?(?:收款方全称|商户全称|商品说明)[:：]?\\s*(?<merchant>[^\\n]+))?",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -696,7 +696,7 @@ enum DefaultRules {
                 priority: 108,
                 keywords: ["账单详情"],
                 excludeKeywords: ["退款成功", "微信支付", "财付通", "零钱通"],
-                pattern: "-(?<amount>[\\d,]+\\.\\d{2}).*?(?:商品说明|商户全称|收款方|对方账户)(?:[:：]|\\s+)\\s*(?<merchant>[^\\n]+)",
+                pattern: "-(?<amount>[\\d,]+(?:\\.\\d{1,2})?).*?(?:商品说明|商户全称|收款方|对方账户)(?:[:：]|\\s+)\\s*(?<merchant>[^\\n]+)",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -708,7 +708,7 @@ enum DefaultRules {
                 priority: 108,
                 keywords: ["转账"],
                 excludeKeywords: ["收到", "退款"],
-                pattern: "转账.*?-(?<amount>[\\d,]+\\.\\d{2})(?:.*?(?:对方账户|收款方)[:：]?\\s*(?<merchant>[^\\n]+))?",
+                pattern: "转账.*?-(?<amount>[\\d,]+(?:\\.\\d{1,2})?)(?:.*?(?:对方账户|收款方)[:：]?\\s*(?<merchant>[^\\n]+))?",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -720,7 +720,7 @@ enum DefaultRules {
                 priority: 112,
                 keywords: ["支付宝"],
                 excludeKeywords: ["支付成功", "付款成功", "退款成功"],
-                pattern: "(?:收款到账|转账收款|余额宝收益|收到).*?\\+?¥?(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "(?:收款到账|转账收款|余额宝收益|收到).*?\\+?¥?(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "其他"
             ),
             RegexRule(
@@ -732,7 +732,7 @@ enum DefaultRules {
                 priority: 124,
                 keywords: ["账单详情", "退款成功"],
                 excludeKeywords: ["微信支付", "财付通", "零钱通", "当前状态", "收单机构", "交易单号"],
-                pattern: "(?:(?<merchant>[^\\n]{1,36})\\s*\\n\\s*)?\\+?(?<amount>[\\d,]+\\.\\d{2})\\s*\\n\\s*退款成功(?:[\\s\\S]*?创建时间[:：]?\\s*(?<time>\\d{4}-\\d{2}-\\d{2}\\s+\\d{2}:\\d{2}(?::\\d{2})?))?(?:[\\s\\S]*?退款方式[:：]?\\s*[^\\n]*?(?<cardTail>\\d{4})[)）]?)?",
+                pattern: "(?:(?<merchant>[^\\n]{1,36})\\s*\\n\\s*)?\\+?(?<amount>[\\d,]+(?:\\.\\d{1,2})?)\\s*\\n\\s*退款成功(?:[\\s\\S]*?创建时间[:：]?\\s*(?<time>\\d{4}-\\d{2}-\\d{2}\\s+\\d{2}:\\d{2}(?::\\d{2})?))?(?:[\\s\\S]*?退款方式[:：]?\\s*[^\\n]*?(?<cardTail>\\d{4})[)）]?)?",
                 defaultCategory: "退款"
             ),
             RegexRule(
@@ -744,7 +744,7 @@ enum DefaultRules {
                 priority: 119,
                 keywords: ["退款成功"],
                 excludeKeywords: ["微信支付", "财付通", "零钱通", "当前状态", "收单机构"],
-                pattern: "(?:(?<amount>[\\d,]+\\.\\d{2})元?\\s*\\n?\\s*退款成功|退款成功.*?(?<amount2>[\\d,]+\\.\\d{2})元?)(?:.*?商户[:：]?\\s*(?<merchant>[^\\n]+))?",
+                pattern: "(?:(?<amount>[\\d,]+(?:\\.\\d{1,2})?)元?\\s*\\n?\\s*退款成功|退款成功.*?(?<amount2>[\\d,]+\\.\\d{2})元?)(?:.*?商户[:：]?\\s*(?<merchant>[^\\n]+))?",
                 defaultCategory: "退款"
             ),
             RegexRule(
@@ -756,7 +756,7 @@ enum DefaultRules {
                 priority: 102,
                 keywords: ["支付宝"],
                 excludeKeywords: ["收款", "到账", "退款"],
-                pattern: "(?:付款|支付|扣款|花呗消费)[¥]?(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "(?:付款|支付|扣款|花呗消费)[¥]?(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -768,7 +768,7 @@ enum DefaultRules {
                 priority: 105,
                 keywords: ["支付宝"],
                 excludeKeywords: ["付款", "扣款"],
-                pattern: "(?:收到|收款|到账|退款)[¥]?(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "(?:收到|收款|到账|退款)[¥]?(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "其他"
             ),
             RegexRule(
@@ -780,7 +780,7 @@ enum DefaultRules {
                 priority: 108,
                 keywords: ["云闪付"],
                 excludeKeywords: ["退款", "收款"],
-                pattern: "(?:消费|付款|支付)(?:人民币|金额)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "(?:消费|付款|支付)(?:人民币|金额)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -792,7 +792,7 @@ enum DefaultRules {
                 priority: 108,
                 keywords: ["云闪付"],
                 excludeKeywords: ["退款"],
-                pattern: "-(?<amount>[\\d,]+\\.\\d{2}).*?(?:商户|交易对方)[:：]?\\s*(?<merchant>[^\\n]+)",
+                pattern: "-(?<amount>[\\d,]+(?:\\.\\d{1,2})?).*?(?:商户|交易对方)[:：]?\\s*(?<merchant>[^\\n]+)",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -804,7 +804,7 @@ enum DefaultRules {
                 priority: 112,
                 keywords: ["云闪付", "退款"],
                 excludeKeywords: ["账单详情", "微信支付", "财付通", "支付宝", "付款方式", "退款方式", "当前状态", "收单机构"],
-                pattern: "退款.*?\\+?¥?(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "退款.*?\\+?¥?(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "退款"
             ),
             RegexRule(
@@ -816,7 +816,7 @@ enum DefaultRules {
                 priority: 110,
                 keywords: ["抖音"],
                 excludeKeywords: ["退款"],
-                pattern: "(?:抖音支付|抖音月付|实付).*?¥?(?<amount>[\\d,]+\\.\\d{2})(?:.*?(?:商家|商户|店铺)[:：]?\\s*(?<merchant>[^\\n]+))?",
+                pattern: "(?:抖音支付|抖音月付|实付).*?¥?(?<amount>[\\d,]+(?:\\.\\d{1,2})?)(?:.*?(?:商家|商户|店铺)[:：]?\\s*(?<merchant>[^\\n]+))?",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -828,7 +828,7 @@ enum DefaultRules {
                 priority: 106,
                 keywords: ["抖音", "实付"],
                 excludeKeywords: ["已取消", "退款成功"],
-                pattern: "实付(?:款|金额)?\\s*¥?(?<amount>[\\d,]+\\.\\d{2}).*?(?:店铺|商家)[:：]?\\s*(?<merchant>[^\\n]+)",
+                pattern: "实付(?:款|金额)?\\s*¥?(?<amount>[\\d,]+(?:\\.\\d{1,2})?).*?(?:店铺|商家)[:：]?\\s*(?<merchant>[^\\n]+)",
                 defaultCategory: "购物"
             ),
             RegexRule(
@@ -840,7 +840,7 @@ enum DefaultRules {
                 priority: 115,
                 keywords: ["抖音", "退款"],
                 excludeKeywords: ["账单详情", "微信支付", "财付通", "支付宝", "付款方式", "退款方式", "当前状态", "收单机构"],
-                pattern: "退款(?:成功|金额)?\\s*¥?(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "退款(?:成功|金额)?\\s*¥?(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "退款"
             ),
             RegexRule(
@@ -852,7 +852,7 @@ enum DefaultRules {
                 priority: 105,
                 keywords: ["美团", "实付"],
                 excludeKeywords: ["已取消", "退款成功"],
-                pattern: "实付(?:金额)?\\s*¥?(?<amount>[\\d,]+\\.\\d{2}).*?商家\\s*(?<merchant>[^\\n]+)",
+                pattern: "实付(?:金额)?\\s*¥?(?<amount>[\\d,]+(?:\\.\\d{1,2})?).*?商家\\s*(?<merchant>[^\\n]+)",
                 defaultCategory: "餐饮"
             ),
             RegexRule(
@@ -864,7 +864,7 @@ enum DefaultRules {
                 priority: 112,
                 keywords: ["美团", "退款"],
                 excludeKeywords: ["账单详情", "微信支付", "财付通", "支付宝", "付款方式", "退款方式", "当前状态", "收单机构"],
-                pattern: "退款(?:成功|金额)?\\s*¥?(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "退款(?:成功|金额)?\\s*¥?(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "退款"
             ),
             RegexRule(
@@ -900,7 +900,7 @@ enum DefaultRules {
                 priority: 104,
                 keywords: ["拼多多"],
                 excludeKeywords: ["已取消", "退款成功"],
-                pattern: "(?:实付|总价|合计)\\s*¥?(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "(?:实付|总价|合计)\\s*¥?(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "购物"
             ),
             RegexRule(
@@ -912,7 +912,7 @@ enum DefaultRules {
                 priority: 105,
                 keywords: ["行程"],
                 excludeKeywords: ["取消"],
-                pattern: "(?:实付|共支付|合计)\\s*¥?(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "(?:实付|共支付|合计)\\s*¥?(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "交通"
             ),
             RegexRule(
@@ -924,7 +924,7 @@ enum DefaultRules {
                 priority: 105,
                 keywords: ["12306"],
                 excludeKeywords: ["退票"],
-                pattern: "(?:支付|票价|合计)\\s*¥?(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "(?:支付|票价|合计)\\s*¥?(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "交通"
             ),
             RegexRule(
@@ -936,7 +936,7 @@ enum DefaultRules {
                 priority: 60,
                 keywords: ["退款"],
                 excludeKeywords: ["失败", "申请"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?退款(?:人民币|金额)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?退款(?:人民币|金额)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "退款"
             ),
             RegexRule(
@@ -948,7 +948,7 @@ enum DefaultRules {
                 priority: 55,
                 keywords: ["尾号"],
                 excludeKeywords: ["验证码", "支出", "消费", "扣款", "转出", "失败"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:入账|转入|收入|收款|工资|存入|汇入)(?:人民币|RMB|金额)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:入账|转入|收入|收款|工资|存入|汇入)(?:人民币|RMB|金额)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "其他"
             ),
             RegexRule(
@@ -960,7 +960,7 @@ enum DefaultRules {
                 priority: 50,
                 keywords: ["尾号"],
                 excludeKeywords: ["验证码", "失败", "取消", "入账", "转入", "退款"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?(?:消费|支出|扣款|付款|转出|支付)(?:人民币|RMB|金额)?[¥]?\\s*(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?(?:消费|支出|扣款|付款|转出|支付)(?:人民币|RMB|金额)?[¥]?\\s*(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "未分类"
             ),
             RegexRule(
@@ -972,7 +972,7 @@ enum DefaultRules {
                 priority: 45,
                 keywords: ["交易成功"],
                 excludeKeywords: ["验证码", "退款"],
-                pattern: "尾号(?<cardTail>\\d{4}).*?交易成功.*?(?<amount>[\\d,]+\\.\\d{2})",
+                pattern: "尾号(?<cardTail>\\d{4}).*?交易成功.*?(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "未分类"
             ),
             RegexRule(
