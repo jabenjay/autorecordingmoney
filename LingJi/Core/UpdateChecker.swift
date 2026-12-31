@@ -16,6 +16,7 @@ struct AppUpdateInfo: Identifiable, Equatable {
 private final class IPADownloadDelegate: NSObject, URLSessionDownloadDelegate {
     var onProgress: ((Double, Int64, Int64) -> Void)?
     var onFinished: ((Result<URL, Error>) -> Void)?
+    private var finished = false
 
     func urlSession(
         _ session: URLSession,
@@ -28,11 +29,24 @@ private final class IPADownloadDelegate: NSObject, URLSessionDownloadDelegate {
             ? min(1.0, max(0.0, Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)))
             : 0.0
         DispatchQueue.main.async {
+            guard !self.finished else { return }
             self.onProgress?(progress, totalBytesWritten, totalBytesExpectedToWrite)
         }
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+        if let http = downloadTask.response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            finished = true
+            let err = NSError(
+                domain: "UpdateChecker",
+                code: http.statusCode,
+                userInfo: [NSLocalizedDescriptionKey: "镜像返回 HTTP \(http.statusCode)"]
+            )
+            DispatchQueue.main.async {
+                self.onFinished?(.failure(err))
+            }
+            return
+        }
         let fm = FileManager.default
         let tempCopy = fm.temporaryDirectory.appendingPathComponent("lingji_dl_\(UUID().uuidString).ipa")
         do {
@@ -40,10 +54,23 @@ private final class IPADownloadDelegate: NSObject, URLSessionDownloadDelegate {
                 try fm.removeItem(at: tempCopy)
             }
             try fm.moveItem(at: location, to: tempCopy)
+            // Reject tiny error HTML pages returned by a misbehaving proxy mirror
+            let attrs = try fm.attributesOfItem(atPath: tempCopy.path)
+            let size = (attrs[.size] as? Int64) ?? 0
+            if size < 100_000 {
+                try? fm.removeItem(at: tempCopy)
+                throw NSError(
+                    domain: "UpdateChecker",
+                    code: -2,
+                    userInfo: [NSLocalizedDescriptionKey: "下载文件异常（\(size) 字节）"]
+                )
+            }
+            finished = true
             DispatchQueue.main.async {
                 self.onFinished?(.success(tempCopy))
             }
         } catch {
+            finished = true
             DispatchQueue.main.async {
                 self.onFinished?(.failure(error))
             }
@@ -51,7 +78,8 @@ private final class IPADownloadDelegate: NSObject, URLSessionDownloadDelegate {
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        guard let error else { return }
+        guard let error, !finished else { return }
+        finished = true
         DispatchQueue.main.async {
             self.onFinished?(.failure(error))
         }
@@ -64,17 +92,23 @@ final class UpdateChecker: ObservableObject {
 
     static let defaultRepo = "jabenjay/autorecordingmoney"
     static let defaultGHProxyPrefix = "https://gh-proxy.com/"
+    static let ghProxyCandidates: [(label: String, prefix: String)] = [
+        ("GH Proxy", "https://gh-proxy.com/"),
+        ("GH Proxy 备用", "https://gh-proxy.org/"),
+        ("GitHub 直连", "")
+    ]
 
     /// Prepends the default GH Proxy mirror to GitHub release asset URLs for faster in-app downloads.
-    static func proxiedDownloadURL(for rawURL: String) -> String {
+    static func proxiedDownloadURL(for rawURL: String, prefix: String = defaultGHProxyPrefix) -> String {
         let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return trimmed }
-        if trimmed.hasPrefix(defaultGHProxyPrefix) {
+        guard !prefix.isEmpty else { return trimmed }
+        if trimmed.hasPrefix(prefix) {
             return trimmed
         }
         let lower = trimmed.lowercased()
         if lower.hasPrefix("https://github.com/") || lower.hasPrefix("https://objects.githubusercontent.com/") || lower.hasPrefix("https://raw.githubusercontent.com/") {
-            return defaultGHProxyPrefix + trimmed
+            return prefix + trimmed
         }
         return trimmed
     }
@@ -97,6 +131,7 @@ final class UpdateChecker: ObservableObject {
     private var downloadSession: URLSession? = nil
     private var downloadTask: URLSessionDownloadTask? = nil
     private var downloadDelegate: IPADownloadDelegate? = nil
+    private var activeDownloadToken: UUID? = nil
     private var docController: UIDocumentInteractionController? = nil
 
     var currentVersion: String {
@@ -202,38 +237,70 @@ final class UpdateChecker: ObservableObject {
     }
 
     func startInAppDownload(_ update: AppUpdateInfo) {
+        cancelDownload()
+
         activeDownloadUpdate = update
         showDownloadSheet = true
         downloadError = ""
         downloadProgress = 0
-        downloadedBytesText = "正在通过 GH Proxy 准备加速下载..."
         downloadedFileURL = nil
 
-        let effectiveURLString = Self.proxiedDownloadURL(for: update.downloadURL)
-        guard let url = URL(string: effectiveURLString), update.downloadURL.lowercased().hasSuffix(".ipa") else {
+        guard update.downloadURL.lowercased().hasSuffix(".ipa") else {
             downloadError = "未找到有效的 .ipa 直链，已复制发布页链接"
             UIPasteboard.general.string = Self.proxiedDownloadURL(for: update.downloadURL)
+            isDownloading = false
             return
         }
 
-        cancelDownload()
         isDownloading = true
+        startDownloadAttempt(update, candidateIndex: 0)
+    }
+
+    private func startDownloadAttempt(_ update: AppUpdateInfo, candidateIndex: Int) {
+        let candidates = Self.ghProxyCandidates
+        guard candidateIndex < candidates.count else {
+            isDownloading = false
+            downloadError = "所有加速节点均不可用，请重试或复制链接用全能签下载"
+            return
+        }
+
+        let candidate = candidates[candidateIndex]
+        let effectiveURLString = Self.proxiedDownloadURL(for: update.downloadURL, prefix: candidate.prefix)
+        guard let url = URL(string: effectiveURLString) else {
+            startDownloadAttempt(update, candidateIndex: candidateIndex + 1)
+            return
+        }
+
+        // Invalidate any previous session cleanly before issuing a fresh token
+        downloadDelegate?.onProgress = nil
+        downloadDelegate?.onFinished = nil
+        downloadTask?.cancel()
+        downloadTask = nil
+        downloadSession?.invalidateAndCancel()
+        downloadSession = nil
+        downloadDelegate = nil
+
+        let token = UUID()
+        activeDownloadToken = token
+        downloadProgress = 0
+        downloadedBytesText = candidateIndex == 0
+            ? "正在通过 \(candidate.label) 连接下载..."
+            : "主节点无响应，已切换 \(candidate.label) (\(candidateIndex + 1)/\(candidates.count))..."
 
         let delegate = IPADownloadDelegate()
         delegate.onProgress = { [weak self] progress, written, total in
-            guard let self else { return }
+            guard let self, self.activeDownloadToken == token else { return }
             self.downloadProgress = progress
             let wMB = String(format: "%.1f", Double(written) / 1_048_576.0)
             if total > 0 {
                 let tMB = String(format: "%.1f", Double(total) / 1_048_576.0)
-                self.downloadedBytesText = "\(wMB) MB / \(tMB) MB"
+                self.downloadedBytesText = "\(candidate.label) · \(wMB) MB / \(tMB) MB"
             } else {
-                self.downloadedBytesText = "已下载 \(wMB) MB"
+                self.downloadedBytesText = "\(candidate.label) · 已下载 \(wMB) MB"
             }
         }
         delegate.onFinished = { [weak self] result in
-            guard let self else { return }
-            self.isDownloading = false
+            guard let self, self.activeDownloadToken == token else { return }
             self.downloadSession?.finishTasksAndInvalidate()
             self.downloadSession = nil
             self.downloadTask = nil
@@ -241,6 +308,8 @@ final class UpdateChecker: ObservableObject {
 
             switch result {
             case .success(let tempFile):
+                self.activeDownloadToken = nil
+                self.isDownloading = false
                 let fm = FileManager.default
                 let dir = self.updatesDirectory
                 try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -256,14 +325,29 @@ final class UpdateChecker: ObservableObject {
                     self.downloadError = "保存安装包失败：\(error.localizedDescription)"
                 }
             case .failure(let error):
-                if (error as NSError).code != NSURLErrorCancelled {
+                let code = (error as NSError).code
+                if code == NSURLErrorCancelled {
+                    self.isDownloading = false
+                    return
+                }
+                if candidateIndex + 1 < candidates.count {
+                    self.startDownloadAttempt(update, candidateIndex: candidateIndex + 1)
+                } else {
+                    self.activeDownloadToken = nil
+                    self.isDownloading = false
                     self.downloadError = "下载失败：\(error.localizedDescription)"
                 }
             }
         }
 
-        let session = URLSession(configuration: .default, delegate: delegate, delegateQueue: nil)
-        let task = session.downloadTask(with: url)
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 12
+        config.timeoutIntervalForResource = 180
+        config.waitsForConnectivity = false
+        let session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
+        var req = URLRequest(url: url, timeoutInterval: 12)
+        req.setValue("LingJi-iOS/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+        let task = session.downloadTask(with: req)
         self.downloadDelegate = delegate
         self.downloadSession = session
         self.downloadTask = task
@@ -271,6 +355,9 @@ final class UpdateChecker: ObservableObject {
     }
 
     func cancelDownload() {
+        activeDownloadToken = nil
+        downloadDelegate?.onProgress = nil
+        downloadDelegate?.onFinished = nil
         downloadTask?.cancel()
         downloadTask = nil
         downloadSession?.invalidateAndCancel()

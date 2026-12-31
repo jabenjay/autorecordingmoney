@@ -233,19 +233,52 @@ private struct UpdateDownloadSheet: View {
                         tint: Color.red.opacity(0.14)
                     )
                 } else if !checker.downloadError.isEmpty, let update = checker.activeDownloadUpdate {
-                    Button {
-                        checker.startInAppDownload(update)
+                    HStack(spacing: 12) {
+                        Button {
+                            checker.startInAppDownload(update)
+                        } label: {
+                            Label("重试下载", systemImage: "arrow.clockwise")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Color.accentColor)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 14)
+                        }
+                        .buttonStyle(.plain)
+                        .liquidGlassActionButton(
+                            in: Capsule(),
+                            tint: Color.accentColor.opacity(0.14)
+                        )
+
+                        Button {
+                            checker.copyLinkAndOpenESign(update)
+                        } label: {
+                            Label("用全能签下载", systemImage: "doc.on.doc")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 14)
+                        }
+                        .buttonStyle(.plain)
+                        .liquidGlassActionButton(
+                            in: Capsule(),
+                            tint: Color.secondary.opacity(0.14)
+                        )
+                    }
+                } else {
+                    Button(role: .destructive) {
+                        checker.cancelDownload()
+                        dismiss()
                     } label: {
-                        Label("重试下载", systemImage: "arrow.clockwise")
+                        Label("取消下载", systemImage: "xmark.circle")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color.accentColor)
+                            .foregroundStyle(.red)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
                     }
                     .buttonStyle(.plain)
                     .liquidGlassActionButton(
                         in: Capsule(),
-                        tint: Color.accentColor.opacity(0.14)
+                        tint: Color.red.opacity(0.14)
                     )
                 }
 

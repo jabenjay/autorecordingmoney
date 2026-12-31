@@ -597,8 +597,8 @@ struct AccountEditorSheet: View {
                 }
                 Button("取消", role: .cancel) {}
             }
-            .sheet(isPresented: $showingPlatformPicker) {
-                PlatformPickerSheet { preset in
+            .navigationDestination(isPresented: $showingPlatformPicker) {
+                PlatformPickerSheet(embeddedInNavigation: true) { preset in
                     name = preset.name
                     bankKeyword = preset.name
                     colorHex = preset.colorHex
@@ -625,9 +625,6 @@ struct AccountEditorSheet: View {
                     isDefault = existing.isDefault
                 } else if let prefill {
                     if name.isEmpty { name = prefill.name }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                        isBalanceFocused = true
-                    }
                     if tail.isEmpty { tail = prefill.tail }
                     if bankKeyword.isEmpty { bankKeyword = prefill.bankKeyword }
                     type = prefill.type
@@ -807,6 +804,7 @@ struct SuggestedAccountsBannerView: View {
 struct PlatformPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
+    var embeddedInNavigation: Bool = false
     let onSelect: (PlatformIconSpec) -> Void
 
     private func filtered(_ items: [PlatformIconSpec]) -> [PlatformIconSpec] {
@@ -818,66 +816,77 @@ struct PlatformPickerSheet: View {
         }
     }
 
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 16) {
-                    let wallets = filtered(PlatformIconCatalog.walletPresets)
-                    if !wallets.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("通用 / 电子钱包")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 6)
-                            LiquidGlassContainerView(spacing: 8) {
-                                LazyVStack(spacing: 8) {
-                                    ForEach(wallets) { spec in
-                                        row(spec)
-                                            .padding(.horizontal, 14)
-                                            .padding(.vertical, 10)
-                                            .frame(maxWidth: .infinity, alignment: .leading)
-                                            .liquidGlassInteractive(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                                            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                                    }
+    @ViewBuilder
+    private var pickerContent: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 16) {
+                let wallets = filtered(PlatformIconCatalog.walletPresets)
+                if !wallets.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("通用 / 电子钱包")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 6)
+                        LazyVStack(spacing: 0) {
+                            ForEach(Array(wallets.enumerated()), id: \.element.id) { index, spec in
+                                if index > 0 {
+                                    Divider().padding(.leading, 62)
                                 }
+                                row(spec)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 10)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .contentShape(Rectangle())
                             }
                         }
+                        .liquidGlassCard(cornerRadius: 22)
                     }
+                }
 
-                    let banks = filtered(PlatformIconCatalog.bankPresets)
-                    if !banks.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("银行（\(banks.count) 家）")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 6)
-                            LiquidGlassContainerView(spacing: 8) {
-                                LazyVStack(spacing: 8) {
-                                    ForEach(banks) { spec in
-                                        row(spec)
-                                            .padding(.horizontal, 14)
-                                            .padding(.vertical, 10)
-                                            .frame(maxWidth: .infinity, alignment: .leading)
-                                            .liquidGlassInteractive(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                                            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                                    }
+                let banks = filtered(PlatformIconCatalog.bankPresets)
+                if !banks.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("银行（\(banks.count) 家）")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 6)
+                        LazyVStack(spacing: 0) {
+                            ForEach(Array(banks.enumerated()), id: \.element.id) { index, spec in
+                                if index > 0 {
+                                    Divider().padding(.leading, 62)
                                 }
+                                row(spec)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 10)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .contentShape(Rectangle())
                             }
                         }
+                        .liquidGlassCard(cornerRadius: 22)
                     }
                 }
-                .padding(.horizontal)
-                .padding(.top, 8)
-                .padding(.bottom, 32)
             }
-            .liquidGlassFormBackground()
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索银行或钱包（如 华夏、江苏、js）")
-            .navigationTitle("选择银行 / 电子钱包")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") { dismiss() }
-                }
+            .padding(.horizontal)
+            .padding(.top, 8)
+            .padding(.bottom, 32)
+        }
+        .liquidGlassFormBackground()
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索银行或钱包（如 华夏、江苏、js）")
+        .navigationTitle("选择银行 / 电子钱包")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    var body: some View {
+        if embeddedInNavigation {
+            pickerContent
+        } else {
+            NavigationStack {
+                pickerContent
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("关闭") { dismiss() }
+                        }
+                    }
             }
         }
     }
