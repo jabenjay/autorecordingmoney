@@ -711,9 +711,10 @@ enum BillDetailEnricher {
             "极速退款", "申请售后", "闲鱼转卖", "为你推荐更多同款", "去看看", "价格明细",
             "订单信息", "订单保障", "复制", "明细", "确认收货", "再次购买",
             "费用", "商品费用", "专属权益", "打包费", "配送费", "免配送费", "不支持7天无理由退货",
-            "订单完成", "包装费", "商品总额", "总额", "小计", "商品优惠", "优惠券", "配送信息", "收货地址", "预计送达", "再来一单", "联系客服", "赠送", "商家赠送", "打赏骑士", "开发票", "号码保护", "安心权益", "售后无忧", "订单截图", "订单页", "账单页", "电商订单", "出行打车", "通用订单", "系统通知", "银行消费", "银行入账", "银行退款", "OCR", "AI 识图", "AI 识别"
+            "订单完成", "包装费", "商品总额", "总额", "小计", "商品优惠", "优惠券", "配送信息", "收货地址", "预计送达", "再来一单", "联系客服", "赠送", "商家赠送", "打赏骑士", "开发票", "号码保护", "安心权益", "售后无忧", "订单截图", "订单页", "账单页", "电商订单", "出行打车", "通用订单", "系统通知", "银行消费", "银行入账", "银行退款", "OCR", "AI 识图", "AI 识别", "优惠", "总优惠", "已优惠", "共优惠", "配送费优惠", "商品优惠", "总价", "原价", "折", "红包", "抵用券", "红包/抵用券", "淘金币抵扣", "立减", "满减", "共减"
         ]
         if statusJunk.contains(t) { return true }
+        if t.count <= 6 && (t.hasSuffix("优惠") || t.hasSuffix("抵扣") || t.hasSuffix("减免") || t.hasSuffix("费用")) { return true }
         return false
     }
 
@@ -837,13 +838,8 @@ enum BillDetailEnricher {
             }
         }
 
-        // 2. Keep candidate merchant if clean
-        let cleanedCandidate = cleanLine(candidateMerchant)
-        if !isGarbage(cleanedCandidate) {
-            return cleanedCandidate
-        }
-
-        // 2b. On Flash-Buy / takeaway order pages ("闪购 牛源味淮南牛肉汤(...) >" — same line OR split across 2 lines by Vision OCR)
+        // 2a. On Flash-Buy / takeaway order pages ("闪购 塔斯汀·中国汉堡(...) >" — same line OR split across 2 lines by Vision OCR),
+        // ALWAYS prefer the explicit store header line over generic regex guesses.
         let shopBadges = ["淘宝闪购", "闪购", "美团外卖", "饿了么", "京东秒送", "京东外卖"]
         for (idx, line) in lines.enumerated() {
             if let badge = shopBadges.first(where: { line.hasPrefix($0) }) {
@@ -864,6 +860,12 @@ enum BillDetailEnricher {
                     }
                 }
             }
+        }
+
+        // 2b. Keep candidate merchant if clean
+        let cleanedCandidate = cleanLine(candidateMerchant)
+        if !isGarbage(cleanedCandidate) {
+            return cleanedCandidate
         }
 
         // 3. Extract explicit 收款方全称 / 商户全称 / 商品说明 value
