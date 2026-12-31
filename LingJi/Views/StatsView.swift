@@ -506,7 +506,7 @@ private struct StatsBillsDetailView: View {
                     Text(bill.merchant)
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
-                    if bill.accountId == nil {
+                    if bill.accountId == nil && RecordingMode.current != .expenseOnly {
                         Text("待选账户")
                             .font(.system(size: 10, weight: .semibold))
                             .padding(.horizontal, 6)

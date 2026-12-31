@@ -5,7 +5,7 @@ struct LingJiShortcuts: AppShortcutsProvider {
         AppShortcut(
             intent: ParseBillImageIntent(),
             phrases: ["用\(.applicationName)截图记账"],
-            shortTitle: "用编码截图记账",
+            shortTitle: "截图记账",
             systemImageName: "viewfinder"
         )
         AppShortcut(

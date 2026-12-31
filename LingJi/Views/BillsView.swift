@@ -171,7 +171,7 @@ struct BillsView: View {
 
                         summaryCard
 
-                        if !suggestionStore.items.isEmpty {
+                        if RecordingMode.current != .expenseOnly && !suggestionStore.items.isEmpty {
                             SuggestedAccountsBannerView(
                                 items: suggestionStore.items,
                                 onAdd: { item in
@@ -505,7 +505,7 @@ struct BillsView: View {
                     Text(bill.merchant)
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
-                    if bill.accountId == nil {
+                    if bill.accountId == nil && RecordingMode.current != .expenseOnly {
                         Text("待选账户")
                             .font(.system(size: 10, weight: .semibold))
                             .padding(.horizontal, 6)

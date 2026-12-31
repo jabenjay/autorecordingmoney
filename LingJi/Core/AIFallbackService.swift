@@ -193,49 +193,132 @@ enum AIFallbackService {
         """
     }
 
-    private static func decodeFallbackResult(from data: Data, rawText: String, preferredSource: BillSource?, isVision: Bool) throws -> AIFallbackResult {
-        let chatResp = try JSONDecoder().decode(ChatResponse.self, from: data)
-        guard let rawContent = chatResp.choices.first?.message.content else {
-            throw AIFallbackError.badResponse("模型未返回内容")
+    private static func extractFlexibleDouble(_ value: Any?) -> Double? {
+        if let n = value as? NSNumber {
+            let d = n.doubleValue
+            return d.isFinite ? d : nil
         }
-        let jsonStr = rawContent
-            .replacingOccurrences(of: "```json", with: "")
+        if let d = value as? Double { return d.isFinite ? d : nil }
+        if let i = value as? Int { return Double(i) }
+        if let s = value as? String {
+            let cleaned = s
+                .replacingOccurrences(of: "¥", with: "")
+                .replacingOccurrences(of: "￥", with: "")
+                .replacingOccurrences(of: ",", with: "")
+                .replacingOccurrences(of: "元", with: "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if let d = Double(cleaned), d.isFinite { return d }
+            if let range = cleaned.range(of: #"-?\d+(?:\.\d+)?"#, options: .regularExpression),
+               let d = Double(cleaned[range]), d.isFinite {
+                return d
+            }
+        }
+        return nil
+    }
+
+    private static func extractFlexibleString(_ value: Any?) -> String? {
+        if let s = value as? String {
+            let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+            return t.isEmpty ? nil : t
+        }
+        if let n = value as? NSNumber {
+            return n.stringValue
+        }
+        return nil
+    }
+
+    private static func extractJSONObjectString(from raw: String) -> String {
+        var s = raw
+        // Strip <think>...</think> reasoning blocks if returned by reasoning/flash models
+        if let thinkRe = try? NSRegularExpression(pattern: #"<think>[\s\S]*?</think>"#, options: [.caseInsensitive]) {
+            let ns = s as NSString
+            s = thinkRe.stringByReplacingMatches(in: s, range: NSRange(location: 0, length: ns.length), withTemplate: "")
+        }
+        s = s
+            .replacingOccurrences(of: "```json", with: "", options: .caseInsensitive)
+            .replacingOccurrences(of: "```JSON", with: "")
             .replacingOccurrences(of: "```", with: "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let jsonData = jsonStr.data(using: .utf8) else {
-            throw AIFallbackError.badResponse("JSON 编码错误")
+
+        // Extract outermost balanced JSON object { ... }
+        if let firstBrace = s.firstIndex(of: "{"),
+           let lastBrace = s.lastIndex(of: "}"),
+           firstBrace <= lastBrace {
+            return String(s[firstBrace...lastBrace])
         }
-        let payload = try JSONDecoder().decode(AIParsedPayload.self, from: jsonData)
-        guard payload.amount > 0 else {
-            throw AIFallbackError.badResponse("金额无效")
+        return s
+    }
+
+    private static func decodeFallbackResult(from data: Data, rawText: String, preferredSource: BillSource?, isVision: Bool) throws -> AIFallbackResult {
+        guard let rootObj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            let snippet = String((String(data: data, encoding: .utf8) ?? "").prefix(120))
+            throw AIFallbackError.badResponse("接口返回的不是合法 JSON：\(snippet)")
         }
-        let dir: BillDirection = payload.direction.lowercased() == "income" ? .income : .expense
+        if let errObj = rootObj["error"] as? [String: Any],
+           let errMsg = errObj["message"] as? String, !errMsg.isEmpty {
+            throw AIFallbackError.badResponse(errMsg)
+        }
+        guard let choices = rootObj["choices"] as? [[String: Any]],
+              let first = choices.first,
+              let message = first["message"] as? [String: Any] else {
+            let snippet = String((String(data: data, encoding: .utf8) ?? "").prefix(120))
+            throw AIFallbackError.badResponse("模型响应缺少 choices/message：\(snippet)")
+        }
+
+        let rawContent: String
+        if let str = message["content"] as? String {
+            rawContent = str
+        } else if let parts = message["content"] as? [[String: Any]] {
+            rawContent = parts.compactMap { $0["text"] as? String }.joined(separator: "\n")
+        } else if let reasoning = message["reasoning_content"] as? String {
+            rawContent = reasoning
+        } else {
+            throw AIFallbackError.badResponse("模型未返回文本内容")
+        }
+
+        let jsonStr = extractJSONObjectString(from: rawContent)
+        guard let jsonData = jsonStr.data(using: .utf8),
+              let dict = (try? JSONSerialization.jsonObject(with: jsonData)) as? [String: Any] else {
+            let snippet = String(rawContent.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
+            throw AIFallbackError.badResponse("未能提取账单 JSON：\(snippet)")
+        }
+
+        guard let amountVal = extractFlexibleDouble(dict["amount"]), abs(amountVal) > 0 else {
+            throw AIFallbackError.badResponse("未识别到有效金额")
+        }
+        let amount = abs(amountVal)
+        let dirStr = (extractFlexibleString(dict["direction"]) ?? "expense").lowercased()
+        let dir: BillDirection = (dirStr == "income" || dirStr.contains("收入") || dirStr.contains("退款")) ? .income : .expense
         let fallbackCat = dir == .income ? "其他" : "未分类"
         let source = preferredSource ?? .ai
         let tag = isVision ? "AI 识图" : "AI 识别"
 
         let candidate = ParsedBillCandidate(
-            amount: (payload.amount * 100).rounded() / 100,
+            amount: (amount * 100).rounded() / 100,
             direction: dir,
-            category: payload.category ?? fallbackCat,
-            merchant: payload.merchant ?? fallbackCat,
-            cardTail: (payload.cardTail ?? "").filter { $0.isNumber },
-            platform: payload.platform ?? tag,
-            orderNo: payload.orderNo ?? "",
+            category: extractFlexibleString(dict["category"]) ?? fallbackCat,
+            merchant: extractFlexibleString(dict["merchant"]) ?? fallbackCat,
+            cardTail: (extractFlexibleString(dict["cardTail"]) ?? "").filter { $0.isNumber },
+            platform: extractFlexibleString(dict["platform"]) ?? tag,
+            orderNo: extractFlexibleString(dict["orderNo"]) ?? "",
             timeRaw: "",
-            balanceAfter: payload.balanceAfter,
+            balanceAfter: extractFlexibleDouble(dict["balanceAfter"]),
             source: .ai,
             matchedRuleName: "\(tag) (\(AISettings.model))",
             rawText: rawText
         )
 
         var suggested: SuggestedRegexRule? = nil
-        if let sr = payload.suggestedRule,
-           let pat = sr.pattern?.trimmingCharacters(in: .whitespacesAndNewlines),
+        if let sr = dict["suggestedRule"] as? [String: Any],
+           let pat = extractFlexibleString(sr["pattern"]),
            !pat.isEmpty {
-            let ruleName = (sr.name?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 }
-                ?? "\(candidate.platform)\(source.displayName)（AI生成）"
-            let kws = (sr.keywords ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            let ruleName = extractFlexibleString(sr["name"]) ?? "\(candidate.platform)\(source.displayName)（AI生成）"
+            var kws: [String] = []
+            if let arr = sr["keywords"] as? [Any] {
+                kws = arr.compactMap { extractFlexibleString($0) }
+            } else if let str = extractFlexibleString(sr["keywords"]) {
+                kws = str.components(separatedBy: CharacterSet(charactersIn: ",，、")).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            }
             suggested = SuggestedRegexRule(name: ruleName, pattern: pat, keywords: kws)
         }
         return AIFallbackResult(candidate: candidate, suggestedRule: suggested)
@@ -311,26 +394,7 @@ enum AIFallbackService {
         }
         guard let url = URL(string: base) else { throw AIFallbackError.invalidURL }
 
-        let systemPrompt = """
-        你是一个精准的中文账单解析器。只返回合法 JSON，不要包含 Markdown 代码块或任何多余文字。
-        请完成两件事：
-        1) 从账单文本提取记账字段；
-        2) 同时生成一条可复用的通用正则表达式 suggestedRule（供 App 下次本地直接匹配，免再调 AI）。
-
-        JSON 字段说明：
-        - amount: number（必填，正数，保留两位小数）
-        - direction: "expense" 或 "income"（退款、收款、工资、红包属于 income）
-        - category: string（从 \(availableCategories.joined(separator: "、")) 中选最合适的一个）
-        - merchant: string（商户或对方名称）
-        - cardTail: string（银行卡末4位数字，没有则空字符串）
-        - platform: string（如 招商银行 / 微信支付 / 支付宝 / 美团）
-        - orderNo: string（交易单号，没有则空字符串）
-        - balanceAfter: number 或 null（文本明确给出交易后余额时填写）
-        - suggestedRule: 对象或 null，包含：
-          - name: string（简短规则名，如 "招行消费短信" 或 "拼多多订单页"）
-          - pattern: string（必须使用标准命名捕获组：(?<amount>[\\d,]+\\.\\d{2})、(?<merchant>.+?)、(?<cardTail>\\d{4}) 等；必须兼容 dotAll 跨行匹配，不要把本次的具体金额或具体商户写死，使用非贪婪 .+?，确保能直接匹配当前输入文本）
-          - keywords: string[]（1~2 个简短固定关键词，如 ["支付成功"] 或 ["招商银行","消费"]）
-        """
+        let systemPrompt = makeSystemPrompt(availableCategories: availableCategories)
 
         let body = ChatRequest(
             model: AISettings.model,
@@ -359,54 +423,6 @@ enum AIFallbackService {
             throw AIFallbackError.badResponse(errText)
         }
 
-        let chatResp = try JSONDecoder().decode(ChatResponse.self, from: data)
-        guard let rawContent = chatResp.choices.first?.message.content else {
-            throw AIFallbackError.badResponse("模型未返回内容")
-        }
-
-        let jsonStr = rawContent
-            .replacingOccurrences(of: "```json", with: "")
-            .replacingOccurrences(of: "```", with: "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-
-        guard let jsonData = jsonStr.data(using: .utf8) else {
-            throw AIFallbackError.badResponse("JSON 编码错误")
-        }
-
-        let payload = try JSONDecoder().decode(AIParsedPayload.self, from: jsonData)
-        guard payload.amount > 0 else {
-            throw AIFallbackError.badResponse("金额无效")
-        }
-
-        let dir: BillDirection = payload.direction.lowercased() == "income" ? .income : .expense
-        let fallbackCat = dir == .income ? "其他" : "未分类"
-        let source = preferredSource ?? .ai
-
-        let candidate = ParsedBillCandidate(
-            amount: (payload.amount * 100).rounded() / 100,
-            direction: dir,
-            category: payload.category ?? fallbackCat,
-            merchant: payload.merchant ?? fallbackCat,
-            cardTail: (payload.cardTail ?? "").filter { $0.isNumber },
-            platform: payload.platform ?? "AI识别",
-            orderNo: payload.orderNo ?? "",
-            timeRaw: "",
-            balanceAfter: payload.balanceAfter,
-            source: .ai,
-            matchedRuleName: "AI 识别 (\(AISettings.model))",
-            rawText: text
-        )
-
-        var suggested: SuggestedRegexRule? = nil
-        if let sr = payload.suggestedRule,
-           let pat = sr.pattern?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !pat.isEmpty {
-            let ruleName = (sr.name?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 }
-                ?? "\(candidate.platform)\(source.displayName)（AI生成）"
-            let kws = (sr.keywords ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-            suggested = SuggestedRegexRule(name: ruleName, pattern: pat, keywords: kws)
-        }
-
-        return AIFallbackResult(candidate: candidate, suggestedRule: suggested)
+        return try decodeFallbackResult(from: data, rawText: text, preferredSource: preferredSource, isVision: false)
     }
 }

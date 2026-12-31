@@ -389,7 +389,7 @@ struct SettingsHomeView: View {
                     // 自动化状态
                     settingsSection("自动化状态") {
                         VStack(spacing: 0) {
-                            infoRow("操作按钮 (AI 键)", value: "调用「用编码截图记账」")
+                            infoRow("操作按钮 (AI 键)", value: "调用「截图记账」")
                             rowDivider
                             infoRow("银行短信自动化", value: "调用「解析账单文本记账」")
                             rowDivider

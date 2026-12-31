@@ -283,7 +283,10 @@ enum BookkeepingCoordinator {
         if (bill.voucherExpiryDate != nil && bill.direction == .expense) || bill.isRefundEntry {
             syncVoucherReminders(context: context)
         }
-        let suggestedAccount = AccountMatcher.detectMissingAccount(for: candidate, in: accounts)
+        let skipAccountPrompts = (mode == .expenseOnly)
+        let suggestedAccount: SuggestedAccount? = skipAccountPrompts
+            ? nil
+            : AccountMatcher.detectMissingAccount(for: candidate, in: accounts)
         if let suggestedAccount {
             SuggestedAccountStore.shared.add(suggestedAccount)
         }
@@ -292,7 +295,7 @@ enum BookkeepingCoordinator {
             sourceLabel: candidate.source.displayName,
             learnedRuleName: learnedRuleName,
             suggestedAccountName: suggestedAccount?.name,
-            needsAccountSelection: matchedAccount == nil
+            needsAccountSelection: skipAccountPrompts ? false : (matchedAccount == nil)
         )
         _ = LiveActivityManager.finish(bill: bill, learnedRuleName: learnedRuleName)
         return RecordingResult(bill: bill, deduplicated: false, usedAI: usedAI, learnedRuleName: learnedRuleName, suggestedAccount: suggestedAccount)
