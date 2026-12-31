@@ -137,7 +137,16 @@ struct LiquidGlassHeroModifier: ViewModifier {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
             content
-                .glassEffect(.regular.tint((colors.first ?? .blue).opacity(0.56)), in: shape)
+                .glassEffect(.clear.tint((colors.first ?? .blue).opacity(0.28)), in: shape)
+                .background {
+                    shape.fill(
+                        LinearGradient(
+                            colors: colors.map { $0.opacity(0.86) },
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                }
         } else {
             legacyHero(content: content, shape: shape)
         }
@@ -192,7 +201,10 @@ struct LiquidGlassInteractiveModifier<S: Shape>: ViewModifier {
         if #available(iOS 26.0, *) {
             if let tint {
                 content
-                    .glassEffect(.regular.tint(tint), in: shape)
+                    .glassEffect(.clear.tint(tint.opacity(0.25)), in: shape)
+                    .background {
+                        shape.fill(tint.opacity(0.88))
+                    }
             } else {
                 content
                     .glassEffect(.regular, in: shape)
