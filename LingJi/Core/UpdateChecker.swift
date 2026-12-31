@@ -63,6 +63,21 @@ final class UpdateChecker: ObservableObject {
     static let shared = UpdateChecker()
 
     static let defaultRepo = "jabenjay/autorecordingmoney"
+    static let defaultGHProxyPrefix = "https://gh-proxy.com/"
+
+    /// Prepends the default GH Proxy mirror to GitHub release asset URLs for faster in-app downloads.
+    static func proxiedDownloadURL(for rawURL: String) -> String {
+        let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return trimmed }
+        if trimmed.hasPrefix(defaultGHProxyPrefix) {
+            return trimmed
+        }
+        let lower = trimmed.lowercased()
+        if lower.hasPrefix("https://github.com/") || lower.hasPrefix("https://objects.githubusercontent.com/") || lower.hasPrefix("https://raw.githubusercontent.com/") {
+            return defaultGHProxyPrefix + trimmed
+        }
+        return trimmed
+    }
 
     @Published var availableUpdate: AppUpdateInfo? = nil
     @Published var activeDownloadUpdate: AppUpdateInfo? = nil
@@ -191,12 +206,13 @@ final class UpdateChecker: ObservableObject {
         showDownloadSheet = true
         downloadError = ""
         downloadProgress = 0
-        downloadedBytesText = "准备下载..."
+        downloadedBytesText = "正在通过 GH Proxy 准备加速下载..."
         downloadedFileURL = nil
 
-        guard let url = URL(string: update.downloadURL), update.downloadURL.lowercased().hasSuffix(".ipa") else {
+        let effectiveURLString = Self.proxiedDownloadURL(for: update.downloadURL)
+        guard let url = URL(string: effectiveURLString), update.downloadURL.lowercased().hasSuffix(".ipa") else {
             downloadError = "未找到有效的 .ipa 直链，已复制发布页链接"
-            UIPasteboard.general.string = update.downloadURL
+            UIPasteboard.general.string = Self.proxiedDownloadURL(for: update.downloadURL)
             return
         }
 
@@ -276,7 +292,7 @@ final class UpdateChecker: ObservableObject {
     func openDownloadedIPAInESign() {
         guard let fileURL = downloadedFileURL else { return }
         if let update = activeDownloadUpdate {
-            UIPasteboard.general.string = update.downloadURL
+            UIPasteboard.general.string = Self.proxiedDownloadURL(for: update.downloadURL)
         }
         guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first,
               let root = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController ?? scene.windows.first?.rootViewController else {
@@ -302,7 +318,7 @@ final class UpdateChecker: ObservableObject {
     }
 
     func copyLinkAndOpenESign(_ update: AppUpdateInfo) {
-        UIPasteboard.general.string = update.downloadURL
+        UIPasteboard.general.string = Self.proxiedDownloadURL(for: update.downloadURL)
         lastCheckMessage = "已复制下载链接，正在打开全能签..."
         let schemes = ["nsk-sign://", "esign://"]
         openFirstAvailable(schemes: schemes, index: 0)

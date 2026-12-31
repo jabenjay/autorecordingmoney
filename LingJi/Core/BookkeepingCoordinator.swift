@@ -84,27 +84,43 @@ enum BookkeepingCoordinator {
             do {
                 if let imageBase64, !imageBase64.isEmpty {
                     do {
-                        // First try fast text AI with a 5-second timeout
+                        // Try fast text AI first with a realistic 12-second timeout
                         aiResult = try await AIFallbackService.parseBillText(
-                            rawText,
+                            String(rawText.prefix(2500)),
                             availableCategories: allCategories,
                             preferredSource: preferredSource,
-                            timeout: 5
+                            timeout: 12
                         )
                     } catch {
-                        // If text AI doesn't respond within 5s (or fails), immediately send the image directly to AI Vision
+                        // If text AI times out or fails, seamlessly switch to combined Image + OCR Vision parsing
                         await LiveActivityManager.update(
                             stage: "AI 正在识图中...",
                             sourceLabel: "AI 识图",
-                            merchant: "文字响应超时，已发送原图识别..."
+                            merchant: "正在发送原图深度识别..."
                         )
-                        aiResult = try await AIFallbackService.parseBillImage(
-                            base64: imageBase64,
-                            fallbackText: rawText,
-                            availableCategories: allCategories,
-                            preferredSource: preferredSource,
-                            timeout: 35
-                        )
+                        do {
+                            aiResult = try await AIFallbackService.parseBillImage(
+                                base64: imageBase64,
+                                fallbackText: rawText,
+                                availableCategories: allCategories,
+                                preferredSource: preferredSource,
+                                timeout: 35
+                            )
+                        } catch {
+                            let trimmedOCR = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard !trimmedOCR.isEmpty else { throw error }
+                            await LiveActivityManager.update(
+                                stage: "AI 正在重解析...",
+                                sourceLabel: "AI 识别",
+                                merchant: "识图返回异常，改用 OCR 深度解析..."
+                            )
+                            aiResult = try await AIFallbackService.parseBillText(
+                                trimmedOCR,
+                                availableCategories: allCategories,
+                                preferredSource: preferredSource,
+                                timeout: 25
+                            )
+                        }
                     }
                 } else {
                     aiResult = try await AIFallbackService.parseBillText(

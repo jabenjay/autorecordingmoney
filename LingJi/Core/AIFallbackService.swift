@@ -173,7 +173,7 @@ enum AIFallbackService {
 
     private static func makeSystemPrompt(availableCategories: [String]) -> String {
         """
-        你是一个精准的中文账单解析器。只返回合法 JSON，不要包含 Markdown 代码块或任何多余文字。
+        你是一个精准的中文账单解析器。必须直接以 { 开头、以 } 结尾输出单个合法 JSON 对象，严禁输出任何开场白、解释、思考过程、核对步骤或 Markdown 代码块。
         请完成两件事：
         1) 从账单提取记账字段；
         2) 同时生成一条可复用的通用正则表达式 suggestedRule（供 App 下次本地直接匹配，免再调 AI）。
@@ -189,7 +189,7 @@ enum AIFallbackService {
         - balanceAfter: number 或 null（文本明确给出交易后余额时填写）
         - suggestedRule: 对象或 null，包含：
           - name: string（简短规则名，如 "招行消费短信" 或 "淘工厂订单页"）
-          - pattern: string（必须使用标准命名捕获组：(?<amount>[\\d,]+\\.\\d{2})、(?<merchant>.+?)、(?<cardTail>\\d{4}) 等；必须兼容 dotAll 跨行匹配，不要把本次的具体金额或具体商户写死，使用非贪婪 .+?；且 (?<merchant>...) 绝不能捕获「商品下架/下架/已签收/交易成功」等状态词，(?<cardTail>...) 绝不能捕获手机号掩码尾号）
+          - pattern: string（必须使用标准命名捕获组：(?<amount>[\\d,]+(?:\\.\\d{1,2})?)、(?<merchant>.+?)、(?<cardTail>\\d{4}) 等；必须兼容 dotAll 跨行匹配，不要把本次的具体金额或具体商户写死，使用非贪婪 .+?；且 (?<merchant>...) 绝不能捕获「商品下架/下架/已签收/交易成功」等状态词，(?<cardTail>...) 绝不能捕获手机号掩码尾号）
           - keywords: string[]（1~2 个简短固定关键词，如 ["支付成功"] 或 ["实付款","订单信息"]）
         """
     }
@@ -380,7 +380,9 @@ enum AIFallbackService {
             messages: [
                 .init(role: "system", content: [.init(type: "text", text: systemText, image_url: nil)]),
                 .init(role: "user", content: [
-                    .init(type: "text", text: "请直接识别这张账单/订单/券截图并提取记账 JSON（注意区分实付金额与原价、购买日期与券到期日）。", image_url: nil),
+                    .init(type: "text", text: fallbackText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        ? "请直接识别这张账单/订单/券截图并只返回以 { 开头的记账 JSON（注意区分实付金额与原价、购买日期与券到期日）。"
+                        : "请结合下方截图与系统 OCR 文字一起解析，注意区分实付金额与原价、购买日期与券到期日。严禁输出任何解释文字，直接以 { 开头返回合法 JSON。\n\n【OCR 文字参考】\n\(fallbackText.prefix(2000))", image_url: nil),
                     .init(type: "image_url", text: nil, image_url: .init(url: dataURL))
                 ])
             ],
