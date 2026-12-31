@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 struct SuggestedRegexRule {
     let name: String
@@ -341,14 +342,37 @@ enum AIFallbackService {
         }
         guard let url = URL(string: base) else { throw AIFallbackError.invalidURL }
 
-        let cleanedBase64: String
-        if let range = base64.range(of: "base64,") {
-            cleanedBase64 = String(base64[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        let rawPayload: String
+        if let range = base64.range(of: "base64,", options: .caseInsensitive) {
+            rawPayload = String(base64[range.upperBound...])
         } else {
-            cleanedBase64 = base64.trimmingCharacters(in: .whitespacesAndNewlines)
+            rawPayload = base64
         }
-        let mimeType = cleanedBase64.hasPrefix("iVBOR") ? "image/png" : "image/jpeg"
-        let dataURL = "data:\(mimeType);base64,\(cleanedBase64)"
+        let compactBase64 = rawPayload.filter { !$0.isWhitespace }
+        guard let imgData = Data(base64Encoded: compactBase64, options: .ignoreUnknownCharacters), !imgData.isEmpty else {
+            throw AIFallbackError.badResponse("截图 Base64 数据无效，请重试")
+        }
+
+        // Detect actual magic bytes; convert HEIC or unknown formats to clean JPEG
+        let bytes = [UInt8](imgData.prefix(12))
+        let mimeType: String
+        let finalData: Data
+        if bytes.count >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF {
+            mimeType = "image/jpeg"
+            finalData = imgData
+        } else if bytes.count >= 8 && bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47 {
+            mimeType = "image/png"
+            finalData = imgData
+        } else if bytes.count >= 12 && bytes[0] == 0x52 && bytes[1] == 0x49 && bytes[2] == 0x46 && bytes[3] == 0x46 && bytes[8] == 0x57 && bytes[9] == 0x45 && bytes[10] == 0x42 && bytes[11] == 0x50 {
+            mimeType = "image/webp"
+            finalData = imgData
+        } else if let uiImage = UIImage(data: imgData), let jpeg = uiImage.jpegData(compressionQuality: 0.72) {
+            mimeType = "image/jpeg"
+            finalData = jpeg
+        } else {
+            throw AIFallbackError.badResponse("无法转换截图为有效图片格式")
+        }
+        let dataURL = "data:\(mimeType);base64,\(finalData.base64EncodedString())"
 
         let systemText = makeSystemPrompt(availableCategories: availableCategories)
         let body = VisionChatRequest(

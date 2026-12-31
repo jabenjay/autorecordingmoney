@@ -36,6 +36,21 @@ enum BookkeepingCoordinator {
         return resized.jpegData(compressionQuality: quality)?.base64EncodedString()
     }
 
+    private static func makeCompactJPEGBASE64(fromBase64 raw: String, maxWidth: CGFloat = 1024, quality: CGFloat = 0.72) -> String? {
+        let stripped: String
+        if let range = raw.range(of: "base64,", options: .caseInsensitive) {
+            stripped = String(raw[range.upperBound...])
+        } else {
+            stripped = raw
+        }
+        guard let data = Data(base64Encoded: stripped, options: .ignoreUnknownCharacters),
+              let uiImage = UIImage(data: data),
+              let cgImage = uiImage.cgImage else {
+            return nil
+        }
+        return makeCompactJPEGBASE64(from: cgImage, maxWidth: maxWidth, quality: quality)
+    }
+
     static func processCGImage(_ cgImage: CGImage, context: ModelContext) async throws -> RecordingResult {
         await LiveActivityManager.start(stage: "OCR 识别中", sourceLabel: "截图")
         let ocrText = try await OCRService.recognizeText(from: cgImage)
@@ -46,7 +61,8 @@ enum BookkeepingCoordinator {
     static func processBase64Image(_ base64: String, context: ModelContext) async throws -> RecordingResult {
         await LiveActivityManager.start(stage: "OCR 识别中", sourceLabel: "截图")
         let ocrText = try await OCRService.recognizeText(fromBase64: base64)
-        return try await processText(ocrText, preferredSource: .bill, imageBase64: base64, context: context)
+        let compactImg = makeCompactJPEGBASE64(fromBase64: base64)
+        return try await processText(ocrText, preferredSource: .bill, imageBase64: compactImg, context: context)
     }
 
     static func processText(_ rawText: String, preferredSource: BillSource?, imageBase64: String? = nil, context: ModelContext) async throws -> RecordingResult {
