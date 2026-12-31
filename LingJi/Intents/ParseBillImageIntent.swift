@@ -36,11 +36,13 @@ struct ParseBillImageIntent: AppIntent {
         PendingBGImageStore.save(payload)
         let statusId = "lingji_img_\(UUID().uuidString)"
         var bgTask: UIBackgroundTaskIdentifier = .invalid
+        var didExpire = false
         bgTask = UIApplication.shared.beginBackgroundTask(withName: "LingJiParseImage") {
+            didExpire = true
             NotificationManager.removeStatus(id: statusId)
             NotificationManager.removeStatus(id: "lingji_live_status")
             NotificationManager.sendStatus(
-                id: "lingji_err_\(UUID().uuidString)",
+                id: "lingji_err_pending",
                 title: "后台识别超时",
                 body: "已暂存截图，打开灵记将自动继续完成记账"
             )
@@ -63,13 +65,38 @@ struct ParseBillImageIntent: AppIntent {
             do {
                 _ = try await BookkeepingCoordinator.processBase64Image(payload, context: context)
                 PendingBGImageStore.clear()
+                NotificationManager.removeStatus(id: "lingji_err_pending")
             } catch {
-                PendingBGImageStore.clear()
-                NotificationManager.sendStatus(
-                    id: "lingji_err_\(UUID().uuidString)",
-                    title: "截图记账未完成",
-                    body: error.localizedDescription
-                )
+                // Keep the staged screenshot when iOS expired the background task or hit a transient network timeout
+                // so opening the app automatically resumes and finishes recognition.
+                let isTransientNetwork: Bool
+                if let urlErr = error as? URLError {
+                    switch urlErr.code {
+                    case .timedOut, .networkConnectionLost, .cannotConnectToHost, .notConnectedToInternet, .cancelled:
+                        isTransientNetwork = true
+                    default:
+                        isTransientNetwork = false
+                    }
+                } else {
+                    isTransientNetwork = false
+                }
+                if didExpire || isTransientNetwork {
+                    if !didExpire {
+                        NotificationManager.removeStatus(id: "lingji_live_status")
+                        NotificationManager.sendStatus(
+                            id: "lingji_err_pending",
+                            title: "后台网络超时",
+                            body: "已暂存截图，打开灵记将自动继续完成记账"
+                        )
+                    }
+                } else {
+                    PendingBGImageStore.clear()
+                    NotificationManager.sendStatus(
+                        id: "lingji_err_\(UUID().uuidString)",
+                        title: "截图记账未完成",
+                        body: error.localizedDescription
+                    )
+                }
             }
         }
 

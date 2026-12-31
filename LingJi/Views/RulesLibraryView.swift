@@ -7,6 +7,7 @@ struct RulesLibraryView: View {
 
     @State private var selectedFilter: BillSource? = nil
     @State private var showingAddRule = false
+    @State private var editingRule: RegexRule? = nil
     @State private var showingSpec = false
     @State private var showingClearConfirm = false
     @State private var ruleToastMessage = ""
@@ -117,62 +118,82 @@ struct RulesLibraryView: View {
 
                     VStack(spacing: 8) {
                         ForEach(filteredRules) { rule in
-                            HStack(spacing: 10) {
-                                if let plat = PlatformIconCatalog.match(in: "\(rule.platform) \(rule.name)") {
-                                    PlatformBadgeView(spec: plat, size: 32)
-                                }
-                                VStack(alignment: .leading, spacing: 4) {
-                                    HStack(spacing: 6) {
-                                        Text(rule.name)
-                                            .font(.subheadline.weight(.semibold))
-                                            .lineLimit(1)
-                                        Text(rule.source.displayName)
-                                            .font(.caption2)
-                                            .padding(.horizontal, 6)
-                                            .padding(.vertical, 1)
-                                            .background(Color.accentColor.opacity(0.14))
-                                            .foregroundStyle(Color.accentColor)
-                                            .clipShape(Capsule())
-                                        Text(rule.direction.shortName)
-                                            .font(.caption2)
-                                            .foregroundStyle(rule.direction == .income ? .green : .red)
-                                        if rule.ruleKey.hasPrefix("ai_auto_") {
-                                            Text(rule.fieldPatternCount > 0 ? "AI全字段(\(rule.fieldPatternCount + 1))" : "AI学习")
-                                                .font(.caption2)
-                                                .padding(.horizontal, 5)
-                                                .padding(.vertical, 1)
-                                                .background(Color.purple.opacity(0.16))
-                                                .foregroundStyle(.purple)
-                                                .clipShape(Capsule())
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack(spacing: 10) {
+                                    if let plat = PlatformIconCatalog.match(in: "\(rule.platform) \(rule.name)") {
+                                        PlatformBadgeView(spec: plat, size: 30)
+                                    }
+                                    Text(rule.name)
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(1)
+                                    Spacer(minLength: 8)
+                                    Toggle("", isOn: Binding(
+                                        get: { rule.enabled },
+                                        set: { newVal in
+                                            rule.enabled = newVal
+                                            try? context.save()
                                         }
-                                    }
-                                    Text(rule.pattern)
-                                        .font(.system(size: 11, design: .monospaced))
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(2)
-                                }
-                                Spacer()
-                                Toggle("", isOn: Binding(
-                                    get: { rule.enabled },
-                                    set: { newVal in
-                                        rule.enabled = newVal
+                                    ))
+                                    .labelsHidden()
+                                    .fixedSize()
+                                    Button(role: .destructive) {
+                                        context.delete(rule)
                                         try? context.save()
+                                    } label: {
+                                        Image(systemName: "trash")
+                                            .font(.caption)
+                                            .foregroundStyle(.red.opacity(0.85))
+                                            .padding(4)
                                     }
-                                ))
-                                .labelsHidden()
-                                .fixedSize()
-                                Button(role: .destructive) {
-                                    context.delete(rule)
-                                    try? context.save()
-                                } label: {
-                                    Image(systemName: "trash")
-                                        .font(.caption)
-                                        .foregroundStyle(.red.opacity(0.85))
+                                    .buttonStyle(.plain)
                                 }
-                                .buttonStyle(.plain)
+
+                                HStack(spacing: 6) {
+                                    Text(rule.source.displayName)
+                                        .font(.caption2.weight(.medium))
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 2)
+                                        .background(Color.accentColor.opacity(0.14))
+                                        .foregroundStyle(Color.accentColor)
+                                        .clipShape(Capsule())
+                                        .fixedSize()
+                                    Text(rule.direction.shortName)
+                                        .font(.caption2.weight(.medium))
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 2)
+                                        .background((rule.direction == .income ? Color.green : Color.red).opacity(0.12))
+                                        .foregroundStyle(rule.direction == .income ? .green : .red)
+                                        .clipShape(Capsule())
+                                        .fixedSize()
+                                    if rule.ruleKey.hasPrefix("ai_auto_") {
+                                        Text(rule.fieldPatternCount > 0 ? "AI全字段(\(rule.fieldPatternCount + 1))" : "AI学习")
+                                            .font(.caption2.weight(.medium))
+                                            .padding(.horizontal, 7)
+                                            .padding(.vertical, 2)
+                                            .background(Color.purple.opacity(0.16))
+                                            .foregroundStyle(.purple)
+                                            .clipShape(Capsule())
+                                            .fixedSize()
+                                    }
+                                    Spacer(minLength: 0)
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundStyle(.tertiary)
+                                }
+
+                                Text(rule.pattern)
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(2)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                             }
                             .padding(.horizontal, 14)
                             .padding(.vertical, 12)
+                            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                            .onTapGesture {
+                                editingRule = rule
+                            }
                             .liquidGlassCard(cornerRadius: 20)
                         }
                     }
@@ -239,6 +260,9 @@ struct RulesLibraryView: View {
         }
         .sheet(isPresented: $showingAddRule) {
             AddRuleSheet()
+        }
+        .sheet(item: $editingRule) { rule in
+            AddRuleSheet(editingRule: rule)
         }
         .confirmationDialog("确定清空全部 \(rules.count) 条规则？", isPresented: $showingClearConfirm, titleVisibility: .visible) {
             Button("清空全部", role: .destructive) {

@@ -91,8 +91,8 @@ final class UpdateChecker: ObservableObject {
     static let shared = UpdateChecker()
 
     static let defaultRepo = "jabenjay/autorecordingmoney"
-    static let defaultGHProxyPrefix = "https://gh-proxy.com/"
-    static let ghProxyCandidates: [(label: String, prefix: String)] = [
+    nonisolated static let defaultGHProxyPrefix = "https://gh-proxy.com/"
+    nonisolated static let ghProxyCandidates: [(label: String, prefix: String)] = [
         ("gh-proxy.com", "https://gh-proxy.com/"),
         ("gh-proxy.org", "https://gh-proxy.org/"),
         ("ghproxy.net", "https://ghproxy.net/"),
@@ -102,7 +102,7 @@ final class UpdateChecker: ObservableObject {
     ]
 
     /// Prepends the default GH Proxy mirror to GitHub release asset URLs for faster in-app downloads.
-    static func proxiedDownloadURL(for rawURL: String, prefix: String = defaultGHProxyPrefix) -> String {
+    nonisolated static func proxiedDownloadURL(for rawURL: String, prefix: String = defaultGHProxyPrefix) -> String {
         let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return trimmed }
         guard !prefix.isEmpty else { return trimmed }
