@@ -58,14 +58,14 @@ enum BookkeepingCoordinator {
         return try await processText(ocrText, preferredSource: .bill, imageBase64: fallbackImg, context: context)
     }
 
-    static func processBase64Image(_ base64: String, context: ModelContext) async throws -> RecordingResult {
+    static func processBase64Image(_ base64: String, context: ModelContext, preferFastTextAI: Bool = false) async throws -> RecordingResult {
         await LiveActivityManager.start(stage: "OCR 识别中", sourceLabel: "截图")
         let ocrText = try await OCRService.recognizeText(fromBase64: base64)
         let compactImg = makeCompactJPEGBASE64(fromBase64: base64)
-        return try await processText(ocrText, preferredSource: .bill, imageBase64: compactImg, context: context)
+        return try await processText(ocrText, preferredSource: .bill, imageBase64: compactImg, preferFastTextAI: preferFastTextAI, context: context)
     }
 
-    static func processText(_ rawText: String, preferredSource: BillSource?, imageBase64: String? = nil, context: ModelContext) async throws -> RecordingResult {
+    static func processText(_ rawText: String, preferredSource: BillSource?, imageBase64: String? = nil, preferFastTextAI: Bool = false, context: ModelContext) async throws -> RecordingResult {
         let rules = (try? context.fetch(FetchDescriptor<RegexRule>())) ?? []
         let candidate: ParsedBillCandidate
         var usedAI = false
@@ -113,21 +113,77 @@ enum BookkeepingCoordinator {
             let allCategories = (CategoryMeta.expense + CategoryMeta.income).map { $0.name }
             let aiResult: AIFallbackResult
             do {
-                if let imageBase64, !imageBase64.isEmpty {
-                    // Send ONE single direct Image + OCR request so the AI gets the full iOS background budget
-                    // instead of wasting seconds on a separate text-only request first.
+                let hasGoodOCR = rawText.trimmingCharacters(in: .whitespacesAndNewlines).count >= 12
+                if preferFastTextAI && hasGoodOCR {
+                    // Background fast path: send compact OCR text (~1-2 KB) first so it finishes well inside
+                    // iOS's ~25s background window instead of uploading a heavy Vision image over mobile data.
+                    await LiveActivityManager.update(
+                        stage: "AI 快速解析中...",
+                        sourceLabel: "AI 识别",
+                        merchant: "正在快速识别账单文字..."
+                    )
+                    do {
+                        // Ultra-fast bill-only JSON call (~60 tokens, no regex generation) so it finishes in seconds
+                        // even on high-latency mobile networks; full-field regex learning is queued for foreground!
+                        aiResult = try await AIFallbackService.parseBillTextFast(
+                            String(rawText.prefix(2000)),
+                            availableCategories: allCategories,
+                            preferredSource: preferredSource,
+                            timeout: 18
+                        )
+                        PendingRuleLearnStore.enqueue(
+                            rawText: String(rawText.prefix(2200)),
+                            sourceRaw: (preferredSource ?? .bill).rawValue,
+                            amount: aiResult.candidate.amount,
+                            directionRaw: aiResult.candidate.direction.rawValue,
+                            platform: aiResult.candidate.platform,
+                            category: aiResult.candidate.category,
+                            merchant: aiResult.candidate.merchant
+                        )
+                    } catch {
+                        if let imageBase64, !imageBase64.isEmpty {
+                            await LiveActivityManager.update(
+                                stage: "AI 正在识图中...",
+                                sourceLabel: "AI 识图",
+                                merchant: "文字解析未完成，切换识图..."
+                            )
+                            aiResult = try await AIFallbackService.parseBillImage(
+                                base64: imageBase64,
+                                fallbackText: String(rawText.prefix(2000)),
+                                availableCategories: allCategories,
+                                preferredSource: preferredSource,
+                                timeout: 14
+                            )
+                        } else {
+                            throw error
+                        }
+                    }
+                } else if let imageBase64, !imageBase64.isEmpty {
                     await LiveActivityManager.update(
                         stage: "AI 正在识图中...",
                         sourceLabel: "AI 识图",
                         merchant: "正在识别账单截图..."
                     )
-                    aiResult = try await AIFallbackService.parseBillImage(
-                        base64: imageBase64,
-                        fallbackText: String(rawText.prefix(2000)),
-                        availableCategories: allCategories,
-                        preferredSource: preferredSource,
-                        timeout: 24
-                    )
+                    do {
+                        aiResult = try await AIFallbackService.parseBillImage(
+                            base64: imageBase64,
+                            fallbackText: String(rawText.prefix(2000)),
+                            availableCategories: allCategories,
+                            preferredSource: preferredSource,
+                            timeout: 45
+                        )
+                    } catch {
+                        if hasGoodOCR {
+                            aiResult = try await AIFallbackService.parseBillText(
+                                String(rawText.prefix(2200)),
+                                availableCategories: allCategories,
+                                preferredSource: preferredSource,
+                                timeout: 30
+                            )
+                        } else {
+                            throw error
+                        }
+                    }
                 } else {
                     aiResult = try await AIFallbackService.parseBillText(
                         rawText,
@@ -1356,5 +1412,141 @@ enum BillDetailEnricher {
             }
         }
         return meta
+    }
+}
+
+
+struct PendingRuleLearnItem: Codable {
+    let rawText: String
+    let sourceRaw: String
+    let amount: Double
+    let directionRaw: String
+    let platform: String
+    let category: String
+    let merchant: String
+    var attempts: Int = 0
+}
+
+enum PendingRuleLearnStore {
+    private static var isProcessing = false
+    private static let maxAttempts = 3
+
+    private static var fileURL: URL {
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        return caches.appendingPathComponent("lingji_pending_rule_learn.json")
+    }
+
+    static func loadAll() -> [PendingRuleLearnItem] {
+        guard let data = try? Data(contentsOf: fileURL),
+              let items = try? JSONDecoder().decode([PendingRuleLearnItem].self, from: data) else {
+            return []
+        }
+        return items
+    }
+
+    private static func saveAll(_ items: [PendingRuleLearnItem]) {
+        if items.isEmpty {
+            try? FileManager.default.removeItem(at: fileURL)
+            return
+        }
+        if let data = try? JSONEncoder().encode(items) {
+            try? data.write(to: fileURL, atomically: true)
+        }
+    }
+
+    static func pendingCount() -> Int {
+        loadAll().count
+    }
+
+    static func enqueue(rawText: String, sourceRaw: String, amount: Double, directionRaw: String, platform: String, category: String, merchant: String) {
+        var items = loadAll()
+        let snippet = String(rawText.prefix(120))
+        if items.contains(where: { String($0.rawText.prefix(120)) == snippet }) { return }
+        items.append(PendingRuleLearnItem(
+            rawText: rawText,
+            sourceRaw: sourceRaw,
+            amount: amount,
+            directionRaw: directionRaw,
+            platform: platform,
+            category: category,
+            merchant: merchant,
+            attempts: 0
+        ))
+        if items.count > 12 { items = Array(items.suffix(12)) }
+        saveAll(items)
+    }
+
+    static func clear() {
+        try? FileManager.default.removeItem(at: fileURL)
+    }
+
+    /// Processes queued bills in the foreground with a generous 60s timeout.
+    /// Only removes an item AFTER a full-field rule is saved & verified, an existing rule already matches,
+    /// or maxAttempts (3) is reached — so transient network drops never lose a rule to learn.
+    @MainActor
+    static func processPendingIfNeeded(context: ModelContext) async {
+        guard !isProcessing else { return }
+        let items = loadAll()
+        guard !items.isEmpty, AISettings.isEnabled else { return }
+        isProcessing = true
+        defer { isProcessing = false }
+
+        var remaining: [PendingRuleLearnItem] = []
+        let allCategories = (CategoryMeta.expense + CategoryMeta.income).map { $0.name }
+
+        for var item in items {
+            let existingRules = (try? context.fetch(FetchDescriptor<RegexRule>())) ?? []
+            let src = BillSource(rawValue: item.sourceRaw) ?? .bill
+            if RuleEngine.match(text: item.rawText, rules: existingRules, preferredSource: src) != nil {
+                continue
+            }
+
+            item.attempts += 1
+            do {
+                let res = try await AIFallbackService.parseBillText(
+                    item.rawText,
+                    availableCategories: allCategories,
+                    preferredSource: src,
+                    timeout: 60
+                )
+                let targetDir = BillDirection(rawValue: item.directionRaw) ?? res.candidate.direction
+                let targetCandidate = ParsedBillCandidate(
+                    amount: item.amount > 0 ? item.amount : res.candidate.amount,
+                    direction: targetDir,
+                    category: item.category.isEmpty ? res.candidate.category : item.category,
+                    merchant: item.merchant.isEmpty ? res.candidate.merchant : item.merchant,
+                    cardTail: res.candidate.cardTail,
+                    platform: item.platform.isEmpty ? res.candidate.platform : item.platform,
+                    orderNo: res.candidate.orderNo,
+                    timeRaw: res.candidate.timeRaw,
+                    balanceAfter: res.candidate.balanceAfter,
+                    source: res.candidate.source,
+                    matchedRuleName: res.candidate.matchedRuleName,
+                    rawText: item.rawText,
+                    note: res.candidate.note
+                )
+                if let suggested = res.suggestedRule,
+                   BookkeepingCoordinator.validateAndSaveSuggestedRule(
+                       suggested,
+                       for: targetCandidate,
+                       rawText: item.rawText,
+                       source: src,
+                       existingRules: existingRules,
+                       context: context
+                   ) != nil {
+                    // Successfully learned & verified full-field rule — drop from queue
+                    continue
+                }
+                if item.attempts < maxAttempts {
+                    remaining.append(item)
+                }
+            } catch {
+                if item.attempts < maxAttempts {
+                    remaining.append(item)
+                }
+            }
+        }
+
+        saveAll(remaining)
     }
 }

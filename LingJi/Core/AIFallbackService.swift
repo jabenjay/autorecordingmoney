@@ -180,6 +180,60 @@ enum AIFallbackService {
         let stream: Bool
     }
 
+    private static func makeFastBillPrompt(availableCategories: [String]) -> String {
+        """
+        你是中文账单解析器。只输出一个合法 JSON 对象（以 { 开头、} 结尾），不要任何解释或代码块，不要生成正则。
+        字段：
+        - amount: number（实付正数，取整单最终「实付/实付款/合计」总额）
+        - direction: "expense" 或 "income"（退款/收款/红包/工资为 income）
+        - category: string（从 \(availableCategories.joined(separator: "、")) 选一个；外卖/配送地址/闪购归「外卖」）
+        - merchant: string（真实店铺/品牌名，禁填：优惠/总优惠/订单截图/价格明细/待收货/待使用）
+        - note: string（明确显示的商品名如「万事可可」；仅店铺名或「共1件」时填 ""）
+        - cardTail: string（仅银行卡末4位，无则 ""，禁填手机号掩码）
+        - platform: string（如 淘宝闪购/美团/微信支付/支付宝/招商银行）
+        - orderNo: string（订单号，无则 ""）
+        """
+    }
+
+    static func parseBillTextFast(_ text: String, availableCategories: [String], preferredSource: BillSource?, timeout: TimeInterval = 18) async throws -> AIFallbackResult {
+        guard AISettings.isEnabled else { throw AIFallbackError.disabled }
+        let apiKey = AISettings.apiKey
+        guard !apiKey.isEmpty else { throw AIFallbackError.missingAPIKey }
+
+        var base = AISettings.baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if !base.hasSuffix("/chat/completions") {
+            base += "/chat/completions"
+        }
+        guard let url = URL(string: base) else { throw AIFallbackError.invalidURL }
+
+        let systemText = makeFastBillPrompt(availableCategories: availableCategories)
+        let reqBody = ChatRequest(
+            model: AISettings.model,
+            messages: [
+                .init(role: "system", content: systemText),
+                .init(role: "user", content: text)
+            ],
+            temperature: 0,
+            stream: false
+        )
+
+        var req = URLRequest(url: url, timeoutInterval: timeout)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        req.httpBody = try JSONEncoder().encode(reqBody)
+
+        let session = makeSession(timeout: timeout)
+        defer { session.finishTasksAndInvalidate() }
+
+        let (data, response) = try await session.data(for: req)
+        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            let errText = String(data: data, encoding: .utf8) ?? "HTTP \(http.statusCode)"
+            throw AIFallbackError.badResponse(errText)
+        }
+        return try decodeFallbackResult(from: data, rawText: text, preferredSource: preferredSource, isVision: false)
+    }
+
     private static func makeSystemPrompt(availableCategories: [String]) -> String {
         """
         你是一个精准的中文账单解析器。必须直接以 { 开头、以 } 结尾输出单个合法 JSON 对象，严禁输出任何开场白、解释、思考过程、核对步骤或 Markdown 代码块。

@@ -63,7 +63,7 @@ struct ParseBillImageIntent: AppIntent {
             let context = SharedContainer.shared.mainContext
             SharedContainer.seedIfNeeded(context: context)
             do {
-                _ = try await BookkeepingCoordinator.processBase64Image(payload, context: context)
+                _ = try await BookkeepingCoordinator.processBase64Image(payload, context: context, preferFastTextAI: true)
                 PendingBGImageStore.clear()
                 NotificationManager.removeStatus(id: "lingji_err_pending")
             } catch {

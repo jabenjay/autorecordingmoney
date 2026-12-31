@@ -31,6 +31,7 @@ struct MainTabView: View {
     @State private var selectedTab: AppTab = .bills
     @State private var pendingOpenBillId: UUID? = nil
     @StateObject private var updateChecker = UpdateChecker.shared
+    @State private var isResumingBG = false
 
     var body: some View {
         // Uses Apple's native TabView so iOS 26 SDK (Xcode 26 on macos-26) automatically renders
@@ -69,9 +70,15 @@ struct MainTabView: View {
         .onAppear {
             updateChecker.checkOnLaunchIfNeeded()
             resumePendingBGImageIfNeeded()
+            Task { @MainActor in
+                await PendingRuleLearnStore.processPendingIfNeeded(context: SharedContainer.shared.mainContext)
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             resumePendingBGImageIfNeeded()
+            Task { @MainActor in
+                await PendingRuleLearnStore.processPendingIfNeeded(context: SharedContainer.shared.mainContext)
+            }
         }
         .alert(item: $updateChecker.availableUpdate) { update in
             Alert(
@@ -88,13 +95,15 @@ struct MainTabView: View {
         }
     }
     private func resumePendingBGImageIfNeeded() {
-        guard let pendingBase64 = PendingBGImageStore.load() else { return }
+        guard !isResumingBG, let pendingBase64 = PendingBGImageStore.load() else { return }
+        isResumingBG = true
         PendingBGImageStore.clear()
         Task { @MainActor in
+            defer { isResumingBG = false }
             let context = SharedContainer.shared.mainContext
             SharedContainer.seedIfNeeded(context: context)
             do {
-                _ = try await BookkeepingCoordinator.processBase64Image(pendingBase64, context: context)
+                _ = try await BookkeepingCoordinator.processBase64Image(pendingBase64, context: context, preferFastTextAI: false)
             } catch {
                 NotificationManager.sendStatus(
                     id: "lingji_err_\(UUID().uuidString)",

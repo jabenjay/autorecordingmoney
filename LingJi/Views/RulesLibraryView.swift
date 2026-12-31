@@ -11,6 +11,8 @@ struct RulesLibraryView: View {
     @State private var showingSpec = false
     @State private var showingClearConfirm = false
     @State private var ruleToastMessage = ""
+    @State private var pendingLearnCount = 0
+    @State private var isLearningPending = false
 
     @State private var testInput = "您尾号4821的储蓄卡在星巴克(德基店)消费人民币38.00元。"
     @State private var testResultMessage = ""
@@ -99,10 +101,33 @@ struct RulesLibraryView: View {
                 .liquidGlassCard(cornerRadius: 22)
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("已加载规则（\(filteredRules.count)）")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 6)
+                    HStack {
+                        Text("已加载规则（\(filteredRules.count)）")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        if pendingLearnCount > 0 {
+                            Button {
+                                guard !isLearningPending else { return }
+                                isLearningPending = true
+                                Task { @MainActor in
+                                    await PendingRuleLearnStore.processPendingIfNeeded(context: context)
+                                    pendingLearnCount = PendingRuleLearnStore.pendingCount()
+                                    isLearningPending = false
+                                }
+                            } label: {
+                                Text(isLearningPending ? "正在补学规则…" : "待补学 \(pendingLearnCount) 条 · 点击重试")
+                                    .font(.caption2.weight(.medium))
+                                    .foregroundStyle(.purple)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(Color.purple.opacity(0.14))
+                                    .clipShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 6)
 
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
@@ -276,6 +301,9 @@ struct RulesLibraryView: View {
         }
         .sheet(isPresented: $showingSpec) {
             RuleSpecSheet()
+        }
+        .onAppear {
+            pendingLearnCount = PendingRuleLearnStore.pendingCount()
         }
     }
 
