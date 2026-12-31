@@ -40,6 +40,14 @@ struct BillEditorSheet: View {
     @State private var showTimePickerSheet: Bool = false
     @State private var showVoucherExpiryPickerSheet: Bool = false
 
+    // Editable secondary categories state (long-press to edit)
+    @State private var expandedPrimaryName: String? = nil
+    @State private var isEditingSubcategories: Bool = false
+    @State private var showAddSubcategorySheet: Bool = false
+    @State private var activePrimaryForAdd: String = ""
+    @State private var activePrimaryColorForAdd: String = "#3B82F6"
+    @State private var categoriesRevision: Int = 0
+
     // Foreign-currency CNY settlement state
     @State private var settlementText: String = ""
     @State private var currentRate: Double = 1.0
@@ -61,8 +69,10 @@ struct BillEditorSheet: View {
                         selection: $direction
                     )
                     .onChange(of: direction) { _, newDir in
+                        isEditingSubcategories = false
+                        expandedPrimaryName = nil
                         if !CategoryMeta.list(for: newDir).contains(where: { $0.name == category }) && !customCategories.contains(where: { $0.direction == newDir && $0.name == category }) {
-                            category = CategoryMeta.list(for: newDir).first?.name ?? "未分类"
+                            category = CategoryMeta.coerceToActiveCategory(category, direction: newDir)
                         }
                     }
 
@@ -202,110 +212,253 @@ struct BillEditorSheet: View {
                         }
                     }
 
-                    editorSection("分类（一级 / 二级）") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("分类（一级 / 二级 · 长按二级可编辑）")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            if isEditingSubcategories {
+                                Button {
+                                    withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                                        isEditingSubcategories = false
+                                    }
+                                } label: {
+                                    Text("完成")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 4)
+                                        .liquidGlassInteractive(in: Capsule(), tint: .accentColor)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 6)
+
+                        let _ = categoriesRevision
                         let groups = CategoryMeta.groups(for: direction)
                         let customList = customCategories.filter { $0.direction == direction }.map {
                             CategoryMeta(name: $0.name, sfSymbol: $0.sfSymbol, colorHex: $0.colorHex)
                         }
                         let resolved = CategoryMeta.resolveHierarchy(for: category, direction: direction)
-                        let activeGroup = groups.first(where: { $0.primary.name == resolved.primary }) ?? groups.first
+                        let chunkedGroups: [[CategoryMeta.Group]] = stride(from: 0, to: groups.count, by: 4).map {
+                            Array(groups[$0..<min($0 + 4, groups.count)])
+                        }
+                        let expandedGroup = groups.first(where: { $0.primary.name == expandedPrimaryName })
                         VStack(spacing: 10) {
-                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
-                                ForEach(groups) { g in
-                                    let isSelectedPrimary = (resolved.primary == g.primary.name)
-                                    Button {
-                                        withAnimation(.easeInOut(duration: 0.16)) {
-                                            if let firstChild = g.children.first {
-                                                category = firstChild.name
-                                            } else {
-                                                category = g.primary.name
+                            ForEach(Array(chunkedGroups.enumerated()), id: \.offset) { _, row in
+                                VStack(spacing: 10) {
+                                    HStack(spacing: 8) {
+                                        ForEach(row) { g in
+                                            let isSelectedPrimary = (resolved.primary == g.primary.name || expandedPrimaryName == g.primary.name)
+                                            let isExpanded = (expandedPrimaryName == g.primary.name)
+                                            let primaryTint = Color(hex: g.primary.colorHex)
+                                            Button {
+                                                withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                                                    if isExpanded {
+                                                        // Tap already-expanded primary to collapse its drawer
+                                                        expandedPrimaryName = nil
+                                                        isEditingSubcategories = false
+                                                    } else {
+                                                        expandedPrimaryName = g.primary.name
+                                                        isEditingSubcategories = false
+                                                        if resolved.primary != g.primary.name {
+                                                            category = g.children.first?.name ?? g.primary.name
+                                                        }
+                                                    }
+                                                }
+                                            } label: {
+                                                VStack(spacing: 4) {
+                                                    ZStack(alignment: .bottomTrailing) {
+                                                        Image(systemName: g.primary.sfSymbol)
+                                                            .font(.system(size: 16, weight: .semibold))
+                                                            .frame(width: 28, height: 24)
+                                                        if !g.children.isEmpty {
+                                                            Image(systemName: isExpanded ? "chevron.up.circle.fill" : "chevron.down.circle.fill")
+                                                                .font(.system(size: 8.5))
+                                                                .offset(x: 5, y: 3)
+                                                                .opacity(isSelectedPrimary ? 0.95 : 0.45)
+                                                        }
+                                                    }
+                                                    Text(g.primary.name)
+                                                        .font(.caption2.weight(isSelectedPrimary ? .semibold : .medium))
+                                                        .lineLimit(1)
+                                                }
+                                                .frame(maxWidth: .infinity)
+                                                .padding(.vertical, 9)
+                                                .foregroundStyle(isSelectedPrimary ? Color.white : Color.primary)
+                                                .liquidGlassInteractive(
+                                                    in: RoundedRectangle(cornerRadius: 15, style: .continuous),
+                                                    tint: isSelectedPrimary ? primaryTint : nil
+                                                )
+                                            }
+                                            .buttonStyle(LiquidGlassPressButtonStyle())
+                                        }
+                                        // Pad trailing row slots cleanly so grid columns stay aligned
+                                        if row.count < 4 {
+                                            ForEach(0..<(4 - row.count), id: \.self) { _ in
+                                                Color.clear.frame(maxWidth: .infinity)
                                             }
                                         }
-                                    } label: {
-                                        VStack(spacing: 4) {
-                                            ZStack(alignment: .bottomTrailing) {
-                                                Image(systemName: g.primary.sfSymbol)
-                                                    .font(.system(size: 16, weight: .semibold))
-                                                    .frame(width: 28, height: 24)
-                                                if !g.children.isEmpty {
-                                                    Image(systemName: "chevron.down.circle.fill")
-                                                        .font(.system(size: 8))
-                                                        .offset(x: 5, y: 3)
-                                                        .opacity(isSelectedPrimary ? 0.95 : 0.45)
+                                    }
+
+                                    // Inline framed Liquid Glass drawer for whichever primary in this row is expanded
+                                    if let activeRowGroup = expandedGroup,
+                                       row.contains(where: { $0.primary.name == activeRowGroup.primary.name }) {
+                                        let drawerTint = Color(hex: activeRowGroup.primary.colorHex)
+                                        VStack(alignment: .leading, spacing: 8) {
+                                            HStack(spacing: 6) {
+                                                Circle()
+                                                    .fill(drawerTint)
+                                                    .frame(width: 6, height: 6)
+                                                Text("\(activeRowGroup.primary.name) · 二级分类")
+                                                    .font(.system(size: 11, weight: .semibold))
+                                                    .foregroundStyle(.secondary)
+                                                Spacer()
+                                                if isEditingSubcategories {
+                                                    Text("点左上角 − 删除")
+                                                        .font(.system(size: 10))
+                                                        .foregroundStyle(.secondary)
                                                 }
                                             }
-                                            Text(g.primary.name)
-                                                .font(.caption2.weight(isSelectedPrimary ? .semibold : .regular))
-                                                .lineLimit(1)
-                                        }
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 8)
-                                        .foregroundStyle(isSelectedPrimary ? Color.white : Color.primary)
-                                        .background(
-                                            isSelectedPrimary ? Color(hex: g.primary.colorHex) : Color.primary.opacity(0.05),
-                                            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                        )
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                            if let activeGroup, !activeGroup.children.isEmpty {
-                                Divider().opacity(0.45)
-                                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
-                                    ForEach(activeGroup.children) { child in
-                                        let isSelectedSub = (resolved.sub == child.name || category == child.name)
-                                        Button {
-                                            category = child.name
-                                        } label: {
-                                            VStack(spacing: 3) {
-                                                Image(systemName: child.sfSymbol)
-                                                    .font(.system(size: 13))
-                                                Text(child.name)
-                                                    .font(.system(size: 11, weight: isSelectedSub ? .semibold : .regular))
-                                                    .lineLimit(1)
+                                            .padding(.horizontal, 2)
+
+                                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 10) {
+                                                ForEach(activeRowGroup.children) { child in
+                                                    let isSelectedSub = (resolved.sub == child.name || category == child.name)
+                                                    ZStack(alignment: .topLeading) {
+                                                        VStack(spacing: 3) {
+                                                            Image(systemName: child.sfSymbol)
+                                                                .font(.system(size: 14, weight: .medium))
+                                                            Text(child.name)
+                                                                .font(.system(size: 11, weight: isSelectedSub ? .semibold : .medium))
+                                                                .lineLimit(1)
+                                                                .minimumScaleFactor(0.8)
+                                                        }
+                                                        .frame(maxWidth: .infinity)
+                                                        .padding(.vertical, 8)
+                                                        .foregroundStyle(isSelectedSub ? Color.white : Color.primary)
+                                                        .liquidGlassInteractive(
+                                                            in: RoundedRectangle(cornerRadius: 13, style: .continuous),
+                                                            tint: isSelectedSub ? Color(hex: child.colorHex) : nil
+                                                        )
+                                                        .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                                                        .onTapGesture {
+                                                            if !isEditingSubcategories {
+                                                                withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
+                                                                    category = child.name
+                                                                }
+                                                            }
+                                                        }
+                                                        .onLongPressGesture(minimumDuration: 0.35) {
+                                                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                                            withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
+                                                                isEditingSubcategories = true
+                                                            }
+                                                        }
+
+                                                        if isEditingSubcategories {
+                                                            Button {
+                                                                withAnimation(.spring(response: 0.26, dampingFraction: 0.82)) {
+                                                                    let deletingSelected = (category == child.name || resolved.sub == child.name)
+                                                                    CategoryMeta.deleteSubcategory(
+                                                                        name: child.name,
+                                                                        from: activeRowGroup.primary.name,
+                                                                        direction: direction
+                                                                    )
+                                                                    categoriesRevision += 1
+                                                                    if deletingSelected {
+                                                                        category = CategoryMeta.coerceToActiveCategory(activeRowGroup.primary.name, direction: direction)
+                                                                    }
+                                                                }
+                                                            } label: {
+                                                                Image(systemName: "minus.circle.fill")
+                                                                    .font(.system(size: 17, weight: .semibold))
+                                                                    .foregroundStyle(.white, .red)
+                                                                    .shadow(color: .black.opacity(0.22), radius: 2, y: 1)
+                                                            }
+                                                            .buttonStyle(.plain)
+                                                            .offset(x: -5, y: -5)
+                                                            .transition(.scale.combined(with: .opacity))
+                                                        }
+                                                    }
+                                                }
+
+                                                // Dashed-border "+" tile at end of secondary categories in edit mode
+                                                if isEditingSubcategories {
+                                                    Button {
+                                                        activePrimaryForAdd = activeRowGroup.primary.name
+                                                        activePrimaryColorForAdd = activeRowGroup.primary.colorHex
+                                                        showAddSubcategorySheet = true
+                                                    } label: {
+                                                        VStack(spacing: 3) {
+                                                            Image(systemName: "plus")
+                                                                .font(.system(size: 15, weight: .semibold))
+                                                            Text("添加")
+                                                                .font(.system(size: 11, weight: .medium))
+                                                        }
+                                                        .foregroundStyle(drawerTint)
+                                                        .frame(maxWidth: .infinity)
+                                                        .padding(.vertical, 8)
+                                                        .background(
+                                                            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                                                .strokeBorder(
+                                                                    drawerTint.opacity(0.65),
+                                                                    style: StrokeStyle(lineWidth: 1.4, dash: [5, 4])
+                                                                )
+                                                        )
+                                                    }
+                                                    .buttonStyle(LiquidGlassPressButtonStyle())
+                                                    .transition(.scale.combined(with: .opacity))
+                                                }
                                             }
-                                            .frame(maxWidth: .infinity)
-                                            .padding(.vertical, 7)
-                                            .foregroundStyle(isSelectedSub ? Color.white : Color.primary)
-                                            .background(
-                                                isSelectedSub ? Color.accentColor : Color.primary.opacity(0.045),
-                                                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                            )
                                         }
-                                        .buttonStyle(.plain)
+                                        .padding(10)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                                .fill(drawerTint.opacity(0.07))
+                                        )
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                                .strokeBorder(drawerTint.opacity(0.32), lineWidth: 1)
+                                        )
+                                        .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
                                     }
                                 }
                             }
                             if !customList.isEmpty {
-                                Divider().opacity(0.45)
-                                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+                                Divider().opacity(0.35)
+                                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
                                     ForEach(customList) { meta in
                                         let isSel = (category == meta.name)
                                         Button {
-                                            category = meta.name
+                                            withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
+                                                category = meta.name
+                                            }
                                         } label: {
                                             VStack(spacing: 3) {
                                                 Image(systemName: meta.sfSymbol)
-                                                    .font(.system(size: 13))
+                                                    .font(.system(size: 13, weight: .medium))
                                                 Text(meta.name)
-                                                    .font(.system(size: 11, weight: isSel ? .semibold : .regular))
+                                                    .font(.system(size: 11, weight: isSel ? .semibold : .medium))
                                                     .lineLimit(1)
                                             }
                                             .frame(maxWidth: .infinity)
-                                            .padding(.vertical, 7)
+                                            .padding(.vertical, 8)
                                             .foregroundStyle(isSel ? Color.white : Color.primary)
-                                            .background(
-                                                isSel ? Color.accentColor : Color.primary.opacity(0.045),
-                                                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                            .liquidGlassInteractive(
+                                                in: RoundedRectangle(cornerRadius: 13, style: .continuous),
+                                                tint: isSel ? Color.accentColor : nil
                                             )
                                         }
-                                        .buttonStyle(.plain)
+                                        .buttonStyle(LiquidGlassPressButtonStyle())
                                     }
                                 }
                             }
                         }
-                        .padding(10)
-                        .liquidGlassCard(cornerRadius: 22)
+                        .padding(12)
+                        .liquidGlassCard(cornerRadius: 24)
                     }
 
                     editorSection("关联资产与详情") {
@@ -667,6 +820,8 @@ struct BillEditorSheet: View {
                     amountText = String(format: "%.2f", b.amount)
                     merchant = b.merchant
                     category = b.category
+                    let resolvedOnOpen = CategoryMeta.resolveHierarchy(for: b.category, direction: b.direction)
+                    expandedPrimaryName = resolvedOnOpen.primary
                     selectedAccountId = b.accountId ?? preferredAccountId
                     date = b.date
                     note = b.note
@@ -697,13 +852,29 @@ struct BillEditorSheet: View {
                     }
                 } else {
                     let mode = RecordingMode.current
-                    if mode == .incomeOnly {
-                        direction = .income
-                        category = CategoryMeta.list(for: .income).first?.name ?? "工资"
-                    } else if mode == .expenseOnly {
+                    if mode == .expenseOnly {
                         direction = .expense
-                        category = CategoryMeta.list(for: .expense).first?.name ?? "餐饮"
+                        category = CategoryMeta.coerceToActiveCategory("餐饮", direction: .expense)
                     }
+                    // Manual new bill: keep secondary categories collapsed by default
+                    expandedPrimaryName = nil
+                }
+            }
+            .sheet(isPresented: $showAddSubcategorySheet) {
+                AddSubcategorySheet(
+                    primaryName: activePrimaryForAdd,
+                    defaultColorHex: activePrimaryColorForAdd,
+                    direction: direction
+                ) { newName, chosenSymbol, chosenColor in
+                    CategoryMeta.addSubcategory(
+                        name: newName,
+                        to: activePrimaryForAdd,
+                        direction: direction,
+                        sfSymbol: chosenSymbol,
+                        colorHex: chosenColor
+                    )
+                    categoriesRevision += 1
+                    category = newName
                 }
             }
         }
@@ -898,5 +1069,208 @@ private struct MatchingOrdersPickerSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+}
+
+
+private struct AddSubcategorySheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let primaryName: String
+    let defaultColorHex: String
+    let direction: BillDirection
+    let onSave: (String, String, String) -> Void
+
+    @State private var name: String = ""
+    @State private var selectedSymbol: String = "tag.fill"
+    @State private var selectedColorHex: String = "#3B82F6"
+    @State private var selectedSection: String = "全部"
+
+    private var sectionTitles: [String] {
+        ["全部"] + CategoryIconCatalog.sections.map { $0.title }
+    }
+
+    private var displayedSymbols: [String] {
+        if selectedSection == "全部" {
+            return CategoryIconCatalog.allSymbols
+        }
+        return CategoryIconCatalog.sections.first(where: { $0.title == selectedSection })?.symbols ?? CategoryIconCatalog.allSymbols
+    }
+
+    private var canSave: Bool {
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 16) {
+                    // Live preview card
+                    HStack(spacing: 14) {
+                        ZStack {
+                            Image(systemName: selectedSymbol)
+                                .font(.system(size: 24, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 52, height: 52)
+                                .liquidGlassInteractive(
+                                    in: RoundedRectangle(cornerRadius: 16, style: .continuous),
+                                    tint: Color(hex: selectedColorHex)
+                                )
+                        }
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "输入分类名称" : name.trimmingCharacters(in: .whitespacesAndNewlines))
+                                .font(.headline.weight(.semibold))
+                                .foregroundStyle(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .secondary : .primary)
+                            Text("所属一级分类：\(primaryName)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                    }
+                    .padding(14)
+                    .liquidGlassCard(cornerRadius: 22)
+
+                    // Name input
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("分类名称")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 6)
+                        TextField("例如：麻辣烫、桌游、猫罐头…", text: $name)
+                            .font(.subheadline)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 13)
+                            .liquidGlassCard(cornerRadius: 18)
+                    }
+
+                    // Color swatches
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("图标颜色")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 6)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 10) {
+                                ForEach(CategoryIconCatalog.colorHexes, id: \.self) { hex in
+                                    let isSel = (selectedColorHex == hex)
+                                    Button {
+                                        withAnimation(.spring(response: 0.24, dampingFraction: 0.8)) {
+                                            selectedColorHex = hex
+                                        }
+                                    } label: {
+                                        Circle()
+                                            .fill(Color(hex: hex))
+                                            .frame(width: 32, height: 32)
+                                            .overlay(
+                                                Circle()
+                                                    .strokeBorder(Color.white, lineWidth: isSel ? 2.5 : 0)
+                                                    .padding(2)
+                                            )
+                                            .overlay(
+                                                Image(systemName: "checkmark")
+                                                    .font(.system(size: 12, weight: .bold))
+                                                    .foregroundStyle(.white)
+                                                    .opacity(isSel ? 1 : 0)
+                                            )
+                                            .scaleEffect(isSel ? 1.12 : 1.0)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 4)
+                        }
+                        .padding(10)
+                        .liquidGlassCard(cornerRadius: 20)
+                    }
+
+                    // Icon category filter + rich symbol grid
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("选择图标（共 \(CategoryIconCatalog.allSymbols.count) 个预设图标）")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 6)
+
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(sectionTitles, id: \.self) { title in
+                                    let isSel = (selectedSection == title)
+                                    Button {
+                                        withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
+                                            selectedSection = title
+                                        }
+                                    } label: {
+                                        Text(title)
+                                            .font(.caption.weight(isSel ? .semibold : .medium))
+                                            .foregroundStyle(isSel ? .white : .primary)
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 6)
+                                            .liquidGlassInteractive(
+                                                in: Capsule(),
+                                                tint: isSel ? Color(hex: selectedColorHex) : nil
+                                            )
+                                    }
+                                    .buttonStyle(LiquidGlassPressButtonStyle())
+                                }
+                            }
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 2)
+                        }
+
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {
+                            ForEach(displayedSymbols, id: \.self) { sym in
+                                let isSel = (selectedSymbol == sym)
+                                Button {
+                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                    withAnimation(.spring(response: 0.22, dampingFraction: 0.82)) {
+                                        selectedSymbol = sym
+                                    }
+                                } label: {
+                                    Image(systemName: sym)
+                                        .font(.system(size: 18, weight: .medium))
+                                        .foregroundStyle(isSel ? .white : .primary)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 46)
+                                        .liquidGlassInteractive(
+                                            in: RoundedRectangle(cornerRadius: 13, style: .continuous),
+                                            tint: isSel ? Color(hex: selectedColorHex) : nil
+                                        )
+                                }
+                                .buttonStyle(LiquidGlassPressButtonStyle())
+                            }
+                        }
+                        .padding(10)
+                        .liquidGlassCard(cornerRadius: 22)
+                    }
+                }
+                .padding(.horizontal)
+                .padding(.vertical, 12)
+            }
+            .background(LiquidAmbientBackground())
+            .scrollContentBackground(.hidden)
+            .navigationTitle("添加二级分类")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") {
+                        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !trimmed.isEmpty else { return }
+                        onSave(trimmed, selectedSymbol, selectedColorHex)
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
+                    .disabled(!canSave)
+                }
+            }
+            .onAppear {
+                selectedColorHex = defaultColorHex
+                if let firstSym = CategoryMeta.groups(for: direction).first(where: { $0.primary.name == primaryName })?.primary.sfSymbol {
+                    selectedSymbol = firstSym
+                }
+            }
+        }
     }
 }

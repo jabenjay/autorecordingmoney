@@ -28,7 +28,12 @@ struct SettingsHomeView: View {
     private var recordingModeBinding: Binding<RecordingMode> {
         Binding(
             get: { RecordingMode(rawValue: recordingModeRaw) ?? .both },
-            set: { recordingModeRaw = $0.rawValue }
+            set: { newMode in
+                recordingModeRaw = newMode.rawValue
+                if newMode == .expenseOnly {
+                    SuggestedAccountStore.shared.clearAll()
+                }
+            }
         )
     }
     @AppStorage("last_manual_icloud_sync_text") private var lastSyncText: String = ""
@@ -70,11 +75,17 @@ struct SettingsHomeView: View {
                 VStack(spacing: 18) {
                     // 记账模式选择
                     settingsSection("记账模式") {
-                        LiquidGlassSegmentedPicker(
-                            options: Array(RecordingMode.allCases),
-                            title: { $0.title },
-                            selection: recordingModeBinding
-                        )
+                        VStack(alignment: .leading, spacing: 8) {
+                            LiquidGlassSegmentedPicker(
+                                options: Array(RecordingMode.allCases),
+                                title: { $0.title },
+                                selection: recordingModeBinding
+                            )
+                            Text(recordingModeBinding.wrappedValue.summary)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 6)
+                        }
                     }
 
                     // 正则规则库入口卡片

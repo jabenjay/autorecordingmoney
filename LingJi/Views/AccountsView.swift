@@ -53,7 +53,7 @@ struct AccountsView: View {
                 VStack(spacing: 16) {
                     overviewCard
 
-                    if !suggestionStore.items.isEmpty {
+                    if RecordingMode.current != .expenseOnly && !suggestionStore.items.isEmpty {
                         SuggestedAccountsBannerView(
                             items: suggestionStore.items,
                             onAdd: { item in

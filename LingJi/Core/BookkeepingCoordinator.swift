@@ -360,6 +360,8 @@ enum BookkeepingCoordinator {
                 direction: candidate.direction
             )
         }
+        // Strictly guarantee final category is inside the user's CURRENT active secondary categories
+        resolvedCategory = CategoryMeta.coerceToActiveCategory(resolvedCategory, direction: candidate.direction)
         let matchedAccount = AccountMatcher.matchAccount(for: candidate, in: accounts)
 
         // Dedup check: 1) exact orderNo, 2) 5-minute same amount + direction + account

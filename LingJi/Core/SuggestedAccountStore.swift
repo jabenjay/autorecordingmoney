@@ -67,6 +67,7 @@ final class SuggestedAccountStore: ObservableObject {
     }
 
     func add(_ suggestion: SuggestedAccount) {
+        guard RecordingMode.current != .expenseOnly else { return }
         if dismissedKeys.contains(suggestion.dedupKey) { return }
         if items.contains(where: { $0.dedupKey == suggestion.dedupKey }) { return }
         items.insert(suggestion, at: 0)
@@ -79,6 +80,11 @@ final class SuggestedAccountStore: ObservableObject {
     func dismiss(_ suggestion: SuggestedAccount) {
         dismissedKeys.insert(suggestion.dedupKey)
         items.removeAll { $0.dedupKey == suggestion.dedupKey }
+        persist()
+    }
+
+    func clearAll() {
+        items.removeAll()
         persist()
     }
 

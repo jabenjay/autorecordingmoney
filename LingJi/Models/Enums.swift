@@ -82,14 +82,7 @@ struct CategoryMeta: Identifiable, Hashable {
                 .init(name: "甜品", sfSymbol: "birthday.cake.fill", colorHex: "#EC4899"),
                 .init(name: "水果", sfSymbol: "leaf.fill", colorHex: "#22C55E"),
                 .init(name: "零食", sfSymbol: "bag.fill", colorHex: "#F59E0B"),
-                .init(name: "做饭食材", sfSymbol: "carrot.fill", colorHex: "#16A34A"),
-                .init(name: "正餐", sfSymbol: "fork.knife", colorHex: "#EF4444"),
-                .init(name: "外卖", sfSymbol: "bicycle", colorHex: "#F97316"),
-                .init(name: "早餐", sfSymbol: "sun.horizon.fill", colorHex: "#F59E0B"),
-                .init(name: "宵夜", sfSymbol: "moon.stars.fill", colorHex: "#6366F1"),
-                .init(name: "小吃", sfSymbol: "star.fill", colorHex: "#FB923C"),
-                .init(name: "烘焙", sfSymbol: "birthday.cake", colorHex: "#D97706"),
-                .init(name: "酒水", sfSymbol: "wineglass", colorHex: "#9F1239")
+                .init(name: "做饭食材", sfSymbol: "carrot.fill", colorHex: "#16A34A")
             ]
         ),
         .init(
@@ -101,9 +94,7 @@ struct CategoryMeta: Identifiable, Hashable {
                 .init(name: "生活用品", sfSymbol: "basket.fill", colorHex: "#8B5CF6"),
                 .init(name: "个护服务", sfSymbol: "scissors", colorHex: "#F472B6"),
                 .init(name: "运费", sfSymbol: "shippingbox.fill", colorHex: "#0EA5E9"),
-                .init(name: "烟", sfSymbol: "cloud.fill", colorHex: "#64748B"),
-                .init(name: "家居百货", sfSymbol: "lamp.table.fill", colorHex: "#D97706"),
-                .init(name: "图书文具", sfSymbol: "books.vertical.fill", colorHex: "#4338CA")
+                .init(name: "烟", sfSymbol: "cloud.fill", colorHex: "#64748B")
             ]
         ),
         .init(
@@ -140,12 +131,7 @@ struct CategoryMeta: Identifiable, Hashable {
                 .init(name: "线下娱乐", sfSymbol: "ticket.fill", colorHex: "#F97316"),
                 .init(name: "数字娱乐", sfSymbol: "gamecontroller.fill", colorHex: "#A855F7"),
                 .init(name: "旅游度假", sfSymbol: "airplane.departure", colorHex: "#06B6D4"),
-                .init(name: "收藏爱好", sfSymbol: "star.square.fill", colorHex: "#EAB308"),
-                .init(name: "电影演出", sfSymbol: "film.fill", colorHex: "#EC4899"),
-                .init(name: "游戏充值", sfSymbol: "gamecontroller", colorHex: "#7C3AED"),
-                .init(name: "露营郊游", sfSymbol: "tent.fill", colorHex: "#16A34A"),
-                .init(name: "会员订阅", sfSymbol: "crown.fill", colorHex: "#D97706"),
-                .init(name: "酒店住宿", sfSymbol: "bed.double.fill", colorHex: "#0891B2")
+                .init(name: "收藏爱好", sfSymbol: "star.square.fill", colorHex: "#EAB308")
             ]
         ),
         .init(
@@ -178,9 +164,7 @@ struct CategoryMeta: Identifiable, Hashable {
                 .init(name: "宠物用品", sfSymbol: "shippingbox.fill", colorHex: "#F59E0B"),
                 .init(name: "宠物医疗", sfSymbol: "cross.case.fill", colorHex: "#DC2626"),
                 .init(name: "宠物服务", sfSymbol: "pawprint.fill", colorHex: "#C2410C"),
-                .init(name: "宠物保健品", sfSymbol: "pills.fill", colorHex: "#14B8A6"),
-                .init(name: "猫砂耗材", sfSymbol: "trash.circle.fill", colorHex: "#64748B"),
-                .init(name: "宠物寄养", sfSymbol: "house.and.flag.fill", colorHex: "#0284C7")
+                .init(name: "宠物保健品", sfSymbol: "pills.fill", colorHex: "#14B8A6")
             ]
         ),
         .init(
@@ -288,16 +272,194 @@ struct CategoryMeta: Identifiable, Hashable {
         "其他": ("其他支出", "未分类")
     ]
 
+    private static let deletedSubsKey = "lingji_deleted_subcategories_v1"
+    private static let customSubsKey = "lingji_custom_subcategories_v1"
+
+    private static func subKey(direction: BillDirection, primary: String, name: String) -> String {
+        "\(direction.rawValue)|\(primary)|\(name)"
+    }
+
+    private static func loadDeletedSet() -> Set<String> {
+        Set(UserDefaults.standard.stringArray(forKey: deletedSubsKey) ?? [])
+    }
+
+    private static func saveDeletedSet(_ set: Set<String>) {
+        UserDefaults.standard.set(Array(set), forKey: deletedSubsKey)
+    }
+
+    private struct StoredCustomSub: Codable {
+        let directionRaw: String
+        let primary: String
+        let name: String
+        let sfSymbol: String
+        let colorHex: String
+    }
+
+    private static func loadCustomSubs() -> [StoredCustomSub] {
+        guard let data = UserDefaults.standard.data(forKey: customSubsKey),
+              let arr = try? JSONDecoder().decode([StoredCustomSub].self, from: data) else {
+            return []
+        }
+        return arr
+    }
+
+    private static func saveCustomSubs(_ arr: [StoredCustomSub]) {
+        if let data = try? JSONEncoder().encode(arr) {
+            UserDefaults.standard.set(data, forKey: customSubsKey)
+        }
+    }
+
+    /// Returns the user's live category groups with deleted built-in subcategories removed
+    /// and custom user-added subcategories appended under their primary group.
     static func groups(for direction: BillDirection) -> [Group] {
-        direction == .expense ? expenseGroups : incomeGroups
+        let base = direction == .expense ? expenseGroups : incomeGroups
+        let deleted = loadDeletedSet()
+        let custom = loadCustomSubs().filter { $0.directionRaw == direction.rawValue }
+        return base.map { g in
+            var activeChildren = g.children.filter {
+                !deleted.contains(subKey(direction: direction, primary: g.primary.name, name: $0.name))
+            }
+            let addedForGroup = custom.filter { $0.primary == g.primary.name }.map {
+                CategoryMeta(name: $0.name, sfSymbol: $0.sfSymbol, colorHex: $0.colorHex)
+            }
+            for item in addedForGroup where !activeChildren.contains(where: { $0.name == item.name }) {
+                activeChildren.append(item)
+            }
+            return Group(primary: g.primary, children: activeChildren)
+        }
     }
 
     static func list(for direction: BillDirection) -> [CategoryMeta] {
-        direction == .expense ? expense : income
+        groups(for: direction).flatMap { [$0.primary] + $0.children }
     }
 
     static func allSubcategoryNames(for direction: BillDirection) -> [String] {
         groups(for: direction).flatMap { $0.children.map { $0.name } }
+    }
+
+    static func addSubcategory(name rawName: String, to primary: String, direction: BillDirection, sfSymbol: String? = nil, colorHex: String? = nil) {
+        let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let base = direction == .expense ? expenseGroups : incomeGroups
+        guard let group = base.first(where: { $0.primary.name == primary }) else { return }
+
+        let chosenSymbol = (sfSymbol?.isEmpty == false) ? sfSymbol! : group.primary.sfSymbol
+        let chosenColor = (colorHex?.isEmpty == false) ? colorHex! : group.primary.colorHex
+
+        // If previously deleted built-in, un-delete it (and override icon/color if customized)
+        var deleted = loadDeletedSet()
+        let key = subKey(direction: direction, primary: primary, name: trimmed)
+        if deleted.contains(key) {
+            deleted.remove(key)
+            saveDeletedSet(deleted)
+            return
+        }
+
+        var custom = loadCustomSubs()
+        if let idx = custom.firstIndex(where: { $0.directionRaw == direction.rawValue && $0.primary == primary && $0.name == trimmed }) {
+            custom[idx] = StoredCustomSub(
+                directionRaw: direction.rawValue,
+                primary: primary,
+                name: trimmed,
+                sfSymbol: chosenSymbol,
+                colorHex: chosenColor
+            )
+            saveCustomSubs(custom)
+            return
+        }
+
+        // Prevent duplicates with built-in items inside the same group
+        if groups(for: direction).first(where: { $0.primary.name == primary })?.children.contains(where: { $0.name == trimmed }) == true {
+            return
+        }
+
+        custom.append(StoredCustomSub(
+            directionRaw: direction.rawValue,
+            primary: primary,
+            name: trimmed,
+            sfSymbol: chosenSymbol,
+            colorHex: chosenColor
+        ))
+        saveCustomSubs(custom)
+    }
+
+    static func deleteSubcategory(name rawName: String, from primary: String, direction: BillDirection) {
+        let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        var custom = loadCustomSubs()
+        let before = custom.count
+        custom.removeAll { $0.directionRaw == direction.rawValue && $0.primary == primary && $0.name == trimmed }
+        if custom.count != before {
+            saveCustomSubs(custom)
+            return
+        }
+        var deleted = loadDeletedSet()
+        deleted.insert(subKey(direction: direction, primary: primary, name: trimmed))
+        saveDeletedSet(deleted)
+    }
+
+    /// Strictly ensures a recognized category belongs to the user's CURRENT active secondary categories.
+    /// If a category (e.g. "小吃") was deleted, it is remapped to another surviving child in the same
+    /// primary group (e.g. "零食" / first active child), never returning the deleted name.
+    static func coerceToActiveCategory(_ rawName: String, direction: BillDirection) -> String {
+        let activeGroups = groups(for: direction)
+        let activeAllSubs = activeGroups.flatMap { $0.children.map { $0.name } }
+        let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        // Direct exact match against active secondary categories
+        if !trimmed.isEmpty, activeAllSubs.contains(trimmed) {
+            return trimmed
+        }
+
+        // Resolve via full built-in + custom hierarchy (so deleted "小吃" still maps to primary "餐饮")
+        let baseGroups = direction == .expense ? expenseGroups : incomeGroups
+        let sepParts = trimmed
+            .replacingOccurrences(of: " · ", with: "·")
+            .components(separatedBy: "·")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        let primaryHint: String
+        let subHint: String?
+        if sepParts.count >= 2 {
+            primaryHint = sepParts[0]
+            subHint = sepParts[1]
+        } else {
+            let target = sepParts.first ?? trimmed
+            if let alias = legacyAliases[target], direction == .expense {
+                primaryHint = alias.0
+                subHint = alias.1
+            } else if let g = baseGroups.first(where: { $0.children.contains(where: { $0.name == target }) }) {
+                primaryHint = g.primary.name
+                subHint = target
+            } else if let g = baseGroups.first(where: { $0.primary.name == target }) {
+                primaryHint = g.primary.name
+                subHint = nil
+            } else {
+                primaryHint = ""
+                subHint = target
+            }
+        }
+
+        if let subHint, activeAllSubs.contains(subHint) {
+            return subHint
+        }
+
+        // Pick a surviving active child inside the same primary group
+        if let activeGroup = activeGroups.first(where: { $0.primary.name == primaryHint }) {
+            if let preferred = activeGroup.children.first(where: { $0.name == "其他" || $0.name == "未分类" }) {
+                return preferred.name
+            }
+            if let first = activeGroup.children.first {
+                return first.name
+            }
+            return activeGroup.primary.name
+        }
+
+        // Final fallback: first active fallback or first active subcategory
+        if let fallback = activeAllSubs.first(where: { $0 == "未分类" || $0 == "其他" }) {
+            return fallback
+        }
+        return activeAllSubs.first ?? (direction == .expense ? "其他支出" : "其他收入")
     }
 
     /// Resolves any stored category string (e.g. "奶茶", "餐饮·奶茶", "咖啡奶茶", "餐饮") into `(primary, sub?)`.
@@ -441,7 +603,6 @@ enum CurrencyCatalog {
 
 enum RecordingMode: String, CaseIterable, Identifiable {
     case expenseOnly = "expense_only"
-    case incomeOnly = "income_only"
     case both = "both"
 
     static let storageKey = "recording_mode"
@@ -451,23 +612,20 @@ enum RecordingMode: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .expenseOnly: return "支出模式"
-        case .incomeOnly: return "收入模式"
         case .both: return "常规记账"
         }
     }
 
     var summary: String {
         switch self {
-        case .expenseOnly: return "当前仅记录支出账单，自动识别到收入/退款时将跳过"
-        case .incomeOnly: return "当前仅记录收入/退款账单，自动识别到支出时将跳过"
-        case .both: return "正常记录所有支出、收入与退款账单"
+        case .expenseOnly: return "仅记录支出账单，不提示资产与付款账户，自动跳过收入/退款"
+        case .both: return "正常记录所有支出、收入与退款账单，并提示匹配资产与账户"
         }
     }
 
     func allows(_ direction: BillDirection) -> Bool {
         switch self {
         case .expenseOnly: return direction == .expense
-        case .incomeOnly: return direction == .income
         case .both: return true
         }
     }
@@ -476,4 +634,108 @@ enum RecordingMode: String, CaseIterable, Identifiable {
         let raw = UserDefaults.standard.string(forKey: storageKey) ?? RecordingMode.both.rawValue
         return RecordingMode(rawValue: raw) ?? .both
     }
+}
+
+
+/// Rich preset SF Symbol catalog & color palette for custom secondary categories.
+enum CategoryIconCatalog {
+    struct Section: Identifiable, Hashable {
+        let title: String
+        let symbols: [String]
+        var id: String { title }
+    }
+
+    static let colorHexes: [String] = [
+        "#EF4444", "#F97316", "#EA580C", "#F59E0B",
+        "#EAB308", "#22C55E", "#10B981", "#14B8A6",
+        "#06B6D4", "#0EA5E9", "#3B82F6", "#4F46E5",
+        "#8B5CF6", "#A855F7", "#EC4899", "#64748B"
+    ]
+
+    static let sections: [Section] = [
+        .init(title: "餐饮美食", symbols: [
+            "fork.knife", "fork.knife.circle.fill", "takeoutbag.and.cup.and.straw.fill",
+            "cup.and.saucer.fill", "mug.fill", "wineglass.fill", "wineglass",
+            "birthday.cake.fill", "birthday.cake", "carrot.fill", "leaf.fill",
+            "flame.fill", "flame.circle.fill", "fish.fill", "drop.fill",
+            "refrigerator.fill", "stove.fill", "oven.fill", "microwave.fill",
+            "frying.pan.fill", "snowflake", "sun.horizon.fill", "moon.stars.fill",
+            "sparkles", "bag.fill", "basket.fill"
+        ]),
+        .init(title: "购物穿搭", symbols: [
+            "tshirt.fill", "shoe.fill", "handbag.fill", "bag.circle.fill",
+            "cart.fill", "cart.badge.plus", "eyeglasses", "sunglasses.fill",
+            "crown.fill", "scissors", "comb.fill", "gift.fill",
+            "gift.circle.fill", "shippingbox.fill", "shippingbox.circle.fill",
+            "tag.fill", "tag.circle.fill", "barcode", "percent",
+            "storefront.fill", "sparkles", "diamond.fill", "rosette",
+            "seal.fill"
+        ]),
+        .init(title: "数码家电", symbols: [
+            "laptopcomputer", "desktopcomputer", "iphone", "ipad",
+            "applewatch", "airpodspro", "headphones", "speaker.wave.3.fill",
+            "tv.fill", "camera.fill", "video.fill", "gamecontroller.fill",
+            "gamecontroller", "keyboard.fill", "printer.fill", "wifi",
+            "antenna.radiowaves.left.and.right", "bolt.fill", "bolt.circle.fill",
+            "battery.100", "cpu.fill", "memorychip.fill", "externaldrive.fill",
+            "lightbulb.fill"
+        ]),
+        .init(title: "交通出行", symbols: [
+            "car.fill", "car.circle.fill", "bus.fill", "tram.fill",
+            "airplane", "airplane.departure", "airplane.arrival", "ferry.fill",
+            "bicycle", "scooter", "fuelpump.fill", "parkingsign.circle.fill",
+            "map.fill", "location.fill", "location.circle.fill", "globe.asia.australia.fill",
+            "suitcase.fill", "suitcase.rolling.fill", "backpack.fill", "signpost.right.fill",
+            "road.lanes", "speedometer", "compass.drawing", "flag.checkered"
+        ]),
+        .init(title: "休闲娱乐", symbols: [
+            "figure.run", "figure.walk", "figure.pool.swim", "figure.yoga",
+            "figure.cycling", "figure.hiking", "sportscourt.fill", "dumbbell.fill",
+            "soccerball", "basketball.fill", "tennisball.fill", "ticket.fill",
+            "film.fill", "theatermasks.fill", "music.note", "music.mic",
+            "guitars.fill", "pianokeys", "tent.fill", "mountain.2.fill",
+            "bed.double.fill", "star.square.fill", "puzzlepiece.fill", "dice.fill"
+        ]),
+        .init(title: "宠物母婴", symbols: [
+            "pawprint.fill", "pawprint.circle.fill", "dog.fill", "cat.fill",
+            "bird.fill", "tortoise.fill", "hare.fill", "lizard.fill",
+            "stroller.fill", "teddybear.fill", "figure.and.child.holdinghands",
+            "balloon.fill", "party.popper.fill", "heart.fill", "heart.circle.fill",
+            "face.smiling.fill"
+        ]),
+        .init(title: "医疗健康", symbols: [
+            "cross.case.fill", "cross.circle.fill", "stethoscope", "pills.fill",
+            "pills.circle.fill", "syringe.fill", "bandage.fill", "heart.text.square.fill",
+            "waveform.path.ecg", "thermometer.medium", "eye.fill", "ear.fill",
+            "staroflife.fill", "figure.mind.and.body", "lungs.fill", "brain.head.profile"
+        ]),
+        .init(title: "居家学习", symbols: [
+            "house.fill", "house.and.flag.fill", "building.2.fill", "building.columns.fill",
+            "lamp.table.fill", "sofa.fill", "chair.lounge.fill", "bathtub.fill",
+            "shower.fill", "washer.fill", "paintbrush.fill", "hammer.fill",
+            "wrench.and.screwdriver.fill", "key.fill", "book.fill", "books.vertical.fill",
+            "graduationcap.fill", "pencil.and.ruler.fill", "doc.text.fill", "folder.fill",
+            "briefcase.fill", "calendar", "paperclip", "globe"
+        ]),
+        .init(title: "财务其他", symbols: [
+            "yensign.circle.fill", "dollarsign.circle.fill", "creditcard.fill",
+            "banknote.fill", "wallet.pass.fill", "shield.fill", "checkmark.shield.fill",
+            "chart.line.uptrend.xyaxis", "chart.line.downtrend.xyaxis", "chart.bar.fill",
+            "chart.pie.fill", "envelope.fill", "arrow.uturn.backward.circle.fill",
+            "arrow.triangle.2.circlepath", "bell.fill", "bookmark.fill",
+            "flag.fill", "star.fill", "circle.grid.2x2.fill", "ellipsis.circle.fill"
+        ])
+    ]
+
+    static let allSymbols: [String] = {
+        var seen = Set<String>()
+        var result: [String] = []
+        for s in sections {
+            for sym in s.symbols where !seen.contains(sym) {
+                seen.insert(sym)
+                result.append(sym)
+            }
+        }
+        return result
+    }()
 }
