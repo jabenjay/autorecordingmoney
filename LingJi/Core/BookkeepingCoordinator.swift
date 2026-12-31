@@ -729,6 +729,34 @@ enum BillDetailEnricher {
         guard let amountRegex else { return nil }
 
         var candidates: [Double] = []
+
+        // 0) Explicit summary line "总优惠 ¥9.5 实付¥16.6" (Taobao Flash-Buy / Ele.me / Meituan)
+        if let discPaidRe = try? NSRegularExpression(pattern: #"总优惠[\s\S]{0,24}实付(?:款|金额)?\s*[:：]?\s*[¥￥]?\s*([\d,]+(?:\.\d{1,2})?)"#) {
+            let fullNS = rawText as NSString
+            if let m = discPaidRe.firstMatch(in: rawText, range: NSRange(location: 0, length: fullNS.length)),
+               m.numberOfRanges > 1 {
+                let rawNum = fullNS.substring(with: m.range(at: 1)).replacingOccurrences(of: ",", with: "")
+                if let val = Double(rawNum), val > 0, val < 1_000_000 {
+                    candidates.append((val * 100).rounded() / 100)
+                }
+            }
+        }
+
+        // 0b) When a page lists multiple "实付" values (per-item 实付¥15.5, delivery 实付¥0.1, total 实付¥16.6),
+        // the true order total is always the largest "实付" value on the page.
+        if let allPaidRe = try? NSRegularExpression(pattern: #"实付(?:款|金额)?\s*[:：]?\s*[¥￥]?\s*([\d,]+(?:\.\d{1,2})?)"#) {
+            let fullNS = rawText as NSString
+            let matches = allPaidRe.matches(in: rawText, range: NSRange(location: 0, length: fullNS.length))
+            if matches.count >= 2 {
+                for m in matches where m.numberOfRanges > 1 {
+                    let rawNum = fullNS.substring(with: m.range(at: 1)).replacingOccurrences(of: ",", with: "")
+                    if let val = Double(rawNum), val > 0, val < 1_000_000 {
+                        candidates.append((val * 100).rounded() / 100)
+                    }
+                }
+            }
+        }
+
         for idx in 0..<lines.count {
             let line = lines[idx]
             guard let matchedLabel = labels.first(where: { line.contains($0) }) else { continue }

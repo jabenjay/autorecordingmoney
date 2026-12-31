@@ -900,7 +900,7 @@ enum DefaultRules {
                 priority: 104,
                 keywords: ["拼多多"],
                 excludeKeywords: ["已取消", "退款成功"],
-                pattern: "(?:实付|总价|合计)\\s*¥?(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
+                pattern: "(?:实付款|实付金额|实付|合计)\\s*¥?(?<amount>[\\d,]+(?:\\.\\d{1,2})?)",
                 defaultCategory: "购物"
             ),
             RegexRule(
