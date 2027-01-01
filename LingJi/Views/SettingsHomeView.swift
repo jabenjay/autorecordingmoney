@@ -417,6 +417,23 @@ struct SettingsHomeView: View {
                             }
                             .buttonStyle(.plain)
                             rowDivider
+                            Button {
+                                LiveActivityManager.runDemoPreview()
+                            } label: {
+                                HStack {
+                                    Label("测试灵动岛效果", systemImage: "sparkles")
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(.primary)
+                                    Spacer()
+                                    Text("预览")
+                                        .font(.subheadline)
+                                        .foregroundStyle(Color.accentColor)
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 13)
+                            }
+                            .buttonStyle(.plain)
+                            rowDivider
                             let status = BackupService.backupStatus(context: context)
                             infoRow("备份范围", value: "账单/账户/规则/AI配置")
                             rowDivider

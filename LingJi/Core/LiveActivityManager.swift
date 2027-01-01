@@ -88,10 +88,6 @@ enum LiveActivityManager {
             } else if isForeground || fromLiveActivityIntent {
                 // Foreground or LiveActivityIntent.perform() can start a Live Activity without opening the app.
                 do {
-                    // End any stale leftover activities so iOS doesn't throttle or suppress the new card.
-                    for old in Activity<BookkeepingActivityAttributes>.activities {
-                        Task { await old.end(nil, dismissalPolicy: .immediate) }
-                    }
                     let activity = try Activity.request(attributes: attrs, content: content, pushType: nil)
                     currentActivity = activity
                     hasLiveActivity = true
@@ -222,5 +218,38 @@ enum LiveActivityManager {
         }
         currentActivity = nil
         #endif
+    }
+
+    /// Foreground 1-tap test for verifying Dynamic Island expansion & result card on device.
+    static func runDemoPreview() {
+        start(stage: "识别中", sourceLabel: "测试", merchant: "正在识别账单…", fromLiveActivityIntent: true)
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 2_600_000_000)
+            stopAnimTicks()
+            #if canImport(ActivityKit)
+            guard let activity = currentActivity else { return }
+            let state = BookkeepingActivityAttributes.ContentState(
+                stage: "已记录",
+                merchant: "测试账单预览",
+                amountText: "-¥12.80",
+                isIncome: false,
+                sourceLabel: "测试",
+                learnedRuleName: nil,
+                categoryPath: "餐饮 · 快餐",
+                categorySymbol: "fork.knife",
+                timeText: "刚刚",
+                statusKind: "success"
+            )
+            let content = ActivityContent(state: state, staleDate: nil)
+            let alert = AlertConfiguration(
+                title: "已记录 -¥12.80",
+                body: "餐饮 · 快餐 · 测试账单预览",
+                sound: .default
+            )
+            await activity.update(content, alertConfiguration: alert)
+            await activity.end(content, dismissalPolicy: .after(Date().addingTimeInterval(4.0)))
+            currentActivity = nil
+            #endif
+        }
     }
 }
