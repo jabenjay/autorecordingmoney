@@ -78,6 +78,10 @@ struct LingJiApp: App {
                             }
                         }
                         .onOpenURL { url in
+                            if url.scheme == "lingji", url.host == "bills" {
+                                LiveActivityManager.dismissAll()
+                                return
+                            }
                             guard url.scheme == "lingji", url.host == "import",
                                   let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
                                   let text = comps.queryItems?.first(where: { $0.name == "text" })?.value,

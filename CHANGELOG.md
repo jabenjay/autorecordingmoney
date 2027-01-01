@@ -1,3 +1,12 @@
+## v1.174（2027-01-02）
+- 优化：灵动岛紧凑胶囊态（收起后）改用「左侧 `记账吧` App 图标 + 右侧状态」：识别中右侧显示系统原生青色旋转加载指示器（紧贴灵动岛不撑宽、真机持续流畅旋转）；识别成功结果卡片自动收起后，右侧直接显示本次收支金额（如 `-¥10.40`），失败显示橙色「重试」。
+- 新增：在 `LingJiWidgetExtension/Assets.xcassets/AppBadge.imageset` 内加入轻量化 `128x128`（约 13KB）App 图标供灵动岛安全渲染，避免超出 WidgetKit 内存限制。
+
+## v1.173（2027-01-02）
+- 修复：识别完成/失败后不再自动调用 `activity.end(...)` 强制结束实时活动，确保结果卡片持久保留在灵动岛和锁屏上，直到用户点击「知道了」或上滑关闭。
+- 新增：`Shared/DismissBillLiveActivityIntent.swift`，将灵动岛与锁屏结果卡片上的「知道了」升级为真正的 `LiveActivityIntent` 按钮，点击即可原地关闭卡片（无需跳转打开 App）；点击「去查看」打开账单页时也会自动清除该卡片。
+- 优化：新账单开始时仅清理其它旧活动（`old.id != newId`），不与刚启动的灵动岛产生竞态。
+
 ## v1.172（2027-01-02）
 - 修复：彻底回退 v1.163/v1.164 中给实时 `Text(..., style: .timer)` 添加的 `.fixedSize(horizontal: true, vertical: false)` 与 `HStack + Spacer` 包装（这会导致 WidgetKit 布局/归档异常，使系统仅触发震动而灵动岛完全空白）；改为安全的 `.frame(maxWidth: .infinity, alignment: .trailing)` 与固定紧凑宽度 `.frame(width: 34, alignment: .trailing)`，同时保留展开态右上角计时器对齐与收起态紧贴灵动岛的效果。
 - 诊断：「测试灵动岛效果」按钮新增实时状态回显（权限、活跃实例数、活动状态与错误详情），并在预览启动前先清理残留旧活动。

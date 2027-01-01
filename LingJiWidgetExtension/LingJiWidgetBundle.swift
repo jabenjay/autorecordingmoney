@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 import WidgetKit
 import ActivityKit
@@ -46,6 +47,18 @@ private struct AnalyzingPingPongBar: View {
             .clipShape(Capsule())
         }
         .frame(height: 3.5)
+    }
+}
+
+private struct AppIconBadge: View {
+    var size: CGFloat = 20
+
+    var body: some View {
+        Image("AppBadge")
+            .resizable()
+            .scaledToFill()
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
     }
 }
 
@@ -196,7 +209,7 @@ private struct ResultCardView: View {
                         .padding(.vertical, 9)
                         .background(Color.primary.opacity(0.10), in: Capsule())
                 }
-                Link(destination: URL(string: "lingji://bills")!) {
+                Button(intent: DismissBillLiveActivityIntent()) {
                     Text("知道了")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.white)
@@ -204,6 +217,7 @@ private struct ResultCardView: View {
                         .padding(.vertical, 9)
                         .background(accentColor, in: Capsule())
                 }
+                .buttonStyle(.plain)
             }
         }
         .padding(.horizontal, 16)
@@ -336,7 +350,7 @@ struct BookkeepingLiveActivityWidget: Widget {
                                         .padding(.vertical, 7)
                                         .background(Color.white.opacity(0.16), in: Capsule())
                                 }
-                                Link(destination: URL(string: "lingji://bills")!) {
+                                Button(intent: DismissBillLiveActivityIntent()) {
                                     Text("知道了")
                                         .font(.caption.weight(.semibold))
                                         .foregroundStyle(.white)
@@ -344,6 +358,7 @@ struct BookkeepingLiveActivityWidget: Widget {
                                         .padding(.vertical, 7)
                                         .background(context.state.isIncome ? Color.green : Color(red: 0.05, green: 0.45, blue: 0.98), in: Capsule())
                                 }
+                                .buttonStyle(.plain)
                             }
                             .padding(.top, 2)
                         }
@@ -353,42 +368,28 @@ struct BookkeepingLiveActivityWidget: Widget {
                     }
                 }
             } compactLeading: {
-                StatusBadgeIcon(
-                    statusKind: context.state.statusKind,
-                    symbol: context.state.categorySymbol,
-                    isIncome: context.state.isIncome,
-                    size: 20
-                )
+                AppIconBadge(size: 20)
             } compactTrailing: {
                 if isAnalyzing {
-                    Text(context.attributes.startedAt, style: .timer)
-                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(.cyan)
-                        .lineLimit(1)
-                        .frame(width: 34, alignment: .trailing)
+                    ProgressView()
+                        .progressViewStyle(.circular)
+                        .tint(.cyan)
+                        .scaleEffect(0.68)
+                        .frame(width: 20, height: 20)
                 } else {
                     Text(isError ? "重试" : context.state.amountText)
                         .font(.system(size: 11, weight: .bold).monospacedDigit())
                         .foregroundStyle(isError ? .orange : accentColor)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.65)
+                        .minimumScaleFactor(0.7)
                         .contentTransition(.numericText())
                 }
             } minimal: {
-                ZStack {
-                    Circle()
-                        .fill((isAnalyzing ? Color.cyan : (isError ? Color.orange : accentColor)).opacity(0.22))
-                    StatusBadgeIcon(
-                        statusKind: context.state.statusKind,
-                        symbol: context.state.categorySymbol,
-                        isIncome: context.state.isIncome,
-                        size: 18
+                AppIconBadge(size: 18)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 18 * 0.24, style: .continuous)
+                            .stroke((isAnalyzing ? Color.cyan : (isError ? Color.orange : accentColor)).opacity(0.55), lineWidth: 1)
                     )
-                }
-                .overlay(
-                    Circle()
-                        .stroke((isAnalyzing ? Color.cyan : (isError ? Color.orange : accentColor)).opacity(0.45), lineWidth: 1)
-                )
             }
         }
     }

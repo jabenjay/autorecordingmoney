@@ -102,7 +102,13 @@ enum LiveActivityManager {
                         body: LocalizedStringResource(stringLiteral: merchant.isEmpty ? "正在识别账单…" : merchant),
                         sound: .default
                     )
-                    Task { await activity.update(content, alertConfiguration: alert) }
+                    let newId = activity.id
+                    Task {
+                        for old in Activity<BookkeepingActivityAttributes>.activities where old.id != newId {
+                            await old.end(nil, dismissalPolicy: .immediate)
+                        }
+                        await activity.update(content, alertConfiguration: alert)
+                    }
                     startAnimTicks(for: activity, baseState: state)
                 } catch {
                     print("[LiveActivity] Activity.request failed: \(error)")
@@ -191,9 +197,9 @@ enum LiveActivityManager {
             body: LocalizedStringResource(stringLiteral: "\(catPath) · \(summaryText)"),
             sound: .default
         )
+        // Keep the result card alive on Dynamic Island & Lock Screen until user taps 「知道了」 or swipes it away.
         Task {
             await activity.update(content, alertConfiguration: alert)
-            await activity.end(content, dismissalPolicy: .after(Date().addingTimeInterval(4.0)))
         }
         currentActivity = nil
         return true
@@ -225,9 +231,9 @@ enum LiveActivityManager {
             body: LocalizedStringResource(stringLiteral: message),
             sound: .default
         )
+        // Keep the error card visible until user dismisses or taps 「知道了」.
         Task {
             await activity.update(content, alertConfiguration: alert)
-            await activity.end(content, dismissalPolicy: .after(Date().addingTimeInterval(3.5)))
         }
         currentActivity = nil
         #endif
@@ -275,11 +281,22 @@ enum LiveActivityManager {
                 sound: .default
             )
             await activity.update(content, alertConfiguration: alert)
-            lastDiagnostic = "已切换结果卡 · 状态:\(activity.activityState)"
+            lastDiagnostic = "已切换结果卡（点「知道了」或上滑关闭）"
             onStatus?(lastDiagnostic)
-            await activity.end(content, dismissalPolicy: .after(Date().addingTimeInterval(4.0)))
             currentActivity = nil
             #endif
         }
+    }
+
+    static func dismissAll() {
+        #if canImport(ActivityKit)
+        stopAnimTicks()
+        currentActivity = nil
+        Task {
+            for activity in Activity<BookkeepingActivityAttributes>.activities {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
+        }
+        #endif
     }
 }
