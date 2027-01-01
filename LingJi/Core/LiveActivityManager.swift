@@ -53,7 +53,17 @@ enum LiveActivityManager {
                 next.animStep = step
                 step += 1
                 let c = ActivityContent(state: next, staleDate: nil)
-                await activity.update(c)
+                // Re-assert silent alertConfiguration every ~3.6s so iOS keeps the black expanded card visible until done.
+                if step % 4 == 0 {
+                    let keepAlert = AlertConfiguration(
+                        title: LocalizedStringResource(stringLiteral: "记账吧 · \(next.stage)"),
+                        body: LocalizedStringResource(stringLiteral: next.merchant.isEmpty ? "正在识别账单…" : next.merchant),
+                        sound: .named("lingji_silent.caf")
+                    )
+                    await activity.update(c, alertConfiguration: keepAlert)
+                } else {
+                    await activity.update(c)
+                }
             }
         }
     }

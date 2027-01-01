@@ -348,7 +348,10 @@ struct CategoryMeta: Identifiable, Hashable {
     /// Returns the user's live category groups with deleted built-in subcategories removed
     /// and custom user-added subcategories appended under their primary group.
     static func groups(for direction: BillDirection) -> [Group] {
-        let base = direction == .expense ? expenseGroups : incomeGroups
+        let customPrimaries = loadCustomPrimaries()
+            .filter { $0.directionRaw == direction.rawValue }
+            .map { Group(primary: CategoryMeta(name: $0.name, sfSymbol: $0.sfSymbol, colorHex: $0.colorHex), children: []) }
+        let base = (direction == .expense ? expenseGroups : incomeGroups) + customPrimaries
         let deleted = loadDeletedSet()
         let custom = loadCustomSubs().filter { $0.directionRaw == direction.rawValue }
         return base.map { g in
@@ -375,8 +378,111 @@ struct CategoryMeta: Identifiable, Hashable {
                     return l < r
                 }
             }
-            return Group(primary: g.primary, children: activeChildren)
+            let primaryOverride = loadPrimaryOverrides()[primaryOverrideKey(direction: direction, name: g.primary.name)]
+            let effectivePrimary = primaryOverride.map {
+                CategoryMeta(name: $0.name, sfSymbol: $0.sfSymbol, colorHex: $0.colorHex)
+            } ?? g.primary
+            return Group(primary: effectivePrimary, children: activeChildren)
         }
+    }
+
+
+
+    private static let customPrimariesDefaultsKey = "lingji_custom_primaries_v1"
+
+    private struct StoredCustomPrimary: Codable {
+        var directionRaw: String
+        var name: String
+        var sfSymbol: String
+        var colorHex: String
+    }
+
+    private static func loadCustomPrimaries() -> [StoredCustomPrimary] {
+        guard let data = UserDefaults.standard.data(forKey: customPrimariesDefaultsKey),
+              let arr = try? JSONDecoder().decode([StoredCustomPrimary].self, from: data) else {
+            return []
+        }
+        return arr
+    }
+
+    private static func saveCustomPrimaries(_ arr: [StoredCustomPrimary]) {
+        if let data = try? JSONEncoder().encode(arr) {
+            UserDefaults.standard.set(data, forKey: customPrimariesDefaultsKey)
+        }
+    }
+
+    static func addPrimary(name rawName: String, direction: BillDirection, sfSymbol: String, colorHex: String) {
+        let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        // Skip duplicate against existing groups
+        if groups(for: direction).contains(where: { $0.primary.name == trimmed }) {
+            return
+        }
+        var arr = loadCustomPrimaries()
+        arr.append(StoredCustomPrimary(
+            directionRaw: direction.rawValue,
+            name: trimmed,
+            sfSymbol: sfSymbol,
+            colorHex: colorHex
+        ))
+        saveCustomPrimaries(arr)
+    }
+
+    static func deleteCustomPrimary(name: String, direction: BillDirection) {
+        var arr = loadCustomPrimaries()
+        arr.removeAll { $0.directionRaw == direction.rawValue && $0.name == name }
+        saveCustomPrimaries(arr)
+    }
+
+    private static let primaryOverridesDefaultsKey = "lingji_primary_overrides_v1"
+
+    private struct StoredPrimaryOverride: Codable {
+        var name: String
+        var sfSymbol: String
+        var colorHex: String
+    }
+
+    private static func primaryOverrideKey(direction: BillDirection, name: String) -> String {
+        "\(direction.rawValue)::__primary__::\(name)"
+    }
+
+    private static func loadPrimaryOverrides() -> [String: StoredPrimaryOverride] {
+        guard let data = UserDefaults.standard.data(forKey: primaryOverridesDefaultsKey),
+              let map = try? JSONDecoder().decode([String: StoredPrimaryOverride].self, from: data) else {
+            return [:]
+        }
+        return map
+    }
+
+    private static func savePrimaryOverrides(_ map: [String: StoredPrimaryOverride]) {
+        if let data = try? JSONEncoder().encode(map) {
+            UserDefaults.standard.set(data, forKey: primaryOverridesDefaultsKey)
+        }
+    }
+
+    static func updatePrimary(
+        originalName: String,
+        newName rawNewName: String,
+        direction: BillDirection,
+        sfSymbol: String,
+        colorHex: String
+    ) {
+        let trimmed = rawNewName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        var map = loadPrimaryOverrides()
+        // Match either by original built-in name or existing renamed override
+        let baseGroups = direction == .expense ? expenseGroups : incomeGroups
+        let resolvedKey: String = {
+            if baseGroups.contains(where: { $0.primary.name == originalName }) {
+                return primaryOverrideKey(direction: direction, name: originalName)
+            }
+            if let existing = map.first(where: { $0.key.hasPrefix("\(direction.rawValue)::") && $0.value.name == originalName }) {
+                return existing.key
+            }
+            return primaryOverrideKey(direction: direction, name: originalName)
+        }()
+        map[resolvedKey] = StoredPrimaryOverride(name: trimmed, sfSymbol: sfSymbol, colorHex: colorHex)
+        savePrimaryOverrides(map)
     }
 
     static func list(for direction: BillDirection) -> [CategoryMeta] {

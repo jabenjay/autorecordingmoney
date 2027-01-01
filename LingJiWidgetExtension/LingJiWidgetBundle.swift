@@ -99,8 +99,12 @@ private struct AnalyzingCardView: View {
                     .background(Color.white.opacity(0.16), in: Capsule())
                 Spacer()
                 Text(startedAt, style: .timer)
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.68))
+                    .font(.caption.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.88))
+                    .multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
             }
             Text(message.isEmpty ? "正在识别账单…" : message)
                 .font(.subheadline.weight(.medium))
@@ -261,9 +265,16 @@ struct BookkeepingLiveActivityWidget: Widget {
                 DynamicIslandExpandedRegion(.trailing) {
                     Group {
                         if isAnalyzing {
-                            Text(context.attributes.startedAt, style: .timer)
-                                .font(.caption2.monospacedDigit())
-                                .foregroundStyle(.white.opacity(0.68))
+                            HStack(spacing: 0) {
+                                Spacer(minLength: 0)
+                                Text(context.attributes.startedAt, style: .timer)
+                                    .font(.caption.weight(.semibold).monospacedDigit())
+                                    .foregroundStyle(.white.opacity(0.88))
+                                    .multilineTextAlignment(.trailing)
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 4)
+                            }
                         } else if !context.state.amountText.isEmpty {
                             Text(context.state.amountText)
                                 .font(.subheadline.bold().monospacedDigit())
@@ -356,7 +367,8 @@ struct BookkeepingLiveActivityWidget: Widget {
                         .font(.system(size: 11, weight: .semibold).monospacedDigit())
                         .foregroundStyle(.cyan)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .frame(width: 34, alignment: .trailing)
                 } else {
                     Text(isError ? "重试" : context.state.amountText)
                         .font(.system(size: 11, weight: .bold).monospacedDigit())

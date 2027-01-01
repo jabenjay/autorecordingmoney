@@ -132,9 +132,12 @@ struct VoucherWalletView: View {
 
     @ViewBuilder
     private func voucherCard(_ bill: BillRecord) -> some View {
-        let titleText = bill.goodsName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? bill.merchant
-            : bill.goodsName
+        // Reuse the exact same clean merchant + note fields shown in the homepage bill list
+        // instead of raw OCR goodsName (which can capture disclaimer/review text).
+        let merchantText = bill.merchant.trimmingCharacters(in: .whitespacesAndNewlines)
+        let noteText = bill.note.trimmingCharacters(in: .whitespacesAndNewlines)
+        let titleText = merchantText.isEmpty ? (noteText.isEmpty ? bill.category : noteText) : merchantText
+        let subtitleText = (!noteText.isEmpty && noteText != titleText) ? noteText : ""
         let meta = CategoryMeta.meta(for: bill.category, direction: bill.direction)
         let catColor = Color(hex: meta.colorHex)
         let badge = statusBadge(for: bill)
@@ -154,8 +157,8 @@ struct VoucherWalletView: View {
                         .foregroundStyle(.primary)
                         .lineLimit(2)
 
-                    if titleText != bill.merchant {
-                        Text(bill.merchant)
+                    if !subtitleText.isEmpty {
+                        Text(subtitleText)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
