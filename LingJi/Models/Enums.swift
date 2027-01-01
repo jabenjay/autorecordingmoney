@@ -274,6 +274,42 @@ struct CategoryMeta: Identifiable, Hashable {
 
     private static let deletedSubsKey = "lingji_deleted_subcategories_v1"
     private static let customSubsKey = "lingji_custom_subcategories_v1"
+    private static let orderSubsKey = "lingji_subcategory_order_v1"
+
+    private static func orderKey(direction: BillDirection, primary: String) -> String {
+        "\(direction.rawValue)|\(primary)"
+    }
+
+    private static func loadOrderMap() -> [String: [String]] {
+        guard let data = UserDefaults.standard.data(forKey: orderSubsKey),
+              let map = try? JSONDecoder().decode([String: [String]].self, from: data) else {
+            return [:]
+        }
+        return map
+    }
+
+    private static func saveOrderMap(_ map: [String: [String]]) {
+        if let data = try? JSONEncoder().encode(map) {
+            UserDefaults.standard.set(data, forKey: orderSubsKey)
+        }
+    }
+
+    static func saveSubcategoryOrder(_ orderedNames: [String], for primary: String, direction: BillDirection) {
+        var map = loadOrderMap()
+        map[orderKey(direction: direction, primary: primary)] = orderedNames
+        saveOrderMap(map)
+    }
+
+    static func moveSubcategory(from sourceName: String, to targetName: String, in primary: String, direction: BillDirection) {
+        guard sourceName != targetName else { return }
+        guard let group = groups(for: direction).first(where: { $0.primary.name == primary }) else { return }
+        var names = group.children.map { $0.name }
+        guard let fromIdx = names.firstIndex(of: sourceName),
+              let toIdx = names.firstIndex(of: targetName) else { return }
+        let moved = names.remove(at: fromIdx)
+        names.insert(moved, at: toIdx)
+        saveSubcategoryOrder(names, for: primary, direction: direction)
+    }
 
     private static func subKey(direction: BillDirection, primary: String, name: String) -> String {
         "\(direction.rawValue)|\(primary)|\(name)"
@@ -324,6 +360,16 @@ struct CategoryMeta: Identifiable, Hashable {
             }
             for item in addedForGroup where !activeChildren.contains(where: { $0.name == item.name }) {
                 activeChildren.append(item)
+            }
+            let savedOrder = loadOrderMap()[orderKey(direction: direction, primary: g.primary.name)] ?? []
+            if !savedOrder.isEmpty {
+                var rank: [String: Int] = [:]
+                for (i, n) in savedOrder.enumerated() { rank[n] = i }
+                activeChildren.sort { lhs, rhs in
+                    let l = rank[lhs.name] ?? Int.max
+                    let r = rank[rhs.name] ?? Int.max
+                    return l < r
+                }
             }
             return Group(primary: g.primary, children: activeChildren)
         }

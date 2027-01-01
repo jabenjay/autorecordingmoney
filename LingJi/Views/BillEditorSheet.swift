@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import SwiftUI
 import SwiftData
 
@@ -45,6 +46,7 @@ struct BillEditorSheet: View {
     @State private var isEditingSubcategories: Bool = false
     @State private var showAddSubcategorySheet: Bool = false
     @State private var editingSubcategoryMeta: CategoryMeta? = nil
+    @State private var draggingSubName: String? = nil
     @State private var activePrimaryForAdd: String = ""
     @State private var activePrimaryColorForAdd: String = "#3B82F6"
     @State private var categoriesRevision: Int = 0
@@ -71,6 +73,7 @@ struct BillEditorSheet: View {
                     )
                     .onChange(of: direction) { _, newDir in
                         isEditingSubcategories = false
+                                        draggingSubName = nil
                         expandedPrimaryName = nil
                         if !CategoryMeta.list(for: newDir).contains(where: { $0.name == category }) && !customCategories.contains(where: { $0.direction == newDir && $0.name == category }) {
                             category = CategoryMeta.coerceToActiveCategory(category, direction: newDir)
@@ -223,6 +226,7 @@ struct BillEditorSheet: View {
                                 Button {
                                     withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
                                         isEditingSubcategories = false
+                                        draggingSubName = nil
                                     }
                                 } label: {
                                     Text("完成")
@@ -261,9 +265,11 @@ struct BillEditorSheet: View {
                                                         // Tap already-expanded primary to collapse its drawer
                                                         expandedPrimaryName = nil
                                                         isEditingSubcategories = false
+                                        draggingSubName = nil
                                                     } else {
                                                         expandedPrimaryName = g.primary.name
                                                         isEditingSubcategories = false
+                                        draggingSubName = nil
                                                         if resolved.primary != g.primary.name {
                                                             category = g.children.first?.name ?? g.primary.name
                                                         }
@@ -386,6 +392,28 @@ struct BillEditorSheet: View {
                                                             .transition(.scale.combined(with: .opacity))
                                                         }
                                                     }
+                                                    .opacity(draggingSubName == child.name ? 0.55 : 1.0)
+                                                    .scaleEffect(draggingSubName == child.name ? 0.94 : 1.0)
+                                                    .onDrag {
+                                                        guard isEditingSubcategories else {
+                                                            return NSItemProvider()
+                                                        }
+                                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                                        draggingSubName = child.name
+                                                        return NSItemProvider(object: child.name as NSString)
+                                                    }
+                                                    .onDrop(
+                                                        of: [.text],
+                                                        delegate: SubcategoryReorderDropDelegate(
+                                                            targetName: child.name,
+                                                            primaryName: activeRowGroup.primary.name,
+                                                            direction: direction,
+                                                            draggingName: $draggingSubName,
+                                                            onMoved: {
+                                                                categoriesRevision += 1
+                                                            }
+                                                        )
+                                                    )
                                                 }
 
                                                 // Dashed-border "+" tile at end of secondary categories in edit mode
@@ -1300,5 +1328,38 @@ private struct AddSubcategorySheet: View {
                 }
             }
         }
+    }
+}
+
+
+private struct SubcategoryReorderDropDelegate: DropDelegate {
+    let targetName: String
+    let primaryName: String
+    let direction: BillDirection
+    @Binding var draggingName: String?
+    let onMoved: () -> Void
+
+    func dropEntered(info: DropInfo) {
+        guard let source = draggingName, source != targetName else { return }
+        withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+            CategoryMeta.moveSubcategory(
+                from: source,
+                to: targetName,
+                in: primaryName,
+                direction: direction
+            )
+            onMoved()
+        }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+            draggingName = nil
+        }
+        return true
     }
 }
