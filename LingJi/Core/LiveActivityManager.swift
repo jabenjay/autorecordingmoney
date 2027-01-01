@@ -10,6 +10,7 @@ enum LiveActivityManager {
 
     #if canImport(ActivityKit)
     private static var currentActivity: Activity<BookkeepingActivityAttributes>?
+    private static var animTickTask: Task<Void, Never>?
     #endif
 
     /// Checks whether Live Activities are enabled in system settings.
@@ -36,6 +37,32 @@ enum LiveActivityManager {
             silent: true
         )
     }
+
+    #if canImport(ActivityKit)
+    private static func startAnimTicks(
+        for activity: Activity<BookkeepingActivityAttributes>,
+        baseState: BookkeepingActivityAttributes.ContentState
+    ) {
+        animTickTask?.cancel()
+        animTickTask = Task { @MainActor in
+            var step = 1
+            while !Task.isCancelled, currentActivity?.id == activity.id {
+                try? await Task.sleep(nanoseconds: 750_000_000)
+                guard !Task.isCancelled, currentActivity?.id == activity.id else { break }
+                var next = baseState
+                next.animStep = step
+                step += 1
+                let c = ActivityContent(state: next, staleDate: nil)
+                await activity.update(c)
+            }
+        }
+    }
+
+    private static func stopAnimTicks() {
+        animTickTask?.cancel()
+        animTickTask = nil
+    }
+    #endif
 
     static func start(stage: String, sourceLabel: String, merchant: String = "正在识别账单…", fromLiveActivityIntent: Bool = false) {
         var hasLiveActivity = false
@@ -71,6 +98,7 @@ enum LiveActivityManager {
                         sound: .default
                     )
                     Task { await activity.update(content, alertConfiguration: alert) }
+                    startAnimTicks(for: activity, baseState: state)
                 } catch {
                     print("[LiveActivity] Activity.request failed: \(error)")
                     hasLiveActivity = false
@@ -124,6 +152,7 @@ enum LiveActivityManager {
     static func finish(bill: BillRecord, learnedRuleName: String? = nil) -> Bool {
         NotificationManager.removeStatus(id: fallbackNotificationId)
         #if canImport(ActivityKit)
+        stopAnimTicks()
         guard let activity = currentActivity else { return false }
         let sign = bill.direction == .income ? "+" : "-"
         let catPath = CategoryMeta.displayPath(for: bill.category, direction: bill.direction)
@@ -165,6 +194,7 @@ enum LiveActivityManager {
     static func fail(message: String) {
         NotificationManager.removeStatus(id: fallbackNotificationId)
         #if canImport(ActivityKit)
+        stopAnimTicks()
         guard let activity = currentActivity else { return }
         let state = BookkeepingActivityAttributes.ContentState(
             stage: "识别未完成",

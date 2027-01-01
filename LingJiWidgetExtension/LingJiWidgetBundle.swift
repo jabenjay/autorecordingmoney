@@ -9,61 +9,43 @@ struct LingJiWidgetBundle: WidgetBundle {
     }
 }
 
-/// Cute bouncing 3-bar wave indicator shown while analyzing (inspired by the video case).
-private struct AnalyzingWaveView: View {
-    @State private var pulse = false
-    var color: Color = .cyan
+/// Ping-pong progress bar driven by LiveActivityManager silent state ticks (`animStep`)
+/// so the capsule visibly sweeps left <-> right and subtly shifts color on real devices.
+private struct AnalyzingPingPongBar: View {
+    let step: Int
 
-    var body: some View {
-        HStack(spacing: 3.5) {
-            ForEach(0..<3, id: \.self) { idx in
-                Capsule()
-                    .fill(color.opacity(pulse ? 0.95 : 0.35))
-                    .frame(width: 3.5, height: pulse ? (idx == 1 ? 16 : 10) : (idx == 1 ? 7 : 12))
-                    .animation(
-                        .easeInOut(duration: 0.48)
-                            .repeatForever(autoreverses: true)
-                            .delay(Double(idx) * 0.14),
-                        value: pulse
-                    )
-            }
-        }
-        .frame(height: 18)
-        .onAppear { pulse = true }
+    private var palettes: [[Color]] {
+        [
+            [.cyan.opacity(0.35), .cyan, Color(red: 0.20, green: 0.62, blue: 1.0), .cyan.opacity(0.35)],
+            [Color(red: 0.16, green: 0.78, blue: 0.90).opacity(0.35), Color(red: 0.30, green: 0.56, blue: 1.0), Color(red: 0.42, green: 0.46, blue: 1.0), Color(red: 0.30, green: 0.56, blue: 1.0).opacity(0.35)],
+            [Color(red: 0.20, green: 0.84, blue: 0.74).opacity(0.35), Color(red: 0.18, green: 0.82, blue: 0.92), .cyan, Color(red: 0.18, green: 0.82, blue: 0.92).opacity(0.35)]
+        ]
     }
-}
-
-
-/// Smooth sweeping cyan-blue progress shimmer bar shown inside the analyzing card
-/// so the expanded Dynamic Island feels alive and tightly balanced.
-private struct AnalyzingShimmerBar: View {
-    @State private var phase: CGFloat = -0.5
 
     var body: some View {
+        let goingRight = (step % 2 == 1)
+        let colors = palettes[abs(step) % palettes.count]
         GeometryReader { geo in
+            let segWidth = max(48, geo.size.width * 0.42)
+            let maxOffset = max(0, geo.size.width - segWidth)
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(Color.white.opacity(0.12))
+                    .fill(Color.white.opacity(0.14))
                 Capsule()
                     .fill(
                         LinearGradient(
-                            colors: [.cyan.opacity(0.25), .cyan, Color(red: 0.25, green: 0.58, blue: 1.0), .cyan.opacity(0.25)],
+                            colors: colors,
                             startPoint: .leading,
                             endPoint: .trailing
                         )
                     )
-                    .frame(width: geo.size.width * 0.42)
-                    .offset(x: geo.size.width * phase)
+                    .frame(width: segWidth)
+                    .offset(x: goingRight ? maxOffset : 0)
             }
-            .clipped()
+            .animation(.easeInOut(duration: 0.72), value: step)
             .clipShape(Capsule())
         }
-        .frame(height: 4)
-        .onAppear {
-            withAnimation(.easeInOut(duration: 1.25).repeatForever(autoreverses: true)) {
-                phase = 0.62
-            }
-        }
+        .frame(height: 5.5)
     }
 }
 
@@ -103,10 +85,12 @@ private struct StatusBadgeIcon: View {
 private struct AnalyzingCardView: View {
     let stage: String
     let message: String
+    let startedAt: Date
+    let animStep: Int
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
+            HStack(spacing: 6) {
                 Text(stage.isEmpty ? "识别中" : stage)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.white.opacity(0.92))
@@ -114,14 +98,16 @@ private struct AnalyzingCardView: View {
                     .padding(.vertical, 4)
                     .background(Color.white.opacity(0.16), in: Capsule())
                 Spacer()
-                AnalyzingWaveView(color: .cyan)
+                Text(startedAt, style: .timer)
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.68))
             }
             Text(message.isEmpty ? "正在识别账单…" : message)
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.white.opacity(0.90))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-            AnalyzingShimmerBar()
+            AnalyzingPingPongBar(step: animStep)
             HStack(spacing: 6) {
                 Label("金额 · 商户", systemImage: "text.magnifyingglass")
                     .font(.system(size: 10, weight: .medium))
@@ -138,8 +124,8 @@ private struct AnalyzingCardView: View {
                 Spacer(minLength: 0)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 13)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 16)
         .activityBackgroundTint(Color.black.opacity(0.92))
         .activitySystemActionForegroundColor(.white)
     }
@@ -242,7 +228,7 @@ struct BookkeepingLiveActivityWidget: Widget {
         ActivityConfiguration(for: BookkeepingActivityAttributes.self) { context in
             let isAnalyzing = context.state.statusKind == "analyzing" && context.state.amountText.isEmpty
             if isAnalyzing {
-                AnalyzingCardView(stage: context.state.stage, message: context.state.merchant)
+                AnalyzingCardView(stage: context.state.stage, message: context.state.merchant, startedAt: context.attributes.startedAt, animStep: context.state.animStep ?? 0)
                     .transition(.opacity.combined(with: .scale(scale: 0.97)))
             } else {
                 ResultCardView(state: context.state)
@@ -254,40 +240,50 @@ struct BookkeepingLiveActivityWidget: Widget {
             let accentColor: Color = context.state.isIncome ? .green : .cyan
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    if isAnalyzing {
-                        Text(context.state.stage.isEmpty ? "识别中" : context.state.stage)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(Color.white.opacity(0.16), in: Capsule())
-                    } else {
-                        HStack(spacing: 6) {
-                            StatusBadgeIcon(
-                                statusKind: context.state.statusKind,
-                                symbol: context.state.categorySymbol,
-                                isIncome: context.state.isIncome,
-                                size: 22
-                            )
-                            Text(context.state.categoryPath.isEmpty ? context.state.stage : context.state.categoryPath)
-                                .font(.caption.weight(.bold))
+                    Group {
+                        if isAnalyzing {
+                            Text(context.state.stage.isEmpty ? "识别中" : context.state.stage)
+                                .font(.caption.weight(.semibold))
                                 .foregroundStyle(.white)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.72)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 3.5)
+                                .background(Color.white.opacity(0.16), in: Capsule())
+                        } else {
+                            HStack(spacing: 6) {
+                                StatusBadgeIcon(
+                                    statusKind: context.state.statusKind,
+                                    symbol: context.state.categorySymbol,
+                                    isIncome: context.state.isIncome,
+                                    size: 22
+                                )
+                                Text(context.state.categoryPath.isEmpty ? context.state.stage : context.state.categoryPath)
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(.white)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.72)
+                            }
                         }
                     }
+                    .padding(.leading, 8)
+                    .padding(.top, 6)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    if isAnalyzing {
-                        AnalyzingWaveView(color: .cyan)
-                    } else if !context.state.amountText.isEmpty {
-                        Text(context.state.amountText)
-                            .font(.subheadline.bold().monospacedDigit())
-                            .foregroundStyle(context.state.isIncome ? .green : .white)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.72)
-                            .contentTransition(.numericText())
+                    Group {
+                        if isAnalyzing {
+                            Text(context.attributes.startedAt, style: .timer)
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(.white.opacity(0.68))
+                        } else if !context.state.amountText.isEmpty {
+                            Text(context.state.amountText)
+                                .font(.subheadline.bold().monospacedDigit())
+                                .foregroundStyle(context.state.isIncome ? .green : .white)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.72)
+                                .contentTransition(.numericText())
+                        }
                     }
+                    .padding(.trailing, 8)
+                    .padding(.top, 6)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     if isAnalyzing {
@@ -297,7 +293,7 @@ struct BookkeepingLiveActivityWidget: Widget {
                                 .foregroundStyle(.white.opacity(0.90))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
-                            AnalyzingShimmerBar()
+                            AnalyzingPingPongBar(step: context.state.animStep ?? 0)
                             HStack(spacing: 6) {
                                 Label("金额 · 商户", systemImage: "text.magnifyingglass")
                                     .font(.system(size: 10, weight: .medium))
@@ -314,7 +310,9 @@ struct BookkeepingLiveActivityWidget: Widget {
                                 Spacer(minLength: 0)
                             }
                         }
-                        .padding(.top, 2)
+                        .padding(.horizontal, 12)
+                        .padding(.top, 4)
+                        .padding(.bottom, 10)
                     } else {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack(spacing: 6) {
@@ -364,6 +362,9 @@ struct BookkeepingLiveActivityWidget: Widget {
                             }
                             .padding(.top, 2)
                         }
+                        .padding(.horizontal, 12)
+                        .padding(.top, 4)
+                        .padding(.bottom, 10)
                     }
                 }
             } compactLeading: {
@@ -375,8 +376,11 @@ struct BookkeepingLiveActivityWidget: Widget {
                 )
             } compactTrailing: {
                 if isAnalyzing {
-                    AnalyzingWaveView(color: .cyan)
-                        .scaleEffect(0.78)
+                    Text(context.attributes.startedAt, style: .timer)
+                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(.cyan)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 } else {
                     Text(isError ? "重试" : context.state.amountText)
                         .font(.system(size: 11, weight: .bold).monospacedDigit())
@@ -386,11 +390,19 @@ struct BookkeepingLiveActivityWidget: Widget {
                         .contentTransition(.numericText())
                 }
             } minimal: {
-                StatusBadgeIcon(
-                    statusKind: context.state.statusKind,
-                    symbol: context.state.categorySymbol,
-                    isIncome: context.state.isIncome,
-                    size: 18
+                ZStack {
+                    Circle()
+                        .fill((isAnalyzing ? Color.cyan : (isError ? Color.orange : accentColor)).opacity(0.22))
+                    StatusBadgeIcon(
+                        statusKind: context.state.statusKind,
+                        symbol: context.state.categorySymbol,
+                        isIncome: context.state.isIncome,
+                        size: 18
+                    )
+                }
+                .overlay(
+                    Circle()
+                        .stroke((isAnalyzing ? Color.cyan : (isError ? Color.orange : accentColor)).opacity(0.45), lineWidth: 1)
                 )
             }
         }

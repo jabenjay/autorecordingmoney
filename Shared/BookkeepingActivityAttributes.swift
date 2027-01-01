@@ -14,6 +14,7 @@ struct BookkeepingActivityAttributes: ActivityAttributes {
         var categorySymbol: String = "tag.fill"
         var timeText: String = ""
         var statusKind: String = "analyzing" // "analyzing" | "success" | "error"
+        var animStep: Int? = 0
     }
 
     var startedAt: Date

@@ -493,19 +493,15 @@ final class UpdateChecker: ObservableObject {
         while let presented = top.presentedViewController {
             top = presented
         }
-        let controller = UIDocumentInteractionController(url: fileURL)
-        controller.uti = "com.apple.itunes.ipa"
-        self.docController = controller
+        // Use standard system share sheet (no strict com.apple.itunes.ipa filter)
+        // so 全能签 and "储存到文件" reliably appear on iPhone 17 Pro / iOS 26.
         let anchorRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.maxY - 120, width: 1, height: 1)
-        let opened = controller.presentOpenInMenu(from: anchorRect, in: top.view, animated: true)
-        if !opened {
-            let av = UIActivityViewController(activityItems: [fileURL], applicationActivities: nil)
-            if let pop = av.popoverPresentationController {
-                pop.sourceView = top.view
-                pop.sourceRect = anchorRect
-            }
-            top.present(av, animated: true)
+        let av = UIActivityViewController(activityItems: [fileURL], applicationActivities: nil)
+        if let pop = av.popoverPresentationController {
+            pop.sourceView = top.view
+            pop.sourceRect = anchorRect
         }
+        top.present(av, animated: true)
     }
 
     func copyLinkAndOpenESign(_ update: AppUpdateInfo) {
