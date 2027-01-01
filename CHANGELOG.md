@@ -1,3 +1,9 @@
+## v1.170（2027-01-02）
+- 修复：账单已写入明细后切回 App 会再次重复识别并弹出「已去重」通知的问题。为 `PendingBGImageStore` 增加 `45s` 运行中锁（`isInFlight`），避免 `MainTabView` 与正在执行的快捷指令并发重复处理同一张截图；账单入库或命中去重时立即清理暂存图，并对 60 秒内的重复触发静默收敛不再弹窗打扰。
+
+## v1.169（2027-01-02）
+- 修复：灵动岛小通知一闪而过、不展开黑色大卡片的问题。移除 `start()` 中的 `120ms` 延迟并在创建新活动前清理残留旧活动；将 `finish()` / `fail()` 改为由系统 SpringBoard 托管的 `dismissalPolicy: .after(...)`（分别停留 `4.0s` / `3.5s`），避免后台 `Task.sleep` 被挂起导致卡片提前消失。
+
 ## v1.168（2027-01-02）
 - 修复：灵动岛只显示紧凑小胶囊、不再展开黑色大卡片的问题。修复 `BookkeepingCoordinator` 紧随 Intent 调用 `start()` 时发送无 `alertConfiguration` 的覆盖更新导致展开指令被取消的竞态，并在 `Activity.request` 后等待 `120ms` 再触发 `alertConfiguration`；同时移除 `startAnimTicks` 中引用缺失音频文件的 `lingji_silent.caf`。
 

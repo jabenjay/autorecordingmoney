@@ -88,21 +88,19 @@ enum LiveActivityManager {
             } else if isForeground || fromLiveActivityIntent {
                 // Foreground or LiveActivityIntent.perform() can start a Live Activity without opening the app.
                 do {
+                    // End any stale leftover activities so iOS doesn't throttle or suppress the new card.
+                    for old in Activity<BookkeepingActivityAttributes>.activities {
+                        Task { await old.end(nil, dismissalPolicy: .immediate) }
+                    }
                     let activity = try Activity.request(attributes: attrs, content: content, pushType: nil)
                     currentActivity = activity
                     hasLiveActivity = true
-                    // Give liveactivitiesd ~120ms to register the new activity before sending alertConfiguration
-                    // so iOS reliably expands the dark Dynamic Island banner on iPhone 17 Pro / iOS 26.
                     let alert = AlertConfiguration(
                         title: LocalizedStringResource(stringLiteral: "记账吧 · \(stage)"),
                         body: LocalizedStringResource(stringLiteral: merchant.isEmpty ? "正在识别账单…" : merchant),
                         sound: .default
                     )
-                    Task {
-                        try? await Task.sleep(nanoseconds: 120_000_000)
-                        guard currentActivity?.id == activity.id else { return }
-                        await activity.update(content, alertConfiguration: alert)
-                    }
+                    Task { await activity.update(content, alertConfiguration: alert) }
                     startAnimTicks(for: activity, baseState: state)
                 } catch {
                     print("[LiveActivity] Activity.request failed: \(error)")
@@ -186,8 +184,7 @@ enum LiveActivityManager {
         )
         Task {
             await activity.update(content, alertConfiguration: alert)
-            try? await Task.sleep(nanoseconds: 3_200_000_000)
-            await activity.end(content, dismissalPolicy: .immediate)
+            await activity.end(content, dismissalPolicy: .after(Date().addingTimeInterval(4.0)))
         }
         currentActivity = nil
         return true
@@ -221,8 +218,7 @@ enum LiveActivityManager {
         )
         Task {
             await activity.update(content, alertConfiguration: alert)
-            try? await Task.sleep(nanoseconds: 3_000_000_000)
-            await activity.end(content, dismissalPolicy: .immediate)
+            await activity.end(content, dismissalPolicy: .after(Date().addingTimeInterval(3.5)))
         }
         currentActivity = nil
         #endif

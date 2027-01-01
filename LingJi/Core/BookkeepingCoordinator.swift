@@ -372,12 +372,15 @@ enum BookkeepingCoordinator {
             if dup.cardTail.isEmpty { dup.cardTail = candidate.cardTail }
             try context.save()
             NotificationManager.removeStatus(id: "lingji_live_status")
-            _ = LiveActivityManager.finish(bill: dup, learnedRuleName: learnedRuleName)
-            NotificationManager.sendStatus(
-                id: "lingji_dup_\(dup.id.uuidString)",
-                title: "已记录过该笔账单（已去重）",
-                body: "\(dup.merchant) · ¥\(String(format: "%.2f", dup.amount)) 已在账单列表中"
-            )
+            let dupHandled = LiveActivityManager.finish(bill: dup, learnedRuleName: learnedRuleName)
+            PendingBGImageStore.clear()
+            if !dupHandled && Date().timeIntervalSince(dup.createdAt) > 60 {
+                NotificationManager.sendStatus(
+                    id: "lingji_dup_\(dup.id.uuidString)",
+                    title: "已记录过该笔账单（已去重）",
+                    body: "\(dup.merchant) · ¥\(String(format: "%.2f", dup.amount)) 已在账单列表中"
+                )
+            }
             return RecordingResult(bill: dup, deduplicated: true, usedAI: usedAI, learnedRuleName: learnedRuleName)
         }
 
@@ -393,12 +396,15 @@ enum BookkeepingCoordinator {
             if fuzzyDup.category == "未分类" && candidate.category != "未分类" { fuzzyDup.category = candidate.category }
             try context.save()
             NotificationManager.removeStatus(id: "lingji_live_status")
-            _ = LiveActivityManager.finish(bill: fuzzyDup, learnedRuleName: learnedRuleName)
-            NotificationManager.sendStatus(
-                id: "lingji_dup_\(fuzzyDup.id.uuidString)",
-                title: "已记录过该笔账单（已去重）",
-                body: "\(fuzzyDup.merchant) · ¥\(String(format: "%.2f", fuzzyDup.amount)) 已在账单列表中"
-            )
+            let dupHandled = LiveActivityManager.finish(bill: fuzzyDup, learnedRuleName: learnedRuleName)
+            PendingBGImageStore.clear()
+            if !dupHandled && Date().timeIntervalSince(fuzzyDup.createdAt) > 60 {
+                NotificationManager.sendStatus(
+                    id: "lingji_dup_\(fuzzyDup.id.uuidString)",
+                    title: "已记录过该笔账单（已去重）",
+                    body: "\(fuzzyDup.merchant) · ¥\(String(format: "%.2f", fuzzyDup.amount)) 已在账单列表中"
+                )
+            }
             return RecordingResult(bill: fuzzyDup, deduplicated: true, usedAI: usedAI, learnedRuleName: learnedRuleName)
         }
 
@@ -502,6 +508,7 @@ enum BookkeepingCoordinator {
         if let suggestedAccount {
             SuggestedAccountStore.shared.add(suggestedAccount)
         }
+        PendingBGImageStore.clear()
         let handledByLiveActivity = LiveActivityManager.finish(bill: bill, learnedRuleName: learnedRuleName)
         if !handledByLiveActivity {
             NotificationManager.sendBillRecorded(

@@ -95,7 +95,7 @@ struct MainTabView: View {
         }
     }
     private func resumePendingBGImageIfNeeded() {
-        guard !isResumingBG, let pendingBase64 = PendingBGImageStore.load() else { return }
+        guard !isResumingBG, !PendingBGImageStore.isInFlight, let pendingBase64 = PendingBGImageStore.load() else { return }
         isResumingBG = true
         Task { @MainActor in
             defer { isResumingBG = false }

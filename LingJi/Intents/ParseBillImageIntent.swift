@@ -19,6 +19,29 @@ enum PendingBGImageStore {
 
     static func clear() {
         try? FileManager.default.removeItem(at: fileURL)
+        clearInFlight()
+    }
+
+    private static var inFlightURL: URL {
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        return caches.appendingPathComponent("lingji_pending_bg_inflight.ts")
+    }
+
+    static func markInFlight() {
+        let ts = String(Date().timeIntervalSince1970)
+        try? ts.write(to: inFlightURL, atomically: true, encoding: .utf8)
+    }
+
+    static func clearInFlight() {
+        try? FileManager.default.removeItem(at: inFlightURL)
+    }
+
+    static var isInFlight: Bool {
+        guard let str = try? String(contentsOf: inFlightURL, encoding: .utf8),
+              let ts = Double(str.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            return false
+        }
+        return Date().timeIntervalSince1970 - ts < 45
     }
 }
 
@@ -34,6 +57,7 @@ struct ParseBillImageIntent: LiveActivityIntent {
     func perform() async throws -> some IntentResult {
         let payload = base64Image
         PendingBGImageStore.save(payload)
+        PendingBGImageStore.markInFlight()
         LiveActivityManager.start(stage: "识别中", sourceLabel: "账单", merchant: "正在识别账单…", fromLiveActivityIntent: true)
         let statusId = "lingji_img_\(UUID().uuidString)"
         var bgTask: UIBackgroundTaskIdentifier = .invalid
@@ -118,6 +142,7 @@ struct ParseBillImageVisionIntent: LiveActivityIntent {
     func perform() async throws -> some IntentResult {
         let payload = base64Image
         PendingBGImageStore.save(payload)
+        PendingBGImageStore.markInFlight()
         LiveActivityManager.start(stage: "识别中", sourceLabel: "识图", merchant: "正在识别账单…", fromLiveActivityIntent: true)
         let statusId = "lingji_img_v_\(UUID().uuidString)"
         var bgTask: UIBackgroundTaskIdentifier = .invalid
