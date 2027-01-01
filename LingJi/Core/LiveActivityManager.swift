@@ -61,8 +61,16 @@ enum LiveActivityManager {
             } else if isForeground || fromLiveActivityIntent {
                 // Foreground or LiveActivityIntent.perform() can start a Live Activity without opening the app.
                 do {
-                    currentActivity = try Activity.request(attributes: attrs, content: content, pushType: nil)
-                    hasLiveActivity = (currentActivity != nil)
+                    let activity = try Activity.request(attributes: attrs, content: content, pushType: nil)
+                    currentActivity = activity
+                    hasLiveActivity = true
+                    // Trigger alertConfiguration immediately so iOS expands the dark Dynamic Island banner.
+                    let alert = AlertConfiguration(
+                        title: LocalizedStringResource(stringLiteral: "记账吧 · \(stage)"),
+                        body: LocalizedStringResource(stringLiteral: merchant.isEmpty ? "正在识别账单…" : merchant),
+                        sound: .default
+                    )
+                    Task { await activity.update(content, alertConfiguration: alert) }
                 } catch {
                     print("[LiveActivity] Activity.request failed: \(error)")
                     hasLiveActivity = false
@@ -137,9 +145,14 @@ enum LiveActivityManager {
             statusKind: "success"
         )
         let content = ActivityContent(state: state, staleDate: nil)
+        let alert = AlertConfiguration(
+            title: LocalizedStringResource(stringLiteral: "已记录 \(sign)¥\(String(format: "%.2f", bill.amount))"),
+            body: LocalizedStringResource(stringLiteral: "\(catPath) · \(summaryText)"),
+            sound: .default
+        )
         Task {
-            await activity.update(content)
-            try? await Task.sleep(nanoseconds: 4_500_000_000)
+            await activity.update(content, alertConfiguration: alert)
+            try? await Task.sleep(nanoseconds: 3_200_000_000)
             await activity.end(content, dismissalPolicy: .immediate)
         }
         currentActivity = nil
@@ -166,8 +179,13 @@ enum LiveActivityManager {
             statusKind: "error"
         )
         let content = ActivityContent(state: state, staleDate: nil)
+        let alert = AlertConfiguration(
+            title: "识别未完成",
+            body: LocalizedStringResource(stringLiteral: message),
+            sound: .default
+        )
         Task {
-            await activity.update(content)
+            await activity.update(content, alertConfiguration: alert)
             try? await Task.sleep(nanoseconds: 3_000_000_000)
             await activity.end(content, dismissalPolicy: .immediate)
         }

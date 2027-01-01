@@ -496,14 +496,16 @@ enum BookkeepingCoordinator {
         if let suggestedAccount {
             SuggestedAccountStore.shared.add(suggestedAccount)
         }
-        NotificationManager.sendBillRecorded(
-            bill: bill,
-            sourceLabel: candidate.source.displayName,
-            learnedRuleName: learnedRuleName,
-            suggestedAccountName: suggestedAccount?.name,
-            needsAccountSelection: skipAccountPrompts ? false : (matchedAccount == nil)
-        )
-        _ = LiveActivityManager.finish(bill: bill, learnedRuleName: learnedRuleName)
+        let handledByLiveActivity = LiveActivityManager.finish(bill: bill, learnedRuleName: learnedRuleName)
+        if !handledByLiveActivity {
+            NotificationManager.sendBillRecorded(
+                bill: bill,
+                sourceLabel: candidate.source.displayName,
+                learnedRuleName: learnedRuleName,
+                suggestedAccountName: suggestedAccount?.name,
+                needsAccountSelection: skipAccountPrompts ? false : (matchedAccount == nil)
+            )
+        }
         return RecordingResult(bill: bill, deduplicated: false, usedAI: usedAI, learnedRuleName: learnedRuleName, suggestedAccount: suggestedAccount)
     }
 
