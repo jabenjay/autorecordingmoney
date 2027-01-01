@@ -1,3 +1,6 @@
+## v1.151（2027-01-01）
+- 修复：`BillEditorSheet.swift` 中 `.scrollDisabled(draggingSubName != nil)` 误放到 `AddSubcategorySheet` 导致的编译报错（`cannot find 'draggingSubName' in scope`），已移回 `BillEditorSheet` 主 `ScrollView`，拖动二级分类排序时正常锁定滚动。
+
 # 记账吧 更新日志
 
 ## v1.150（2027-01-01）

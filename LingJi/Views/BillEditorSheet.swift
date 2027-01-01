@@ -840,6 +840,7 @@ struct BillEditorSheet: View {
                 .padding(.top, 8)
                 .padding(.bottom, 40)
             }
+            .scrollDisabled(draggingSubName != nil)
             .liquidGlassFormBackground()
             .navigationTitle(existingBill == nil ? "记一笔" : "编辑账单")
             .navigationBarTitleDisplayMode(.inline)
@@ -1385,7 +1386,6 @@ private struct AddSubcategorySheet: View {
                 .padding(.horizontal)
                 .padding(.vertical, 12)
             }
-            .scrollDisabled(draggingSubName != nil)
             .background(LiquidAmbientBackground())
             .scrollContentBackground(.hidden)
             .navigationTitle(editingMeta == nil ? "添加二级分类" : "编辑二级分类")
