@@ -37,7 +37,7 @@ enum LiveActivityManager {
         )
     }
 
-    static func start(stage: String, sourceLabel: String, merchant: String = "正在识别账单…") {
+    static func start(stage: String, sourceLabel: String, merchant: String = "正在识别账单…", fromLiveActivityIntent: Bool = false) {
         var hasLiveActivity = false
         #if canImport(ActivityKit)
         if shouldUseDynamicIsland {
@@ -58,17 +58,23 @@ enum LiveActivityManager {
             if let existing = currentActivity {
                 Task { await existing.update(content) }
                 hasLiveActivity = true
-            } else if isForeground {
-                // iOS strictly blocks Activity.request while in background (e.g. Shortcuts Intent).
-                currentActivity = try? Activity.request(attributes: attrs, content: content, pushType: nil)
-                hasLiveActivity = (currentActivity != nil)
+            } else if isForeground || fromLiveActivityIntent {
+                // Foreground or LiveActivityIntent.perform() can start a Live Activity without opening the app.
+                do {
+                    currentActivity = try Activity.request(attributes: attrs, content: content, pushType: nil)
+                    hasLiveActivity = (currentActivity != nil)
+                } catch {
+                    print("[LiveActivity] Activity.request failed: \(error)")
+                    hasLiveActivity = false
+                }
             }
         }
         #endif
 
-        // Background fallback for iPhone 12 & Shortcuts runs: keep a real status notification
-        // in Notification Center updated in place until success/failure notification replaces it.
-        if !hasLiveActivity {
+        if hasLiveActivity {
+            NotificationManager.removeStatus(id: fallbackNotificationId)
+        } else {
+            // Fallback notification when Live Activities are disabled or Activity.request is refused.
             postOrUpdateFallbackNotification(stage: stage, merchant: merchant)
         }
     }

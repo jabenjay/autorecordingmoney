@@ -47,6 +47,7 @@ enum AIFallbackService {
         let messages: [Message]
         let temperature: Double
         let stream: Bool
+        let max_tokens: Int?
     }
 
     private struct ChatResponse: Decodable {
@@ -178,6 +179,7 @@ enum AIFallbackService {
         let messages: [Message]
         let temperature: Double
         let stream: Bool
+        let max_tokens: Int?
     }
 
     private static func makeFastBillPrompt(availableCategories: [String]) -> String {
@@ -216,7 +218,8 @@ enum AIFallbackService {
                 .init(role: "user", content: text)
             ],
             temperature: 0,
-            stream: false
+            stream: false,
+            max_tokens: 1024
         )
 
         var req = URLRequest(url: url, timeoutInterval: timeout)
@@ -325,6 +328,36 @@ enum AIFallbackService {
         return s
     }
 
+    /// Recovers complete key-value pairs from a JSON object truncated mid-stream (e.g. cut off at `"platform":"`).
+    private static func salvageTruncatedJSON(from raw: String) -> [String: Any]? {
+        guard let start = raw.firstIndex(of: "{") else { return nil }
+        let body = String(raw[raw.index(after: start)...])
+        var result: [String: Any] = [:]
+
+        // Match complete string fields: "key": "value"
+        if let strRe = try? NSRegularExpression(pattern: #""([A-Za-z_][A-Za-z0-9_]*)"\s*:\s*"((?:\.|[^"\])*)""#) {
+            let ns = body as NSString
+            for m in strRe.matches(in: body, range: NSRange(location: 0, length: ns.length)) {
+                let key = ns.substring(with: m.range(at: 1))
+                let rawVal = ns.substring(with: m.range(at: 2))
+                    .replacingOccurrences(of: #"\""#, with: "\"")
+                    .replacingOccurrences(of: #"\\"#, with: "\\")
+                result[key] = rawVal
+            }
+        }
+        // Match complete numeric fields: "key": 33.66
+        if let numRe = try? NSRegularExpression(pattern: #""([A-Za-z_][A-Za-z0-9_]*)"\s*:\s*(-?\d+(?:\.\d+)?)"#) {
+            let ns = body as NSString
+            for m in numRe.matches(in: body, range: NSRange(location: 0, length: ns.length)) {
+                let key = ns.substring(with: m.range(at: 1))
+                if result[key] == nil, let num = Double(ns.substring(with: m.range(at: 2))) {
+                    result[key] = num
+                }
+            }
+        }
+        return result.isEmpty ? nil : result
+    }
+
     private static func decodeFallbackResult(from data: Data, rawText: String, preferredSource: BillSource?, isVision: Bool) throws -> AIFallbackResult {
         guard let rootObj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             let snippet = String((String(data: data, encoding: .utf8) ?? "").prefix(120))
@@ -353,8 +386,15 @@ enum AIFallbackService {
         }
 
         let jsonStr = extractJSONObjectString(from: rawContent)
-        guard let jsonData = jsonStr.data(using: .utf8),
-              let dict = (try? JSONSerialization.jsonObject(with: jsonData)) as? [String: Any] else {
+        let dict: [String: Any]
+        if let jsonData = jsonStr.data(using: .utf8),
+           let parsed = (try? JSONSerialization.jsonObject(with: jsonData)) as? [String: Any] {
+            dict = parsed
+        } else if let salvaged = salvageTruncatedJSON(from: jsonStr),
+                  let salvagedAmount = extractFlexibleDouble(salvaged["amount"]),
+                  abs(salvagedAmount) > 0 {
+            dict = salvaged
+        } else {
             let snippet = String(rawContent.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
             throw AIFallbackError.badResponse("未能提取账单 JSON：\(snippet)")
         }
@@ -485,7 +525,8 @@ enum AIFallbackService {
                 ])
             ],
             temperature: 0.1,
-            stream: false
+            stream: false,
+            max_tokens: 1024
         )
 
         var req = URLRequest(url: url)
@@ -527,7 +568,8 @@ enum AIFallbackService {
                 .init(role: "user", content: text)
             ],
             temperature: 0.1,
-            stream: false
+            stream: false,
+            max_tokens: 1024
         )
 
         var req = URLRequest(url: url)

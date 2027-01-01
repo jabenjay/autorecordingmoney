@@ -1,3 +1,10 @@
+## v1.153（2027-01-01）
+- 修复：AI 返回 JSON 被截断（如 `"platform":"` 处中断）导致整笔账单报「未能提取账单 JSON」失败的问题。为文本/快速/识图请求显式增加 `max_tokens: 1024`，并在 `decodeFallbackResult` 中新增截断 JSON 容错提取（仅在已完整解析出有效 `amount` 时挽救已输出的字段）。
+
+## v1.152（2027-01-01）
+- 修复：快捷指令后台触发记账时无法启动灵动岛/实时活动的问题。将 `ParseBillImageIntent` 与 `ParseBillTextIntent` 升级为 `LiveActivityIntent`，并在 `perform()` 内同步调用 `LiveActivityManager.start(..., fromLiveActivityIntent: true)`，启动成功后不再发送重复的「识别中」通知；失败或未授权时仍保留通知回退。
+- 清理：移除 `BookkeepingCoordinator.swift` 中多余的 `await LiveActivityManager.start(...)` 编译警告。
+
 ## v1.151（2027-01-01）
 - 修复：`BillEditorSheet.swift` 中 `.scrollDisabled(draggingSubName != nil)` 误放到 `AddSubcategorySheet` 导致的编译报错（`cannot find 'draggingSubName' in scope`），已移回 `BillEditorSheet` 主 `ScrollView`，拖动二级分类排序时正常锁定滚动。
 

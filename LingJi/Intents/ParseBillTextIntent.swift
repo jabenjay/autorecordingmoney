@@ -21,7 +21,7 @@ enum IntentBillSource: String, AppEnum {
     }
 }
 
-struct ParseBillTextIntent: AppIntent {
+struct ParseBillTextIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "解析账单文本记账"
     static var description = IntentDescription("接收银行短信、通知或 OCR 纯文本后立即返回，后台优先匹配正则规则（未命中自动调用 AI 识别），通过系统通知告知结果。")
     static var openAppWhenRun: Bool = false
@@ -36,6 +36,7 @@ struct ParseBillTextIntent: AppIntent {
     func perform() async throws -> some IntentResult {
         let rawText = text
         let preferredSource = source.toBillSource
+        LiveActivityManager.start(stage: "识别中", sourceLabel: preferredSource.displayName, merchant: "正在识别账单…", fromLiveActivityIntent: true)
         let bgTask = UIApplication.shared.beginBackgroundTask(withName: "LingJiParseText")
 
         Task { @MainActor in

@@ -22,7 +22,7 @@ enum PendingBGImageStore {
     }
 }
 
-struct ParseBillImageIntent: AppIntent {
+struct ParseBillImageIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "截图记账"
     static var description = IntentDescription("接收快捷指令截屏后的 Base64 编码后立即返回，后台完成 Vision OCR 与 AI 识别，通过系统通知告知记账结果。")
     static var openAppWhenRun: Bool = false
@@ -34,6 +34,7 @@ struct ParseBillImageIntent: AppIntent {
     func perform() async throws -> some IntentResult {
         let payload = base64Image
         PendingBGImageStore.save(payload)
+        LiveActivityManager.start(stage: "识别中", sourceLabel: "账单", merchant: "正在识别账单…", fromLiveActivityIntent: true)
         let statusId = "lingji_img_\(UUID().uuidString)"
         var bgTask: UIBackgroundTaskIdentifier = .invalid
         var didExpire = false
