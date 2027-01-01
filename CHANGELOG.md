@@ -1,3 +1,6 @@
+## v1.168（2027-01-02）
+- 修复：灵动岛只显示紧凑小胶囊、不再展开黑色大卡片的问题。修复 `BookkeepingCoordinator` 紧随 Intent 调用 `start()` 时发送无 `alertConfiguration` 的覆盖更新导致展开指令被取消的竞态，并在 `Activity.request` 后等待 `120ms` 再触发 `alertConfiguration`；同时移除 `startAnimTicks` 中引用缺失音频文件的 `lingji_silent.caf`。
+
 ## v1.167（2027-01-01）
 - 重构：「分类与预算」右上角「+ 新增」全面升级为与二级分类体系打通的创建页：顶部新增「所属大类」选择器（底部附带「+ 添加大类」，支持完整 241 图标与 20 色创建并自动选中），下方填写二级分类名称、颜色与图标。
 - 新增：`CategoryMeta` 支持持久化自定义一级大类（`addPrimary` / `deleteCustomPrimary`），新增的大类和二级分类会立即同步出现在分类列表、记账编辑页及 AI 识别候选列表中。

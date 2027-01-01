@@ -53,17 +53,7 @@ enum LiveActivityManager {
                 next.animStep = step
                 step += 1
                 let c = ActivityContent(state: next, staleDate: nil)
-                // Re-assert silent alertConfiguration every ~3.6s so iOS keeps the black expanded card visible until done.
-                if step % 4 == 0 {
-                    let keepAlert = AlertConfiguration(
-                        title: LocalizedStringResource(stringLiteral: "记账吧 · \(next.stage)"),
-                        body: LocalizedStringResource(stringLiteral: next.merchant.isEmpty ? "正在识别账单…" : next.merchant),
-                        sound: .named("lingji_silent.caf")
-                    )
-                    await activity.update(c, alertConfiguration: keepAlert)
-                } else {
-                    await activity.update(c)
-                }
+                await activity.update(c)
             }
         }
     }
@@ -92,8 +82,8 @@ enum LiveActivityManager {
             )
             let attrs = BookkeepingActivityAttributes(startedAt: Date())
             let content = ActivityContent(state: state, staleDate: nil)
-            if let existing = currentActivity {
-                Task { await existing.update(content) }
+            if let _ = currentActivity {
+                // Already active & expanding — do not send a plain update that races/cancels alertConfiguration.
                 hasLiveActivity = true
             } else if isForeground || fromLiveActivityIntent {
                 // Foreground or LiveActivityIntent.perform() can start a Live Activity without opening the app.
@@ -101,13 +91,18 @@ enum LiveActivityManager {
                     let activity = try Activity.request(attributes: attrs, content: content, pushType: nil)
                     currentActivity = activity
                     hasLiveActivity = true
-                    // Trigger alertConfiguration immediately so iOS expands the dark Dynamic Island banner.
+                    // Give liveactivitiesd ~120ms to register the new activity before sending alertConfiguration
+                    // so iOS reliably expands the dark Dynamic Island banner on iPhone 17 Pro / iOS 26.
                     let alert = AlertConfiguration(
                         title: LocalizedStringResource(stringLiteral: "记账吧 · \(stage)"),
                         body: LocalizedStringResource(stringLiteral: merchant.isEmpty ? "正在识别账单…" : merchant),
                         sound: .default
                     )
-                    Task { await activity.update(content, alertConfiguration: alert) }
+                    Task {
+                        try? await Task.sleep(nanoseconds: 120_000_000)
+                        guard currentActivity?.id == activity.id else { return }
+                        await activity.update(content, alertConfiguration: alert)
+                    }
                     startAnimTicks(for: activity, baseState: state)
                 } catch {
                     print("[LiveActivity] Activity.request failed: \(error)")
