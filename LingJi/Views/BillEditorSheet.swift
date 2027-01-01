@@ -44,6 +44,7 @@ struct BillEditorSheet: View {
     @State private var expandedPrimaryName: String? = nil
     @State private var isEditingSubcategories: Bool = false
     @State private var showAddSubcategorySheet: Bool = false
+    @State private var editingSubcategoryMeta: CategoryMeta? = nil
     @State private var activePrimaryForAdd: String = ""
     @State private var activePrimaryColorForAdd: String = "#3B82F6"
     @State private var categoriesRevision: Int = 0
@@ -317,7 +318,7 @@ struct BillEditorSheet: View {
                                                     .foregroundStyle(.secondary)
                                                 Spacer()
                                                 if isEditingSubcategories {
-                                                    Text("点左上角 − 删除")
+                                                    Text("点图标编辑 · 点 − 删除")
                                                         .font(.system(size: 10))
                                                         .foregroundStyle(.secondary)
                                                 }
@@ -345,7 +346,13 @@ struct BillEditorSheet: View {
                                                         )
                                                         .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
                                                         .onTapGesture {
-                                                            if !isEditingSubcategories {
+                                                            if isEditingSubcategories {
+                                                                // Tap icon body in edit mode -> edit name, icon, color
+                                                                activePrimaryForAdd = activeRowGroup.primary.name
+                                                                activePrimaryColorForAdd = child.colorHex
+                                                                editingSubcategoryMeta = child
+                                                                showAddSubcategorySheet = true
+                                                            } else {
                                                                 withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                                                                     category = child.name
                                                                 }
@@ -390,6 +397,7 @@ struct BillEditorSheet: View {
                                                     Button {
                                                         activePrimaryForAdd = activeRowGroup.primary.name
                                                         activePrimaryColorForAdd = activeRowGroup.primary.colorHex
+                                                        editingSubcategoryMeta = nil
                                                         showAddSubcategorySheet = true
                                                     } label: {
                                                         VStack(spacing: 3) {
@@ -864,17 +872,34 @@ struct BillEditorSheet: View {
                 AddSubcategorySheet(
                     primaryName: activePrimaryForAdd,
                     defaultColorHex: activePrimaryColorForAdd,
-                    direction: direction
+                    direction: direction,
+                    editingMeta: editingSubcategoryMeta
                 ) { newName, chosenSymbol, chosenColor in
-                    CategoryMeta.addSubcategory(
-                        name: newName,
-                        to: activePrimaryForAdd,
-                        direction: direction,
-                        sfSymbol: chosenSymbol,
-                        colorHex: chosenColor
-                    )
+                    if let editing = editingSubcategoryMeta {
+                        let wasSelected = (category == editing.name)
+                        CategoryMeta.updateSubcategory(
+                            oldName: editing.name,
+                            newName: newName,
+                            in: activePrimaryForAdd,
+                            direction: direction,
+                            sfSymbol: chosenSymbol,
+                            colorHex: chosenColor
+                        )
+                        if wasSelected {
+                            category = newName
+                        }
+                    } else {
+                        CategoryMeta.addSubcategory(
+                            name: newName,
+                            to: activePrimaryForAdd,
+                            direction: direction,
+                            sfSymbol: chosenSymbol,
+                            colorHex: chosenColor
+                        )
+                        category = newName
+                    }
                     categoriesRevision += 1
-                    category = newName
+                    editingSubcategoryMeta = nil
                 }
             }
         }
@@ -1079,6 +1104,7 @@ private struct AddSubcategorySheet: View {
     let primaryName: String
     let defaultColorHex: String
     let direction: BillDirection
+    var editingMeta: CategoryMeta? = nil
     let onSave: (String, String, String) -> Void
 
     @State private var name: String = ""
@@ -1248,7 +1274,7 @@ private struct AddSubcategorySheet: View {
             }
             .background(LiquidAmbientBackground())
             .scrollContentBackground(.hidden)
-            .navigationTitle("添加二级分类")
+            .navigationTitle(editingMeta == nil ? "添加二级分类" : "编辑二级分类")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -1266,9 +1292,15 @@ private struct AddSubcategorySheet: View {
                 }
             }
             .onAppear {
-                selectedColorHex = defaultColorHex
-                if let firstSym = CategoryMeta.groups(for: direction).first(where: { $0.primary.name == primaryName })?.primary.sfSymbol {
-                    selectedSymbol = firstSym
+                if let editing = editingMeta {
+                    name = editing.name
+                    selectedSymbol = editing.sfSymbol
+                    selectedColorHex = editing.colorHex
+                } else {
+                    selectedColorHex = defaultColorHex
+                    if let firstSym = CategoryMeta.groups(for: direction).first(where: { $0.primary.name == primaryName })?.primary.sfSymbol {
+                        selectedSymbol = firstSym
+                    }
                 }
             }
         }

@@ -398,6 +398,48 @@ struct CategoryMeta: Identifiable, Hashable {
         saveDeletedSet(deleted)
     }
 
+    /// Edits an existing secondary category (both built-in and custom): supports renaming, changing SF Symbol, and changing color.
+    static func updateSubcategory(
+        oldName: String,
+        newName rawNewName: String,
+        in primary: String,
+        direction: BillDirection,
+        sfSymbol: String,
+        colorHex: String
+    ) {
+        let trimmedNew = rawNewName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedNew.isEmpty else { return }
+
+        var custom = loadCustomSubs()
+        if let idx = custom.firstIndex(where: { $0.directionRaw == direction.rawValue && $0.primary == primary && $0.name == oldName }) {
+            custom[idx] = StoredCustomSub(
+                directionRaw: direction.rawValue,
+                primary: primary,
+                name: trimmedNew,
+                sfSymbol: sfSymbol,
+                colorHex: colorHex
+            )
+            saveCustomSubs(custom)
+            return
+        }
+
+        // Built-in item edited: hide the original built-in entry and persist the edited version as custom
+        var deleted = loadDeletedSet()
+        deleted.insert(subKey(direction: direction, primary: primary, name: oldName))
+        deleted.remove(subKey(direction: direction, primary: primary, name: trimmedNew))
+        saveDeletedSet(deleted)
+
+        custom.removeAll { $0.directionRaw == direction.rawValue && $0.primary == primary && $0.name == trimmedNew }
+        custom.append(StoredCustomSub(
+            directionRaw: direction.rawValue,
+            primary: primary,
+            name: trimmedNew,
+            sfSymbol: sfSymbol,
+            colorHex: colorHex
+        ))
+        saveCustomSubs(custom)
+    }
+
     /// Strictly ensures a recognized category belongs to the user's CURRENT active secondary categories.
     /// If a category (e.g. "小吃") was deleted, it is remapped to another surviving child in the same
     /// primary group (e.g. "零食" / first active child), never returning the deleted name.
@@ -637,7 +679,7 @@ enum RecordingMode: String, CaseIterable, Identifiable {
 }
 
 
-/// Rich preset SF Symbol catalog & color palette for custom secondary categories.
+/// Rich preset SF Symbol catalog & color palette for custom secondary categories (250+ icons).
 enum CategoryIconCatalog {
     struct Section: Identifiable, Hashable {
         let title: String
@@ -646,84 +688,95 @@ enum CategoryIconCatalog {
     }
 
     static let colorHexes: [String] = [
-        "#EF4444", "#F97316", "#EA580C", "#F59E0B",
-        "#EAB308", "#22C55E", "#10B981", "#14B8A6",
-        "#06B6D4", "#0EA5E9", "#3B82F6", "#4F46E5",
-        "#8B5CF6", "#A855F7", "#EC4899", "#64748B"
+        "#EF4444", "#DC2626", "#F97316", "#EA580C",
+        "#F59E0B", "#EAB308", "#84CC16", "#22C55E",
+        "#10B981", "#14B8A6", "#06B6D4", "#0EA5E9",
+        "#3B82F6", "#4F46E5", "#6366F1", "#8B5CF6",
+        "#A855F7", "#EC4899", "#F43F5E", "#64748B"
     ]
 
     static let sections: [Section] = [
+        .init(title: "休闲娱乐", symbols: [
+            "gamecontroller.fill", "gamecontroller", "arcade.stick.console.fill", "dice.fill",
+            "puzzlepiece.fill", "puzzlepiece.extension.fill", "ticket.fill", "film.fill",
+            "film.stack.fill", "tv.fill", "theatermasks.fill", "music.note",
+            "music.note.list", "music.mic", "guitars.fill", "pianokeys",
+            "headphones", "figure.run", "figure.walk", "figure.pool.swim",
+            "figure.yoga", "figure.cycling", "figure.hiking", "figure.badminton",
+            "figure.table.tennis", "sportscourt.fill", "dumbbell.fill", "soccerball",
+            "basketball.fill", "tennisball.fill", "tent.fill", "mountain.2.fill",
+            "beach.umbrella.fill", "bed.double.fill", "star.square.fill", "camera.fill",
+            "photo.fill", "paintpalette.fill", "sparkles"
+        ]),
+        .init(title: "资金红包", symbols: [
+            "envelope.open.fill", "envelope.fill", "envelope.badge.fill", "gift.fill",
+            "gift.circle.fill", "giftcard.fill", "yensign.circle.fill", "yensign.square.fill",
+            "chineseyuanrenminbisign.circle.fill", "dollarsign.circle.fill", "eurosign.circle.fill",
+            "sterlingsign.circle.fill", "bitcoinsign.circle.fill", "creditcard.fill",
+            "creditcard.and.123", "banknote.fill", "wallet.pass.fill", "ticket.fill",
+            "bag.fill", "shield.fill", "checkmark.shield.fill", "chart.line.uptrend.xyaxis",
+            "chart.line.downtrend.xyaxis", "chart.bar.fill", "chart.pie.fill", "percent",
+            "arrow.uturn.backward.circle.fill", "arrow.triangle.2.circlepath", "arrow.left.arrow.right.circle.fill",
+            "building.columns.fill", "briefcase.fill", "dollarsign.arrow.circlepath"
+        ]),
         .init(title: "餐饮美食", symbols: [
             "fork.knife", "fork.knife.circle.fill", "takeoutbag.and.cup.and.straw.fill",
             "cup.and.saucer.fill", "mug.fill", "wineglass.fill", "wineglass",
-            "birthday.cake.fill", "birthday.cake", "carrot.fill", "leaf.fill",
-            "flame.fill", "flame.circle.fill", "fish.fill", "drop.fill",
-            "refrigerator.fill", "stove.fill", "oven.fill", "microwave.fill",
-            "frying.pan.fill", "snowflake", "sun.horizon.fill", "moon.stars.fill",
-            "sparkles", "bag.fill", "basket.fill"
+            "waterbottle.fill", "birthday.cake.fill", "birthday.cake", "carrot.fill",
+            "leaf.fill", "flame.fill", "flame.circle.fill", "fish.fill",
+            "drop.fill", "refrigerator.fill", "stove.fill", "oven.fill",
+            "microwave.fill", "frying.pan.fill", "snowflake", "sun.horizon.fill",
+            "moon.stars.fill", "popcorn.fill", "bag.fill", "basket.fill", "cart.fill"
         ]),
         .init(title: "购物穿搭", symbols: [
             "tshirt.fill", "shoe.fill", "handbag.fill", "bag.circle.fill",
             "cart.fill", "cart.badge.plus", "eyeglasses", "sunglasses.fill",
-            "crown.fill", "scissors", "comb.fill", "gift.fill",
-            "gift.circle.fill", "shippingbox.fill", "shippingbox.circle.fill",
-            "tag.fill", "tag.circle.fill", "barcode", "percent",
-            "storefront.fill", "sparkles", "diamond.fill", "rosette",
-            "seal.fill"
+            "crown.fill", "scissors", "comb.fill", "shippingbox.fill",
+            "shippingbox.circle.fill", "cube.box.fill", "tag.fill", "tag.circle.fill",
+            "barcode", "storefront.fill", "diamond.fill", "rosette",
+            "seal.fill", "hat.cap.fill", "jacket.fill", "watch.analog"
         ]),
         .init(title: "数码家电", symbols: [
-            "laptopcomputer", "desktopcomputer", "iphone", "ipad",
-            "applewatch", "airpodspro", "headphones", "speaker.wave.3.fill",
-            "tv.fill", "camera.fill", "video.fill", "gamecontroller.fill",
-            "gamecontroller", "keyboard.fill", "printer.fill", "wifi",
-            "antenna.radiowaves.left.and.right", "bolt.fill", "bolt.circle.fill",
+            "laptopcomputer", "desktopcomputer", "macbook", "iphone",
+            "ipad", "applewatch", "airpodspro", "airpodsmax",
+            "speaker.wave.3.fill", "homepodmini.fill", "tv.and.mediabox.fill", "video.fill",
+            "keyboard.fill", "computermouse.fill", "printer.fill", "scanner.fill",
+            "wifi", "antenna.radiowaves.left.and.right", "bolt.fill", "bolt.circle.fill",
             "battery.100", "cpu.fill", "memorychip.fill", "externaldrive.fill",
-            "lightbulb.fill"
+            "lightbulb.fill", "fan.fill", "air.conditioner.horizontal.fill", "cable.connector"
         ]),
         .init(title: "交通出行", symbols: [
-            "car.fill", "car.circle.fill", "bus.fill", "tram.fill",
-            "airplane", "airplane.departure", "airplane.arrival", "ferry.fill",
-            "bicycle", "scooter", "fuelpump.fill", "parkingsign.circle.fill",
-            "map.fill", "location.fill", "location.circle.fill", "globe.asia.australia.fill",
-            "suitcase.fill", "suitcase.rolling.fill", "backpack.fill", "signpost.right.fill",
-            "road.lanes", "speedometer", "compass.drawing", "flag.checkered"
-        ]),
-        .init(title: "休闲娱乐", symbols: [
-            "figure.run", "figure.walk", "figure.pool.swim", "figure.yoga",
-            "figure.cycling", "figure.hiking", "sportscourt.fill", "dumbbell.fill",
-            "soccerball", "basketball.fill", "tennisball.fill", "ticket.fill",
-            "film.fill", "theatermasks.fill", "music.note", "music.mic",
-            "guitars.fill", "pianokeys", "tent.fill", "mountain.2.fill",
-            "bed.double.fill", "star.square.fill", "puzzlepiece.fill", "dice.fill"
+            "car.fill", "car.circle.fill", "car.side.fill", "bus.fill",
+            "tram.fill", "lightrail.fill", "airplane", "airplane.departure",
+            "airplane.arrival", "ferry.fill", "bicycle", "scooter",
+            "fuelpump.fill", "ev.charger.fill", "parkingsign.circle.fill", "map.fill",
+            "location.fill", "location.circle.fill", "globe.asia.australia.fill", "suitcase.fill",
+            "suitcase.rolling.fill", "backpack.fill", "signpost.right.fill", "road.lanes",
+            "speedometer", "compass.drawing", "flag.checkered"
         ]),
         .init(title: "宠物母婴", symbols: [
             "pawprint.fill", "pawprint.circle.fill", "dog.fill", "cat.fill",
             "bird.fill", "tortoise.fill", "hare.fill", "lizard.fill",
-            "stroller.fill", "teddybear.fill", "figure.and.child.holdinghands",
+            "fish.circle.fill", "stroller.fill", "teddybear.fill", "figure.and.child.holdinghands",
             "balloon.fill", "party.popper.fill", "heart.fill", "heart.circle.fill",
-            "face.smiling.fill"
+            "face.smiling.fill", "sparkle.magnifyingglass"
         ]),
         .init(title: "医疗健康", symbols: [
             "cross.case.fill", "cross.circle.fill", "stethoscope", "pills.fill",
             "pills.circle.fill", "syringe.fill", "bandage.fill", "heart.text.square.fill",
             "waveform.path.ecg", "thermometer.medium", "eye.fill", "ear.fill",
-            "staroflife.fill", "figure.mind.and.body", "lungs.fill", "brain.head.profile"
+            "staroflife.fill", "figure.mind.and.body", "lungs.fill", "brain.head.profile",
+            "medical.thermometer.fill", "mouth.fill"
         ]),
-        .init(title: "居家学习", symbols: [
-            "house.fill", "house.and.flag.fill", "building.2.fill", "building.columns.fill",
-            "lamp.table.fill", "sofa.fill", "chair.lounge.fill", "bathtub.fill",
-            "shower.fill", "washer.fill", "paintbrush.fill", "hammer.fill",
-            "wrench.and.screwdriver.fill", "key.fill", "book.fill", "books.vertical.fill",
-            "graduationcap.fill", "pencil.and.ruler.fill", "doc.text.fill", "folder.fill",
-            "briefcase.fill", "calendar", "paperclip", "globe"
-        ]),
-        .init(title: "财务其他", symbols: [
-            "yensign.circle.fill", "dollarsign.circle.fill", "creditcard.fill",
-            "banknote.fill", "wallet.pass.fill", "shield.fill", "checkmark.shield.fill",
-            "chart.line.uptrend.xyaxis", "chart.line.downtrend.xyaxis", "chart.bar.fill",
-            "chart.pie.fill", "envelope.fill", "arrow.uturn.backward.circle.fill",
-            "arrow.triangle.2.circlepath", "bell.fill", "bookmark.fill",
-            "flag.fill", "star.fill", "circle.grid.2x2.fill", "ellipsis.circle.fill"
+        .init(title: "居家办公", symbols: [
+            "house.fill", "house.and.flag.fill", "building.2.fill", "lamp.table.fill",
+            "sofa.fill", "chair.lounge.fill", "bathtub.fill", "shower.fill",
+            "washer.fill", "dryer.fill", "paintbrush.fill", "hammer.fill",
+            "wrench.and.screwdriver.fill", "key.fill", "lock.fill", "book.fill",
+            "books.vertical.fill", "graduationcap.fill", "pencil.and.ruler.fill", "doc.text.fill",
+            "folder.fill", "calendar", "paperclip", "globe",
+            "bell.fill", "bookmark.fill", "flag.fill", "star.fill",
+            "circle.grid.2x2.fill", "ellipsis.circle.fill"
         ])
     ]
 

@@ -14,6 +14,8 @@ struct ParsedBillCandidate {
     let matchedRuleName: String
     let rawText: String
     var note: String = ""
+    var voucherExpiry: String = ""
+    var voucherCode: String = ""
 }
 
 enum RuleEngine {

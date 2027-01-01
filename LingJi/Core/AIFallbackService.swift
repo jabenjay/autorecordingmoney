@@ -192,6 +192,8 @@ enum AIFallbackService {
         - cardTail: string（仅银行卡末4位，无则 ""，禁填手机号掩码）
         - platform: string（如 淘宝闪购/美团/微信支付/支付宝/招商银行）
         - orderNo: string（订单号，无则 ""）
+        - voucherExpiry: string（若为团购券/代金券/次卡/核销券/兑换券且页面有到期日/有效期至/截止时间，填 YYYY-MM-DD；否则填 ""）
+        - voucherCode: string（券码/核销码，无则 ""）
         """
     }
 
@@ -250,6 +252,8 @@ enum AIFallbackService {
         - cardTail: string（仅限银行卡/信用卡末 4 位数字，如「尾号1873」「信用卡8025」；没有明确支付卡号时必须返回空字符串 ""。严禁把手机号掩码后 4 位如 187****6981、订单号后 4 位、年份或门牌号当成 cardTail）
         - platform: string（如 淘宝闪购 / 淘宝 / 天猫 / 招商银行 / 微信支付 / 支付宝 / 美团 / 抖音）
         - orderNo: string（交易单号或订单编号，没有则空字符串）
+        - voucherExpiry: string（若为团购券/代金券/次卡/兑换券/核销券且页面有有效期/到期日，填 YYYY-MM-DD；否则 ""）
+        - voucherCode: string（券码/核销码，无则 ""）
         - balanceAfter: number 或 null（文本明确给出交易后余额时填写）
         - suggestedRule: 对象或 null（务必尽力生成完整多字段规则），包含：
           - name: string（简短清晰的规则名，如 "淘宝闪购订单页" 或 "招行消费短信"）
@@ -378,7 +382,9 @@ enum AIFallbackService {
             source: .ai,
             matchedRuleName: "\(tag) (\(AISettings.model))",
             rawText: rawText,
-            note: extractFlexibleString(dict["note"]) ?? ""
+            note: extractFlexibleString(dict["note"]) ?? "",
+            voucherExpiry: extractFlexibleString(dict["voucherExpiry"]) ?? "",
+            voucherCode: extractFlexibleString(dict["voucherCode"]) ?? ""
         )
 
         var suggested: SuggestedRegexRule? = nil

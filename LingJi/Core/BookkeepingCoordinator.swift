@@ -411,9 +411,31 @@ enum BookkeepingCoordinator {
             : (!orderMeta.orderNo.isEmpty
                 ? orderMeta.orderNo
                 : (!orderMeta.merchantOrderNo.isEmpty ? orderMeta.merchantOrderNo : orderMeta.tradeNo))
-        let voucherInfo = candidate.direction == .expense
-            ? BillDetailEnricher.bestVoucherExpiry(from: candidate.rawText, purchaseDate: parsedDate)
-            : (date: nil, validityDays: nil)
+        let voucherInfo: (date: Date?, validityDays: Int?) = {
+            guard candidate.direction == .expense else { return (nil, nil) }
+            let local = BillDetailEnricher.bestVoucherExpiry(from: candidate.rawText, purchaseDate: parsedDate)
+            if local.date != nil { return local }
+            // Fallback to AI-extracted YYYY-MM-DD expiry when OCR layout fooled the local regex
+            let aiExp = candidate.voucherExpiry.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !aiExp.isEmpty {
+                let norm = aiExp.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ".", with: "-")
+                let parts = norm.prefix(10).split(separator: "-").compactMap { Int($0) }
+                if parts.count == 3, (2020...2045).contains(parts[0]), (1...12).contains(parts[1]), (1...31).contains(parts[2]) {
+                    var c = DateComponents()
+                    c.year = parts[0]; c.month = parts[1]; c.day = parts[2]
+                    c.hour = 23; c.minute = 59; c.second = 59
+                    if let d = Calendar.current.date(from: c) {
+                        let days = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: parsedDate), to: Calendar.current.startOfDay(for: d)).day
+                        return (d, days.flatMap { $0 > 0 ? $0 : nil })
+                    }
+                }
+            }
+            return (nil, nil)
+        }()
+        let finalVoucherCode = !orderMeta.voucherCode.isEmpty
+            ? orderMeta.voucherCode
+            : candidate.voucherCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isDetectedVoucher = (voucherInfo.date != nil) || (!finalVoucherCode.isEmpty && candidate.direction == .expense)
 
         let detectedCurrency = ExchangeRateService.detectCurrency(in: candidate.rawText)
         let resolvedRate = ExchangeRateService.shared.rateToCNY(for: detectedCurrency)
@@ -442,10 +464,10 @@ enum BookkeepingCoordinator {
             isSettlementManual: false,
             voucherExpiryDate: voucherInfo.date,
             voucherValidityDays: voucherInfo.validityDays,
-            voucherStatusRaw: voucherInfo.date != nil ? "unused" : "",
+            voucherStatusRaw: isDetectedVoucher ? "unused" : "",
             tradeNo: orderMeta.tradeNo,
             merchantOrderNo: orderMeta.merchantOrderNo,
-            voucherCode: orderMeta.voucherCode,
+            voucherCode: finalVoucherCode,
             goodsName: orderMeta.goodsName,
             fullMerchantName: orderMeta.fullMerchantName
         )
@@ -1354,7 +1376,7 @@ enum BillDetailEnricher {
         let expiryKeywords = [
             "有效期至", "到期时间", "到期日期", "使用截止", "截止日期", "最晚使用",
             "过期时间", "过期日期", "有效期到", "有效至", "可用至", "有效期",
-            "到期", "过期", "失效", "截止", "前有效", "前使用", "前核销", "前兑换", "前消费"
+            "到期", "过期", "失效", "截止", "前有效", "前使用", "前核销", "前兑换", "前消费", "可用时间", "使用时间", "有效日期", "券有效期", "待使用"
         ]
 
         let fullDatePat = #"(20\d{2})(?:年|[-/.])(\d{1,2})(?:月|[-/.])(\d{1,2})日?"#
