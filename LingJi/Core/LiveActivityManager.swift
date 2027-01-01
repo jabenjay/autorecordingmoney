@@ -13,6 +13,9 @@ enum LiveActivityManager {
     private static var animTickTask: Task<Void, Never>?
     #endif
 
+    /// Human-readable diagnostic string from the latest start / preview attempt.
+    static var lastDiagnostic: String = ""
+
     /// Checks whether Live Activities are enabled in system settings.
     /// (Works on both Dynamic Island iPhones and notched iPhones like iPhone 12 via Lock Screen Live Activities.)
     static var shouldUseDynamicIsland: Bool {
@@ -67,7 +70,8 @@ enum LiveActivityManager {
     static func start(stage: String, sourceLabel: String, merchant: String = "正在识别账单…", fromLiveActivityIntent: Bool = false) {
         var hasLiveActivity = false
         #if canImport(ActivityKit)
-        if shouldUseDynamicIsland {
+        let enabled = shouldUseDynamicIsland
+        if enabled {
             let state = BookkeepingActivityAttributes.ContentState(
                 stage: stage,
                 merchant: merchant,
@@ -82,15 +86,17 @@ enum LiveActivityManager {
             )
             let attrs = BookkeepingActivityAttributes(startedAt: Date())
             let content = ActivityContent(state: state, staleDate: nil)
-            if let _ = currentActivity {
-                // Already active & expanding — do not send a plain update that races/cancels alertConfiguration.
+            if let existing = currentActivity {
                 hasLiveActivity = true
+                lastDiagnostic = "已有活动 \(String(existing.id.prefix(6))) · \(existing.activityState)"
             } else if isForeground || fromLiveActivityIntent {
                 // Foreground or LiveActivityIntent.perform() can start a Live Activity without opening the app.
                 do {
                     let activity = try Activity.request(attributes: attrs, content: content, pushType: nil)
                     currentActivity = activity
                     hasLiveActivity = true
+                    let count = Activity<BookkeepingActivityAttributes>.activities.count
+                    lastDiagnostic = "已请求 \(String(activity.id.prefix(6))) · 状态:\(activity.activityState) · 总数:\(count)"
                     let alert = AlertConfiguration(
                         title: LocalizedStringResource(stringLiteral: "记账吧 · \(stage)"),
                         body: LocalizedStringResource(stringLiteral: merchant.isEmpty ? "正在识别账单…" : merchant),
@@ -100,10 +106,17 @@ enum LiveActivityManager {
                     startAnimTicks(for: activity, baseState: state)
                 } catch {
                     print("[LiveActivity] Activity.request failed: \(error)")
+                    lastDiagnostic = "启动失败: \(error.localizedDescription)"
                     hasLiveActivity = false
                 }
+            } else {
+                lastDiagnostic = "后台非 Intent 无法启动"
             }
+        } else {
+            lastDiagnostic = "系统「实时活动」未开启"
         }
+        #else
+        lastDiagnostic = "不支持 ActivityKit"
         #endif
 
         if hasLiveActivity {
@@ -221,13 +234,28 @@ enum LiveActivityManager {
     }
 
     /// Foreground 1-tap test for verifying Dynamic Island expansion & result card on device.
-    static func runDemoPreview() {
-        start(stage: "识别中", sourceLabel: "测试", merchant: "正在识别账单…", fromLiveActivityIntent: true)
+    /// Cleans up stale activities before requesting a new one and reports live diagnostics via callback.
+    static func runDemoPreview(onStatus: ((String) -> Void)? = nil) {
         Task { @MainActor in
+            stopAnimTicks()
+            #if canImport(ActivityKit)
+            let stale = Activity<BookkeepingActivityAttributes>.activities
+            for old in stale {
+                await old.end(nil, dismissalPolicy: .immediate)
+            }
+            currentActivity = nil
+            #endif
+
+            start(stage: "识别中", sourceLabel: "测试", merchant: "正在识别账单…", fromLiveActivityIntent: true)
+            onStatus?(lastDiagnostic)
+
             try? await Task.sleep(nanoseconds: 2_600_000_000)
             stopAnimTicks()
             #if canImport(ActivityKit)
-            guard let activity = currentActivity else { return }
+            guard let activity = currentActivity else {
+                onStatus?(lastDiagnostic.isEmpty ? "测试中断：活动已消失" : lastDiagnostic)
+                return
+            }
             let state = BookkeepingActivityAttributes.ContentState(
                 stage: "已记录",
                 merchant: "测试账单预览",
@@ -247,6 +275,8 @@ enum LiveActivityManager {
                 sound: .default
             )
             await activity.update(content, alertConfiguration: alert)
+            lastDiagnostic = "已切换结果卡 · 状态:\(activity.activityState)"
+            onStatus?(lastDiagnostic)
             await activity.end(content, dismissalPolicy: .after(Date().addingTimeInterval(4.0)))
             currentActivity = nil
             #endif

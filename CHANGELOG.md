@@ -1,3 +1,7 @@
+## v1.172（2027-01-02）
+- 修复：彻底回退 v1.163/v1.164 中给实时 `Text(..., style: .timer)` 添加的 `.fixedSize(horizontal: true, vertical: false)` 与 `HStack + Spacer` 包装（这会导致 WidgetKit 布局/归档异常，使系统仅触发震动而灵动岛完全空白）；改为安全的 `.frame(maxWidth: .infinity, alignment: .trailing)` 与固定紧凑宽度 `.frame(width: 34, alignment: .trailing)`，同时保留展开态右上角计时器对齐与收起态紧贴灵动岛的效果。
+- 诊断：「测试灵动岛效果」按钮新增实时状态回显（权限、活跃实例数、活动状态与错误详情），并在预览启动前先清理残留旧活动。
+
 ## v1.171（2027-01-02）
 - 修复：移除 `LiveActivityManager.start()` 创建新活动前的异步旧活动清理，避免并发干扰新活动展开。
 - 新增：设置页「自动化状态」新增「测试灵动岛效果」一键预览按钮（2.6 秒展开识别中 → 切换结果卡片并停留 4 秒自动收起），方便直接区分是扩展签名/权限问题还是快捷指令横幅遮挡。

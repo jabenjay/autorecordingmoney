@@ -42,6 +42,7 @@ struct SettingsHomeView: View {
     @State private var isDownloadingCloud = false
     @State private var cloudSyncMessage = ""
     @State private var cloudSyncOK = false
+    @State private var liveActivityDiag = ""
     @State private var showingBackupExporter = false
     @State private var showingBackupImporter = false
     @State private var backupDocument = LingJiBackupDocument(data: Data())
@@ -418,16 +419,27 @@ struct SettingsHomeView: View {
                             .buttonStyle(.plain)
                             rowDivider
                             Button {
-                                LiveActivityManager.runDemoPreview()
+                                liveActivityDiag = "正在启动…"
+                                LiveActivityManager.runDemoPreview { msg in
+                                    liveActivityDiag = msg
+                                }
                             } label: {
-                                HStack {
-                                    Label("测试灵动岛效果", systemImage: "sparkles")
-                                        .font(.subheadline.weight(.medium))
-                                        .foregroundStyle(.primary)
-                                    Spacer()
-                                    Text("预览")
-                                        .font(.subheadline)
-                                        .foregroundStyle(Color.accentColor)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HStack {
+                                        Label("测试灵动岛效果", systemImage: "sparkles")
+                                            .font(.subheadline.weight(.medium))
+                                            .foregroundStyle(.primary)
+                                        Spacer()
+                                        Text("预览")
+                                            .font(.subheadline)
+                                            .foregroundStyle(Color.accentColor)
+                                    }
+                                    if !liveActivityDiag.isEmpty {
+                                        Text(liveActivityDiag)
+                                            .font(.caption2.monospaced())
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(2)
+                                    }
                                 }
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 13)

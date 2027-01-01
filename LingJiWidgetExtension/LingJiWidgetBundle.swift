@@ -102,7 +102,7 @@ private struct AnalyzingCardView: View {
                     .font(.caption.weight(.semibold).monospacedDigit())
                     .foregroundStyle(.white.opacity(0.88))
                     .multilineTextAlignment(.trailing)
-                    .fixedSize(horizontal: true, vertical: false)
+                    .lineLimit(1)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 4)
             }
@@ -265,16 +265,14 @@ struct BookkeepingLiveActivityWidget: Widget {
                 DynamicIslandExpandedRegion(.trailing) {
                     Group {
                         if isAnalyzing {
-                            HStack(spacing: 0) {
-                                Spacer(minLength: 0)
-                                Text(context.attributes.startedAt, style: .timer)
-                                    .font(.caption.weight(.semibold).monospacedDigit())
-                                    .foregroundStyle(.white.opacity(0.88))
-                                    .multilineTextAlignment(.trailing)
-                                    .fixedSize(horizontal: true, vertical: false)
-                                    .padding(.horizontal, 9)
-                                    .padding(.vertical, 4)
-                            }
+                            Text(context.attributes.startedAt, style: .timer)
+                                .font(.caption.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(.white.opacity(0.88))
+                                .multilineTextAlignment(.trailing)
+                                .lineLimit(1)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
+                                .frame(maxWidth: .infinity, alignment: .trailing)
                         } else if !context.state.amountText.isEmpty {
                             Text(context.state.amountText)
                                 .font(.subheadline.bold().monospacedDigit())
@@ -367,7 +365,6 @@ struct BookkeepingLiveActivityWidget: Widget {
                         .font(.system(size: 11, weight: .semibold).monospacedDigit())
                         .foregroundStyle(.cyan)
                         .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
                         .frame(width: 34, alignment: .trailing)
                 } else {
                     Text(isError ? "重试" : context.state.amountText)
