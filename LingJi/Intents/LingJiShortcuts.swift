@@ -4,9 +4,15 @@ struct LingJiShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
             intent: ParseBillImageIntent(),
-            phrases: ["用\(.applicationName)截图记账"],
-            shortTitle: "截图记账",
-            systemImageName: "viewfinder"
+            phrases: ["用\(.applicationName)截图记账文本优先", "用\(.applicationName)截图记账"],
+            shortTitle: "截图记账·文本优先",
+            systemImageName: "text.viewfinder"
+        )
+        AppShortcut(
+            intent: ParseBillImageVisionIntent(),
+            phrases: ["用\(.applicationName)截图记账图像优先", "用\(.applicationName)识图记账"],
+            shortTitle: "截图记账·图像优先",
+            systemImageName: "photo.badge.magnifyingglass"
         )
         AppShortcut(
             intent: ParseBillTextIntent(),

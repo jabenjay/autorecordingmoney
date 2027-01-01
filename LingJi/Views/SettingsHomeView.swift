@@ -397,9 +397,25 @@ struct SettingsHomeView: View {
                     // 自动化状态
                     settingsSection("自动化状态") {
                         VStack(spacing: 0) {
-                            infoRow("操作按钮 (AI 键)", value: "调用「截图记账」")
-                            rowDivider
-                            infoRow("银行短信自动化", value: "调用「解析账单文本记账」")
+                            NavigationLink {
+                                AutoBookkeepingGuideView()
+                            } label: {
+                                HStack {
+                                    Label("自动记账配置教程", systemImage: "book.pages.fill")
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(.primary)
+                                    Spacer()
+                                    Text("查看")
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.tertiary)
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 13)
+                            }
+                            .buttonStyle(.plain)
                             rowDivider
                             let status = BackupService.backupStatus(context: context)
                             infoRow("备份范围", value: "账单/账户/规则/AI配置")
@@ -696,5 +712,117 @@ struct SettingsHomeView: View {
                 isTesting = false
             }
         }
+    }
+}
+
+
+private struct AutoBookkeepingGuideView: View {
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                guideCard(
+                    icon: "text.viewfinder",
+                    tint: .blue,
+                    title: "截图记账 · 文本优先（推荐）",
+                    badge: "速度快",
+                    summary: "先本地 OCR 提取文字发给 AI 识别；如果文字没识别出来，再自动补发截图原图给 AI 识图。",
+                    steps: [
+                        "打开「快捷指令」新建指令，添加动作：截屏 → Base64 编码（关掉分行）。",
+                        "再添加动作：记账吧 →「截图记账·文本优先」，参数选择上一步的 Base64 编码。",
+                        "日常支付完成页、普通账单页优先用这个模式，响应快、省流量。"
+                    ]
+                )
+
+                guideCard(
+                    icon: "photo.badge.magnifyingglass",
+                    tint: .indigo,
+                    title: "截图记账 · 图像优先",
+                    badge: "更准确",
+                    summary: "直接把截图原图发给 AI 视觉模型识别并返回结果（需在 AI 配置里使用支持识图的模型）。",
+                    steps: [
+                        "快捷指令流程同上：截屏 → Base64 编码（关掉分行）。",
+                        "第三步改为选择：记账吧 →「截图记账·图像优先」，传入 Base64 编码。",
+                        "适合团购券、复杂排版或 OCR 容易漏字的页面。"
+                    ]
+                )
+
+                guideCard(
+                    icon: "text.badge.plus",
+                    tint: .teal,
+                    title: "银行短信 / 文本自动化",
+                    badge: "全自动",
+                    summary: "收到银行扣款短信时自动在后台触发记账，无需手动截屏。",
+                    steps: [
+                        "打开「快捷指令」→「自动化」→ 右上角「+」→「信息」。",
+                        "信息包含填：支出 / 扣款 / 消费 / 入账（按需填写），选「立即运行」。",
+                        "执行动作选：记账吧 →「解析账单文本记账」，文本传入「信息内容」，来源选「短信消息」。"
+                    ]
+                )
+
+                guideCard(
+                    icon: "hand.tap.fill",
+                    tint: .orange,
+                    title: "触发方式与权限",
+                    badge: nil,
+                    summary: "配合系统快捷触发与实时活动权限，体验最顺畅。",
+                    steps: [
+                        "触发方式：设置 →「操作按钮」或「辅助功能 → 触控 → 轻点背面」绑定上面创建的截图指令。",
+                        "灵动岛显示：确保「设置 → 记账吧 → 实时活动」与「通知」均为开启状态。",
+                        "全能签侧载安装时，需一并签入「记账吧灵动岛」扩展组件。"
+                    ]
+                )
+            }
+            .padding(.horizontal)
+            .padding(.top, 10)
+            .padding(.bottom, 32)
+        }
+        .liquidGlassFormBackground()
+        .navigationTitle("自动记账配置教程")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func guideCard(icon: String, tint: Color, title: String, badge: String?, summary: String, steps: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Image(systemName: icon)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 34, height: 34)
+                    .background(tint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                Text(title)
+                    .font(.headline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                Spacer(minLength: 4)
+                if let badge {
+                    Text(badge)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(tint)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(tint.opacity(0.14), in: Capsule())
+                }
+            }
+            Text(summary)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array(steps.enumerated()), id: \.offset) { idx, step in
+                    HStack(alignment: .top, spacing: 8) {
+                        Text("\(idx + 1).")
+                            .font(.caption.weight(.bold).monospacedDigit())
+                            .foregroundStyle(tint)
+                            .frame(width: 16, alignment: .leading)
+                        Text(step)
+                            .font(.footnote)
+                            .foregroundStyle(.primary.opacity(0.88))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .liquidGlassCard(cornerRadius: 22)
     }
 }

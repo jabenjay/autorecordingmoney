@@ -23,8 +23,8 @@ enum PendingBGImageStore {
 }
 
 struct ParseBillImageIntent: LiveActivityIntent {
-    static var title: LocalizedStringResource = "截图记账"
-    static var description = IntentDescription("接收快捷指令截屏后的 Base64 编码后立即返回，后台完成 Vision OCR 与 AI 识别，通过系统通知告知记账结果。")
+    static var title: LocalizedStringResource = "截图记账·文本优先"
+    static var description = IntentDescription("先 OCR 提取文字发给 AI 识别，未成功时自动补发截图原图给 AI 识图。")
     static var openAppWhenRun: Bool = false
 
     @Parameter(title: "编码截图 (Base64)")
@@ -70,6 +70,88 @@ struct ParseBillImageIntent: LiveActivityIntent {
             } catch {
                 // Keep the staged screenshot when iOS expired the background task or hit a transient network timeout
                 // so opening the app automatically resumes and finishes recognition.
+                let isTransientNetwork: Bool
+                if let urlErr = error as? URLError {
+                    switch urlErr.code {
+                    case .timedOut, .networkConnectionLost, .cannotConnectToHost, .notConnectedToInternet, .cancelled:
+                        isTransientNetwork = true
+                    default:
+                        isTransientNetwork = false
+                    }
+                } else {
+                    isTransientNetwork = false
+                }
+                if didExpire || isTransientNetwork {
+                    if !didExpire {
+                        NotificationManager.removeStatus(id: "lingji_live_status")
+                        NotificationManager.sendStatus(
+                            id: "lingji_err_pending",
+                            title: "识别超时",
+                            body: "打开记账吧重试"
+                        )
+                    }
+                } else {
+                    PendingBGImageStore.clear()
+                    NotificationManager.sendStatus(
+                        id: "lingji_err_\(UUID().uuidString)",
+                        title: "截图记账未完成",
+                        body: error.localizedDescription
+                    )
+                }
+            }
+        }
+
+        return .result()
+    }
+}
+
+
+struct ParseBillImageVisionIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "截图记账·图像优先"
+    static var description = IntentDescription("直接将截图原图发给 AI 视觉模型识别并返回记账结果。")
+    static var openAppWhenRun: Bool = false
+
+    @Parameter(title: "编码截图 (Base64)")
+    var base64Image: String
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        let payload = base64Image
+        PendingBGImageStore.save(payload)
+        LiveActivityManager.start(stage: "识别中", sourceLabel: "识图", merchant: "正在识别账单…", fromLiveActivityIntent: true)
+        let statusId = "lingji_img_v_\(UUID().uuidString)"
+        var bgTask: UIBackgroundTaskIdentifier = .invalid
+        var didExpire = false
+        bgTask = UIApplication.shared.beginBackgroundTask(withName: "LingJiParseImageVision") {
+            didExpire = true
+            NotificationManager.removeStatus(id: statusId)
+            NotificationManager.removeStatus(id: "lingji_live_status")
+            NotificationManager.sendStatus(
+                id: "lingji_err_pending",
+                title: "识别超时",
+                body: "打开记账吧重试"
+            )
+            if bgTask != .invalid {
+                UIApplication.shared.endBackgroundTask(bgTask)
+                bgTask = .invalid
+            }
+        }
+
+        Task { @MainActor in
+            defer {
+                NotificationManager.removeStatus(id: statusId)
+                if bgTask != .invalid {
+                    UIApplication.shared.endBackgroundTask(bgTask)
+                    bgTask = .invalid
+                }
+            }
+            let context = SharedContainer.shared.mainContext
+            SharedContainer.seedIfNeeded(context: context)
+            do {
+                _ = try await BookkeepingCoordinator.processBase64Image(payload, context: context, preferFastTextAI: false)
+                PendingBGImageStore.clear()
+                NotificationManager.removeStatus(id: "lingji_err_pending")
+            } catch {
                 let isTransientNetwork: Bool
                 if let urlErr = error as? URLError {
                     switch urlErr.code {
