@@ -27,8 +27,8 @@ enum LiveActivityManager {
     }
 
     private static func postOrUpdateFallbackNotification(stage: String, merchant: String) {
-        let title = "啾啾记 · \(stage)"
-        let body = merchant.isEmpty ? "呼呼，啾啾记正在努力分析账单…" : merchant
+        let title = "记账吧 · \(stage)"
+        let body = merchant.isEmpty ? "正在识别账单…" : merchant
         NotificationManager.sendStatus(
             id: fallbackNotificationId,
             title: title,
@@ -37,7 +37,7 @@ enum LiveActivityManager {
         )
     }
 
-    static func start(stage: String, sourceLabel: String, merchant: String = "呼呼，啾啾记正在努力分析账单…") {
+    static func start(stage: String, sourceLabel: String, merchant: String = "正在识别账单…") {
         var hasLiveActivity = false
         #if canImport(ActivityKit)
         if shouldUseDynamicIsland {

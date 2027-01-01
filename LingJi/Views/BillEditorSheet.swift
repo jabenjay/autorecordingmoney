@@ -215,7 +215,7 @@ struct BillEditorSheet: View {
 
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Text("分类（一级 / 二级 · 长按二级可编辑）")
+                            Text("分类")
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(.secondary)
                             Spacer()
@@ -313,15 +313,11 @@ struct BillEditorSheet: View {
                                                 Circle()
                                                     .fill(drawerTint)
                                                     .frame(width: 6, height: 6)
-                                                Text("\(activeRowGroup.primary.name) · 二级分类")
+                                                Text(activeRowGroup.primary.name)
                                                     .font(.system(size: 11, weight: .semibold))
                                                     .foregroundStyle(.secondary)
                                                 Spacer()
-                                                if isEditingSubcategories {
-                                                    Text("点图标编辑 · 点 − 删除")
-                                                        .font(.system(size: 10))
-                                                        .foregroundStyle(.secondary)
-                                                }
+
                                             }
                                             .padding(.horizontal, 2)
 
@@ -1147,7 +1143,7 @@ private struct AddSubcategorySheet: View {
                             Text(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "输入分类名称" : name.trimmingCharacters(in: .whitespacesAndNewlines))
                                 .font(.headline.weight(.semibold))
                                 .foregroundStyle(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .secondary : .primary)
-                            Text("所属一级分类：\(primaryName)")
+                            Text(primaryName)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -1212,7 +1208,7 @@ private struct AddSubcategorySheet: View {
 
                     // Icon category filter + rich symbol grid
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("选择图标（共 \(CategoryIconCatalog.allSymbols.count) 个预设图标）")
+                        Text("图标")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 6)

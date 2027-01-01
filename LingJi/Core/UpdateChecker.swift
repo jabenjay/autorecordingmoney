@@ -231,7 +231,7 @@ final class UpdateChecker: ObservableObject {
 
             let remoteVersion = tagName.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
             let releaseURL = (json["html_url"] as? String) ?? "https://github.com/\(Self.defaultRepo)/releases/latest"
-            let title = (json["name"] as? String) ?? "啾啾记 \(tagName)"
+            let title = (json["name"] as? String) ?? "记账吧 \(tagName)"
             let rawBody = (json["body"] as? String) ?? ""
             let body = Self.formatReleaseNotes(rawBody)
 

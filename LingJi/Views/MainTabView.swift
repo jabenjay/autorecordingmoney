@@ -83,7 +83,7 @@ struct MainTabView: View {
         .alert(item: $updateChecker.availableUpdate) { update in
             Alert(
                 title: Text("发现新版本 \(update.tagName)"),
-                message: Text(update.notes.isEmpty ? "啾啾记有新版本可供更新，点击立即更新将在 App 内直接下载安装包。" : update.notes),
+                message: Text(update.notes.isEmpty ? "记账吧有新版本可供更新，点击立即更新将在 App 内直接下载安装包。" : update.notes),
                 primaryButton: .default(Text("立即更新")) {
                     updateChecker.startInAppDownload(update)
                 },
@@ -328,7 +328,7 @@ private struct UpdateDownloadSheet: View {
 
     private var statusSubtitle: String {
         if checker.downloadedFileURL != nil {
-            return "安装包已下载完成，下次启动啾啾记时将自动清理"
+            return "安装包已下载完成，下次启动记账吧时将自动清理"
         }
         if !checker.downloadError.isEmpty {
             return "下载遇到问题"

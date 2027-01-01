@@ -44,7 +44,7 @@ struct ParseBillImageIntent: AppIntent {
             NotificationManager.sendStatus(
                 id: "lingji_err_pending",
                 title: "识别超时",
-                body: "请打开啾啾记继续完成识别"
+                body: "打开记账吧重试"
             )
             if bgTask != .invalid {
                 UIApplication.shared.endBackgroundTask(bgTask)
@@ -86,7 +86,7 @@ struct ParseBillImageIntent: AppIntent {
                         NotificationManager.sendStatus(
                             id: "lingji_err_pending",
                             title: "识别超时",
-                            body: "请打开啾啾记继续完成识别"
+                            body: "打开记账吧重试"
                         )
                     }
                 } else {

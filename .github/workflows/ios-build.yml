@@ -179,11 +179,11 @@ jobs:
           else
             if [ -s "$NOTES_FILE" ]; then
               gh release create "$TAG" "$IPA" \
-                --title "灵记 $TAG (Build ${{ steps.meta.outputs.build_number }})" \
+                --title "记账吧 $TAG (Build ${{ steps.meta.outputs.build_number }})" \
                 --notes-file "$NOTES_FILE"
             else
               gh release create "$TAG" "$IPA" \
-                --title "灵记 $TAG (Build ${{ steps.meta.outputs.build_number }})" \
+                --title "记账吧 $TAG (Build ${{ steps.meta.outputs.build_number }})" \
                 --generate-notes
             fi
           fi

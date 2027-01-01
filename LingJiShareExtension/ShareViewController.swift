@@ -14,7 +14,7 @@ final class ShareViewController: UIViewController {
         spinner.translatesAutoresizingMaskIntoConstraints = false
         spinner.startAnimating()
         statusLabel.translatesAutoresizingMaskIntoConstraints = false
-        statusLabel.text = "正在提取账单信息并交给啾啾记..."
+        statusLabel.text = "正在识别…"
         statusLabel.font = .preferredFont(forTextStyle: .subheadline)
         statusLabel.textAlignment = .center
         statusLabel.numberOfLines = 0

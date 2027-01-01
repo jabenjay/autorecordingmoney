@@ -107,7 +107,7 @@ private struct AnalyzingCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(stage.isEmpty ? "分析中..." : stage)
+                Text(stage.isEmpty ? "识别中" : stage)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.white.opacity(0.92))
                     .padding(.horizontal, 10)
@@ -116,7 +116,7 @@ private struct AnalyzingCardView: View {
                 Spacer()
                 AnalyzingWaveView(color: .cyan)
             }
-            Text(message.isEmpty ? "呼呼，啾啾记正在努力分析账单…" : message)
+            Text(message.isEmpty ? "正在识别账单…" : message)
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.white.opacity(0.90))
                 .lineLimit(1)
@@ -203,7 +203,7 @@ private struct ResultCardView: View {
                 Image(systemName: state.statusKind == "error" ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
                     .font(.system(size: 12))
                     .foregroundStyle(state.statusKind == "error" ? .orange : accentColor)
-                Text(state.statusKind == "error" ? "请打开「啾啾记」继续完成识别" : "已识别并记录以上信息，打开「啾啾记」查看更多")
+                Text(state.statusKind == "error" ? "识别未完成，打开重试" : "已记录")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -255,7 +255,7 @@ struct BookkeepingLiveActivityWidget: Widget {
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     if isAnalyzing {
-                        Text(context.state.stage.isEmpty ? "分析中..." : context.state.stage)
+                        Text(context.state.stage.isEmpty ? "识别中" : context.state.stage)
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 8)
@@ -292,7 +292,7 @@ struct BookkeepingLiveActivityWidget: Widget {
                 DynamicIslandExpandedRegion(.bottom) {
                     if isAnalyzing {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(context.state.merchant.isEmpty ? "呼呼，啾啾记正在努力分析账单…" : context.state.merchant)
+                            Text(context.state.merchant.isEmpty ? "正在识别账单…" : context.state.merchant)
                                 .font(.subheadline.weight(.medium))
                                 .foregroundStyle(.white.opacity(0.90))
                                 .lineLimit(1)
@@ -338,7 +338,7 @@ struct BookkeepingLiveActivityWidget: Widget {
                                 Image(systemName: isError ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
                                     .font(.system(size: 11))
                                     .foregroundStyle(isError ? .orange : accentColor)
-                                Text(isError ? "请打开「啾啾记」继续完成识别" : "已识别并记录以上信息，打开「啾啾记」查看更多")
+                                Text(isError ? "识别未完成，打开重试" : "已记录")
                                     .font(.caption2)
                                     .foregroundStyle(isError ? .orange : .white.opacity(0.74))
                                     .lineLimit(1)

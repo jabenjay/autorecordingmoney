@@ -52,14 +52,14 @@ enum BookkeepingCoordinator {
     }
 
     static func processCGImage(_ cgImage: CGImage, context: ModelContext) async throws -> RecordingResult {
-        await LiveActivityManager.start(stage: "分析中...", sourceLabel: "账单", merchant: "呼呼，啾啾记正在努力分析账单…")
+        await LiveActivityManager.start(stage: "识别中", sourceLabel: "账单", merchant: "正在识别账单…")
         let ocrText = try await OCRService.recognizeText(from: cgImage)
         let fallbackImg = makeCompactJPEGBASE64(from: cgImage)
         return try await processText(ocrText, preferredSource: .bill, imageBase64: fallbackImg, context: context)
     }
 
     static func processBase64Image(_ base64: String, context: ModelContext, preferFastTextAI: Bool = false) async throws -> RecordingResult {
-        await LiveActivityManager.start(stage: "分析中...", sourceLabel: "账单", merchant: "呼呼，啾啾记正在努力分析账单…")
+        await LiveActivityManager.start(stage: "识别中", sourceLabel: "账单", merchant: "正在识别账单…")
         let ocrText = try await OCRService.recognizeText(fromBase64: base64)
         let compactImg = makeCompactJPEGBASE64(fromBase64: base64)
         return try await processText(ocrText, preferredSource: .bill, imageBase64: compactImg, preferFastTextAI: preferFastTextAI, context: context)

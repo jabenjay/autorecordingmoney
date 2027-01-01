@@ -45,7 +45,7 @@ struct SettingsHomeView: View {
     @State private var showingBackupExporter = false
     @State private var showingBackupImporter = false
     @State private var backupDocument = LingJiBackupDocument(data: Data())
-    @State private var backupExportFilename = "啾啾记备份.json" 
+    @State private var backupExportFilename = "记账吧备份.json" 
 
     private var autoBillsCount: Int {
         bills.filter { $0.source != .manual }.count
@@ -81,10 +81,7 @@ struct SettingsHomeView: View {
                                 title: { $0.title },
                                 selection: recordingModeBinding
                             )
-                            Text(recordingModeBinding.wrappedValue.summary)
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 6)
+
                         }
                     }
 
