@@ -1260,10 +1260,10 @@ private struct AddSubcategorySheet: View {
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 6)
-                        TextField("例如：麻辣烫、桌游、猫罐头…", text: $name)
-                            .font(.subheadline)
+                        PinyinSafeTextField(placeholder: "例如：麻辣烫、桌游、猫罐头…", text: $name)
+                            .frame(height: 24)
                             .padding(.horizontal, 16)
-                            .padding(.vertical, 13)
+                            .padding(.vertical, 12)
                             .liquidGlassCard(cornerRadius: 18)
                     }
 
@@ -1405,6 +1405,72 @@ private struct AddSubcategorySheet: View {
     }
 }
 
+
+/// UIKit-backed text field that avoids mutating SwiftUI @State while CJK IME composition
+/// (`markedTextRange`) is active, preventing the first Pinyin letter (e.g. "w" in "wai") from
+/// committing prematurely as raw ASCII.
+private struct PinyinSafeTextField: UIViewRepresentable {
+    let placeholder: String
+    @Binding var text: String
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
+
+    func makeUIView(context: Context) -> UITextField {
+        let tf = UITextField()
+        tf.placeholder = placeholder
+        tf.font = .preferredFont(forTextStyle: .subheadline)
+        tf.textColor = .label
+        tf.borderStyle = .none
+        tf.clearButtonMode = .whileEditing
+        tf.returnKeyType = .done
+        tf.autocorrectionType = .no
+        tf.spellCheckingType = .no
+        tf.delegate = context.coordinator
+        tf.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        tf.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        tf.addTarget(context.coordinator, action: #selector(Coordinator.editingChanged(_:)), for: .editingChanged)
+        tf.text = text
+        return tf
+    }
+
+    func updateUIView(_ uiView: UITextField, context: Context) {
+        context.coordinator.parent = self
+        if uiView.markedTextRange == nil && uiView.text != text {
+            uiView.text = text
+        }
+    }
+
+    final class Coordinator: NSObject, UITextFieldDelegate {
+        var parent: PinyinSafeTextField
+
+        init(_ parent: PinyinSafeTextField) {
+            self.parent = parent
+        }
+
+        @objc func editingChanged(_ textField: UITextField) {
+            // Do NOT push updates into SwiftUI while IME Pinyin composition is active
+            guard textField.markedTextRange == nil else { return }
+            let latest = textField.text ?? ""
+            if parent.text != latest {
+                parent.text = latest
+            }
+        }
+
+        func textFieldDidEndEditing(_ textField: UITextField) {
+            let latest = textField.text ?? ""
+            if parent.text != latest {
+                parent.text = latest
+            }
+        }
+
+        func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+            textField.resignFirstResponder()
+            return true
+        }
+    }
+}
 
 private struct SubTileFramesKey: PreferenceKey {
     static var defaultValue: [String: CGRect] = [:]
