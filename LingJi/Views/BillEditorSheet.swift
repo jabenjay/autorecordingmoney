@@ -46,9 +46,12 @@ struct BillEditorSheet: View {
     @State private var isEditingSubcategories: Bool = false
     @State private var showAddSubcategorySheet: Bool = false
     @State private var editingSubcategoryMeta: CategoryMeta? = nil
+    @State private var draggingSubMeta: CategoryMeta? = nil
     @State private var draggingSubName: String? = nil
-    @State private var draggingSubOffset: CGSize = .zero
+    @State private var dragFingerPoint: CGPoint = .zero
+    @State private var dragGrabOffset: CGSize = .zero
     @State private var subTileFrames: [String: CGRect] = [:]
+    @State private var jiggleActive: Bool = false
     @State private var activePrimaryForAdd: String = ""
     @State private var activePrimaryColorForAdd: String = "#3B82F6"
     @State private var categoriesRevision: Int = 0
@@ -75,8 +78,9 @@ struct BillEditorSheet: View {
                     )
                     .onChange(of: direction) { _, newDir in
                         isEditingSubcategories = false
+                                        jiggleActive = false
                                         draggingSubName = nil
-                                        draggingSubOffset = .zero
+                                        draggingSubMeta = nil
                         expandedPrimaryName = nil
                         if !CategoryMeta.list(for: newDir).contains(where: { $0.name == category }) && !customCategories.contains(where: { $0.direction == newDir && $0.name == category }) {
                             category = CategoryMeta.coerceToActiveCategory(category, direction: newDir)
@@ -229,8 +233,9 @@ struct BillEditorSheet: View {
                                 Button {
                                     withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
                                         isEditingSubcategories = false
+                                        jiggleActive = false
                                         draggingSubName = nil
-                                        draggingSubOffset = .zero
+                                        draggingSubMeta = nil
                                     }
                                 } label: {
                                     Text("完成")
@@ -269,13 +274,15 @@ struct BillEditorSheet: View {
                                                         // Tap already-expanded primary to collapse its drawer
                                                         expandedPrimaryName = nil
                                                         isEditingSubcategories = false
+                                        jiggleActive = false
                                         draggingSubName = nil
-                                        draggingSubOffset = .zero
+                                        draggingSubMeta = nil
                                                     } else {
                                                         expandedPrimaryName = g.primary.name
                                                         isEditingSubcategories = false
+                                        jiggleActive = false
                                         draggingSubName = nil
-                                        draggingSubOffset = .zero
+                                        draggingSubMeta = nil
                                                         if resolved.primary != g.primary.name {
                                                             category = g.children.first?.name ?? g.primary.name
                                                         }
@@ -334,9 +341,10 @@ struct BillEditorSheet: View {
                                             .padding(.horizontal, 2)
 
                                             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 10) {
-                                                ForEach(activeRowGroup.children) { child in
+                                                ForEach(Array(activeRowGroup.children.enumerated()), id: \.element.name) { childIdx, child in
                                                     let isSelectedSub = (resolved.sub == child.name || category == child.name)
                                                     let isDraggingThis = (draggingSubName == child.name)
+                                                    let wobbleDir: Double = (childIdx % 2 == 0) ? 1.0 : -1.0
                                                     ZStack(alignment: .topLeading) {
                                                         VStack(spacing: 3) {
                                                             Image(systemName: child.sfSymbol)
@@ -356,13 +364,7 @@ struct BillEditorSheet: View {
                                                         .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
                                                         .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
                                                         .onTapGesture {
-                                                            if isEditingSubcategories {
-                                                                // Tap icon body in edit mode -> edit name, icon, color
-                                                                activePrimaryForAdd = activeRowGroup.primary.name
-                                                                activePrimaryColorForAdd = child.colorHex
-                                                                editingSubcategoryMeta = child
-                                                                showAddSubcategorySheet = true
-                                                            } else {
+                                                            if !isEditingSubcategories {
                                                                 withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                                                                     category = child.name
                                                                 }
@@ -373,11 +375,63 @@ struct BillEditorSheet: View {
                                                                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                                                                 withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
                                                                     isEditingSubcategories = true
+                                                                    jiggleActive = true
                                                                 }
                                                             }
                                                         }
+                                                        .highPriorityGesture(
+                                                            isEditingSubcategories
+                                                                ? DragGesture(minimumDistance: 0, coordinateSpace: .named("subGridSpace"))
+                                                                    .onChanged { value in
+                                                                        let dist = hypot(value.translation.width, value.translation.height)
+                                                                        if draggingSubName == nil && dist >= 7 {
+                                                                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                                                            let tileFrame = subTileFrames[child.name] ?? .zero
+                                                                            dragGrabOffset = CGSize(
+                                                                                width: tileFrame.midX - value.startLocation.x,
+                                                                                height: tileFrame.midY - value.startLocation.y
+                                                                            )
+                                                                            draggingSubName = child.name
+                                                                            draggingSubMeta = child
+                                                                        }
+                                                                        guard draggingSubName == child.name else { return }
+                                                                        dragFingerPoint = CGPoint(
+                                                                            x: value.location.x + dragGrabOffset.width,
+                                                                            y: value.location.y + dragGrabOffset.height
+                                                                        )
+                                                                        if let hit = subTileFrames.first(where: { name, rect in
+                                                                            name != child.name && rect.insetBy(dx: -4, dy: -4).contains(value.location)
+                                                                        }) {
+                                                                            UISelectionFeedbackGenerator().selectionChanged()
+                                                                            withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
+                                                                                CategoryMeta.moveSubcategory(
+                                                                                    from: child.name,
+                                                                                    to: hit.key,
+                                                                                    in: activeRowGroup.primary.name,
+                                                                                    direction: direction
+                                                                                )
+                                                                                categoriesRevision += 1
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                    .onEnded { value in
+                                                                        let dist = hypot(value.translation.width, value.translation.height)
+                                                                        if draggingSubName == nil && dist < 7 {
+                                                                            activePrimaryForAdd = activeRowGroup.primary.name
+                                                                            activePrimaryColorForAdd = child.colorHex
+                                                                            editingSubcategoryMeta = child
+                                                                            showAddSubcategorySheet = true
+                                                                        } else {
+                                                                            withAnimation(.spring(response: 0.26, dampingFraction: 0.84)) {
+                                                                                draggingSubName = nil
+                                                                                draggingSubMeta = nil
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                : nil
+                                                        )
 
-                                                        if isEditingSubcategories {
+                                                        if isEditingSubcategories && !isDraggingThis {
                                                             Button {
                                                                 withAnimation(.spring(response: 0.26, dampingFraction: 0.82)) {
                                                                     let deletingSelected = (category == child.name || resolved.sub == child.name)
@@ -402,6 +456,16 @@ struct BillEditorSheet: View {
                                                             .transition(.scale.combined(with: .opacity))
                                                         }
                                                     }
+                                                    .opacity(isDraggingThis ? 0.0 : 1.0)
+                                                    .rotationEffect(
+                                                        .degrees(isEditingSubcategories && jiggleActive && !isDraggingThis ? wobbleDir * 1.6 : 0)
+                                                    )
+                                                    .animation(
+                                                        isEditingSubcategories && jiggleActive && !isDraggingThis
+                                                            ? .easeInOut(duration: 0.13 + Double(childIdx % 3) * 0.02).repeatForever(autoreverses: true)
+                                                            : .spring(response: 0.22, dampingFraction: 0.85),
+                                                        value: jiggleActive
+                                                    )
                                                     .background(
                                                         GeometryReader { geo in
                                                             Color.clear.preference(
@@ -409,42 +473,6 @@ struct BillEditorSheet: View {
                                                                 value: [child.name: geo.frame(in: .named("subGridSpace"))]
                                                             )
                                                         }
-                                                    )
-                                                    .scaleEffect(isDraggingThis ? 1.08 : 1.0)
-                                                    .shadow(color: isDraggingThis ? Color.black.opacity(0.18) : .clear, radius: isDraggingThis ? 10 : 0, y: isDraggingThis ? 6 : 0)
-                                                    .offset(isDraggingThis ? draggingSubOffset : .zero)
-                                                    .zIndex(isDraggingThis ? 100 : 0)
-                                                    .gesture(
-                                                        isEditingSubcategories
-                                                            ? DragGesture(minimumDistance: 8, coordinateSpace: .named("subGridSpace"))
-                                                                .onChanged { value in
-                                                                    if draggingSubName != child.name {
-                                                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                                                        draggingSubName = child.name
-                                                                    }
-                                                                    draggingSubOffset = value.translation
-                                                                    let currentPoint = value.location
-                                                                    if let hit = subTileFrames.first(where: { name, rect in
-                                                                        name != child.name && rect.contains(currentPoint)
-                                                                    }) {
-                                                                        withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
-                                                                            CategoryMeta.moveSubcategory(
-                                                                                from: child.name,
-                                                                                to: hit.key,
-                                                                                in: activeRowGroup.primary.name,
-                                                                                direction: direction
-                                                                            )
-                                                                            categoriesRevision += 1
-                                                                        }
-                                                                    }
-                                                                }
-                                                                .onEnded { _ in
-                                                                    withAnimation(.spring(response: 0.26, dampingFraction: 0.84)) {
-                                                                        draggingSubName = nil
-                                                                        draggingSubOffset = .zero
-                                                                    }
-                                                                }
-                                                            : nil
                                                     )
                                                 }
 
@@ -476,6 +504,31 @@ struct BillEditorSheet: View {
                                                     .buttonStyle(LiquidGlassPressButtonStyle())
                                                     .transition(.scale.combined(with: .opacity))
                                                 }
+                                            }
+                                        }
+                                        .overlay(alignment: .topLeading) {
+                                            if let floating = draggingSubMeta, let frame = subTileFrames[floating.name] {
+                                                let isSelFloat = (resolved.sub == floating.name || category == floating.name)
+                                                VStack(spacing: 3) {
+                                                    Image(systemName: floating.sfSymbol)
+                                                        .font(.system(size: 15, weight: .semibold))
+                                                    Text(floating.name)
+                                                        .font(.system(size: 11, weight: isSelFloat ? .semibold : .medium))
+                                                        .lineLimit(1)
+                                                        .minimumScaleFactor(0.8)
+                                                }
+                                                .frame(width: frame.width, height: frame.height)
+                                                .foregroundStyle(isSelFloat ? Color.white : Color.primary)
+                                                .liquidGlassInteractive(
+                                                    in: RoundedRectangle(cornerRadius: 13, style: .continuous),
+                                                    tint: isSelFloat ? Color(hex: floating.colorHex) : nil
+                                                )
+                                                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                                                .scaleEffect(1.12)
+                                                .shadow(color: .black.opacity(0.24), radius: 14, y: 8)
+                                                .position(dragFingerPoint)
+                                                .allowsHitTesting(false)
+                                                .zIndex(999)
                                             }
                                         }
                                         .coordinateSpace(name: "subGridSpace")
@@ -1332,6 +1385,7 @@ private struct AddSubcategorySheet: View {
                 .padding(.horizontal)
                 .padding(.vertical, 12)
             }
+            .scrollDisabled(draggingSubName != nil)
             .background(LiquidAmbientBackground())
             .scrollContentBackground(.hidden)
             .navigationTitle(editingMeta == nil ? "添加二级分类" : "编辑二级分类")
