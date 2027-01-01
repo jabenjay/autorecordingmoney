@@ -368,10 +368,15 @@ struct BillsView: View {
     private var summaryCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center) {
-                Text(isShowingAllDates ? "全部支出" : (customStartDate != nil ? "区间支出" : "\(monthTitle) 支出"))
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.88))
-                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    Image(systemName: isShowingAllDates ? "tray.full.fill" : (customStartDate != nil ? "calendar.badge.clock" : "yensign.circle.fill"))
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.92))
+                    Text(isShowingAllDates ? "全部支出" : (customStartDate != nil ? "区间支出" : "支出"))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.90))
+                        .lineLimit(1)
+                }
                 Spacer(minLength: 8)
                 CompactDateRangePill(
                     title: monthTitle,

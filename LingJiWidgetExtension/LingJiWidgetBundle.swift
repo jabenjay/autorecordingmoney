@@ -16,9 +16,9 @@ private struct AnalyzingPingPongBar: View {
 
     private var palettes: [[Color]] {
         [
-            [.cyan.opacity(0.35), .cyan, Color(red: 0.20, green: 0.62, blue: 1.0), .cyan.opacity(0.35)],
-            [Color(red: 0.16, green: 0.78, blue: 0.90).opacity(0.35), Color(red: 0.30, green: 0.56, blue: 1.0), Color(red: 0.42, green: 0.46, blue: 1.0), Color(red: 0.30, green: 0.56, blue: 1.0).opacity(0.35)],
-            [Color(red: 0.20, green: 0.84, blue: 0.74).opacity(0.35), Color(red: 0.18, green: 0.82, blue: 0.92), .cyan, Color(red: 0.18, green: 0.82, blue: 0.92).opacity(0.35)]
+            [Color.white.opacity(0.20), Color(red: 0.32, green: 0.82, blue: 0.96), Color(red: 0.26, green: 0.64, blue: 0.98), Color.white.opacity(0.20)],
+            [Color.white.opacity(0.20), Color(red: 0.36, green: 0.68, blue: 0.98), Color(red: 0.48, green: 0.58, blue: 0.96), Color.white.opacity(0.20)],
+            [Color.white.opacity(0.20), Color(red: 0.30, green: 0.86, blue: 0.82), Color(red: 0.32, green: 0.80, blue: 0.95), Color.white.opacity(0.20)]
         ]
     }
 
@@ -26,11 +26,11 @@ private struct AnalyzingPingPongBar: View {
         let goingRight = (step % 2 == 1)
         let colors = palettes[abs(step) % palettes.count]
         GeometryReader { geo in
-            let segWidth = max(48, geo.size.width * 0.42)
+            let segWidth = max(44, geo.size.width * 0.36)
             let maxOffset = max(0, geo.size.width - segWidth)
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(Color.white.opacity(0.14))
+                    .fill(Color.white.opacity(0.12))
                 Capsule()
                     .fill(
                         LinearGradient(
@@ -42,10 +42,10 @@ private struct AnalyzingPingPongBar: View {
                     .frame(width: segWidth)
                     .offset(x: goingRight ? maxOffset : 0)
             }
-            .animation(.easeInOut(duration: 0.72), value: step)
+            .animation(.easeInOut(duration: 0.86), value: step)
             .clipShape(Capsule())
         }
-        .frame(height: 5.5)
+        .frame(height: 3.5)
     }
 }
 
@@ -108,21 +108,7 @@ private struct AnalyzingCardView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             AnalyzingPingPongBar(step: animStep)
-            HStack(spacing: 6) {
-                Label("金额 · 商户", systemImage: "text.magnifyingglass")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.72))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Color.white.opacity(0.10), in: Capsule())
-                Label("智能归类", systemImage: "sparkles")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.cyan.opacity(0.92))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Color.cyan.opacity(0.14), in: Capsule())
-                Spacer(minLength: 0)
-            }
+                .padding(.top, 2)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 16)
@@ -242,12 +228,17 @@ struct BookkeepingLiveActivityWidget: Widget {
                 DynamicIslandExpandedRegion(.leading) {
                     Group {
                         if isAnalyzing {
-                            Text(context.state.stage.isEmpty ? "识别中" : context.state.stage)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 3.5)
-                                .background(Color.white.opacity(0.16), in: Capsule())
+                            HStack(spacing: 5) {
+                                Image(systemName: "sparkles")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(Color(red: 0.34, green: 0.80, blue: 0.96))
+                                Text(context.state.stage.isEmpty ? "识别中" : context.state.stage)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.white.opacity(0.94))
+                            }
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(Color.white.opacity(0.12), in: Capsule())
                         } else {
                             HStack(spacing: 6) {
                                 StatusBadgeIcon(
@@ -287,28 +278,13 @@ struct BookkeepingLiveActivityWidget: Widget {
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     if isAnalyzing {
-                        VStack(alignment: .leading, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 10) {
                             Text(context.state.merchant.isEmpty ? "正在识别账单…" : context.state.merchant)
                                 .font(.subheadline.weight(.medium))
-                                .foregroundStyle(.white.opacity(0.90))
+                                .foregroundStyle(.white.opacity(0.92))
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.8)
+                                .minimumScaleFactor(0.82)
                             AnalyzingPingPongBar(step: context.state.animStep ?? 0)
-                            HStack(spacing: 6) {
-                                Label("金额 · 商户", systemImage: "text.magnifyingglass")
-                                    .font(.system(size: 10, weight: .medium))
-                                    .foregroundStyle(.white.opacity(0.72))
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 3)
-                                    .background(Color.white.opacity(0.10), in: Capsule())
-                                Label("智能归类", systemImage: "sparkles")
-                                    .font(.system(size: 10, weight: .medium))
-                                    .foregroundStyle(.cyan.opacity(0.92))
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 3)
-                                    .background(Color.cyan.opacity(0.14), in: Capsule())
-                                Spacer(minLength: 0)
-                            }
                         }
                         .padding(.horizontal, 12)
                         .padding(.top, 4)

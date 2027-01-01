@@ -404,7 +404,13 @@ enum BookkeepingCoordinator {
 
         let enrichedMerchant = BillDetailEnricher.bestMerchant(rawText: candidate.rawText, candidateMerchant: candidate.merchant, fallback: resolvedCategory)
         let enrichedNote = BillDetailEnricher.bestOrderNote(rawText: candidate.rawText, merchant: enrichedMerchant, preferredNote: candidate.note, learnedRuleName: learnedRuleName)
-        let parsedDate = BillDetailEnricher.bestPaymentDate(rawText: candidate.rawText, timeRaw: candidate.timeRaw) ?? Date()
+        let rawParsedDate = BillDetailEnricher.bestPaymentDate(rawText: candidate.rawText, timeRaw: candidate.timeRaw)
+        let parsedDate: Date = {
+            if let d = rawParsedDate, d <= Date().addingTimeInterval(3600) {
+                return d
+            }
+            return Date()
+        }()
         let orderMeta = BillDetailEnricher.extractOrderMetadata(from: candidate.rawText)
         let enrichedOrderNo = !candidate.orderNo.isEmpty
             ? candidate.orderNo
@@ -1299,9 +1305,14 @@ enum BillDetailEnricher {
             nonPaymentDateKeywords.contains(where: { line.contains($0) })
         }
 
-        // Tier 1: explicit captured timeRaw (ignore if it actually came from an expiry/membership line)
+        let maxAllowedPaymentDate = Date().addingTimeInterval(3600) // Allow 1h clock skew; reject future voucher expiry dates.
+        func isValidPaymentDate(_ d: Date) -> Bool {
+            d <= maxAllowedPaymentDate
+        }
+
+        // Tier 1: explicit captured timeRaw (ignore if it actually came from an expiry/membership line or is in the future)
         let trimmedRaw = timeRaw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmedRaw.isEmpty, !isExpiryLine(trimmedRaw), let d = parseFullDate(from: trimmedRaw) {
+        if !trimmedRaw.isEmpty, !isExpiryLine(trimmedRaw), let d = parseFullDate(from: trimmedRaw), isValidPaymentDate(d) {
             let matchingExpiryLine = lines.contains { line in
                 isExpiryLine(line) && line.contains(trimmedRaw)
             }
@@ -1319,14 +1330,14 @@ enum BillDetailEnricher {
         for (idx, line) in lines.enumerated() {
             if let label = timeLabels.first(where: { line.contains($0) }) {
                 let after = line.components(separatedBy: label).dropFirst().joined(separator: " ")
-                if !isExpiryLine(after), let d = parseFullDate(from: after) { return d }
-                if idx + 1 < lines.count, !isExpiryLine(lines[idx + 1]), let d = parseFullDate(from: lines[idx + 1]) { return d }
+                if !isExpiryLine(after), let d = parseFullDate(from: after), isValidPaymentDate(d) { return d }
+                if idx + 1 < lines.count, !isExpiryLine(lines[idx + 1]), let d = parseFullDate(from: lines[idx + 1]), isValidPaymentDate(d) { return d }
             }
         }
 
-        // Tier 3: full rawText scan excluding expiry/validity/membership-deadline lines
-        let filteredRaw = lines.filter { !isExpiryLine($0) }.joined(separator: "\n")
-        return filteredRaw.isEmpty ? nil : parseFullDate(from: filteredRaw)
+        // Do NOT blindly scan unlabeled bare dates (which often pick split-line voucher expiry dates and default to 12:00).
+        // When no explicit payment time is found, return nil so commitCandidate uses Date() (recognition time).
+        return nil
     }
 
     static func bestOrderNumber(from rawText: String) -> String {

@@ -47,7 +47,7 @@ enum LiveActivityManager {
         animTickTask = Task { @MainActor in
             var step = 1
             while !Task.isCancelled, currentActivity?.id == activity.id {
-                try? await Task.sleep(nanoseconds: 750_000_000)
+                try? await Task.sleep(nanoseconds: 900_000_000)
                 guard !Task.isCancelled, currentActivity?.id == activity.id else { break }
                 var next = baseState
                 next.animStep = step

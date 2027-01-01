@@ -51,7 +51,6 @@ struct BillEditorSheet: View {
     @State private var dragFingerPoint: CGPoint = .zero
     @State private var dragGrabOffset: CGSize = .zero
     @State private var subTileFrames: [String: CGRect] = [:]
-    @State private var jiggleActive: Bool = false
     @State private var activePrimaryForAdd: String = ""
     @State private var activePrimaryColorForAdd: String = "#3B82F6"
     @State private var categoriesRevision: Int = 0
@@ -78,7 +77,6 @@ struct BillEditorSheet: View {
                     )
                     .onChange(of: direction) { _, newDir in
                         isEditingSubcategories = false
-                                        jiggleActive = false
                                         draggingSubName = nil
                                         draggingSubMeta = nil
                         expandedPrimaryName = nil
@@ -233,7 +231,6 @@ struct BillEditorSheet: View {
                                 Button {
                                     withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
                                         isEditingSubcategories = false
-                                        jiggleActive = false
                                         draggingSubName = nil
                                         draggingSubMeta = nil
                                     }
@@ -274,13 +271,11 @@ struct BillEditorSheet: View {
                                                         // Tap already-expanded primary to collapse its drawer
                                                         expandedPrimaryName = nil
                                                         isEditingSubcategories = false
-                                        jiggleActive = false
                                         draggingSubName = nil
                                         draggingSubMeta = nil
                                                     } else {
                                                         expandedPrimaryName = g.primary.name
                                                         isEditingSubcategories = false
-                                        jiggleActive = false
                                         draggingSubName = nil
                                         draggingSubMeta = nil
                                                         if resolved.primary != g.primary.name {
@@ -344,7 +339,6 @@ struct BillEditorSheet: View {
                                                 ForEach(Array(activeRowGroup.children.enumerated()), id: \.element.name) { childIdx, child in
                                                     let isSelectedSub = (resolved.sub == child.name || category == child.name)
                                                     let isDraggingThis = (draggingSubName == child.name)
-                                                    let wobbleDir: Double = (childIdx % 2 == 0) ? 1.0 : -1.0
                                                     ZStack(alignment: .topLeading) {
                                                         VStack(spacing: 3) {
                                                             Image(systemName: child.sfSymbol)
@@ -375,7 +369,6 @@ struct BillEditorSheet: View {
                                                                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                                                                 withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
                                                                     isEditingSubcategories = true
-                                                                    jiggleActive = true
                                                                 }
                                                             }
                                                         }
@@ -457,15 +450,6 @@ struct BillEditorSheet: View {
                                                         }
                                                     }
                                                     .opacity(isDraggingThis ? 0.0 : 1.0)
-                                                    .rotationEffect(
-                                                        .degrees(isEditingSubcategories && jiggleActive && !isDraggingThis ? wobbleDir * 1.6 : 0)
-                                                    )
-                                                    .animation(
-                                                        isEditingSubcategories && jiggleActive && !isDraggingThis
-                                                            ? .easeInOut(duration: 0.13 + Double(childIdx % 3) * 0.02).repeatForever(autoreverses: true)
-                                                            : .spring(response: 0.22, dampingFraction: 0.85),
-                                                        value: jiggleActive
-                                                    )
                                                     .background(
                                                         GeometryReader { geo in
                                                             Color.clear.preference(

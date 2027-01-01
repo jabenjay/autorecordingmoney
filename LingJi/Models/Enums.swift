@@ -358,8 +358,12 @@ struct CategoryMeta: Identifiable, Hashable {
             let addedForGroup = custom.filter { $0.primary == g.primary.name }.map {
                 CategoryMeta(name: $0.name, sfSymbol: $0.sfSymbol, colorHex: $0.colorHex)
             }
-            for item in addedForGroup where !activeChildren.contains(where: { $0.name == item.name }) {
-                activeChildren.append(item)
+            for item in addedForGroup {
+                if let existingIdx = activeChildren.firstIndex(where: { $0.name == item.name }) {
+                    activeChildren[existingIdx] = item
+                } else {
+                    activeChildren.append(item)
+                }
             }
             let savedOrder = loadOrderMap()[orderKey(direction: direction, primary: g.primary.name)] ?? []
             if !savedOrder.isEmpty {
@@ -469,11 +473,27 @@ struct CategoryMeta: Identifiable, Hashable {
             return
         }
 
-        // Built-in item edited: hide the original built-in entry and persist the edited version as custom
-        var deleted = loadDeletedSet()
-        deleted.insert(subKey(direction: direction, primary: primary, name: oldName))
-        deleted.remove(subKey(direction: direction, primary: primary, name: trimmedNew))
-        saveDeletedSet(deleted)
+        // Built-in item edited:
+        // - If only icon/color changed (oldName == trimmedNew), keep it un-deleted and store an override entry.
+        // - If renamed (oldName != trimmedNew), hide oldName, un-delete trimmedNew, and preserve sort position.
+        if oldName != trimmedNew {
+            var deleted = loadDeletedSet()
+            deleted.insert(subKey(direction: direction, primary: primary, name: oldName))
+            deleted.remove(subKey(direction: direction, primary: primary, name: trimmedNew))
+            saveDeletedSet(deleted)
+
+            var orderMap = loadOrderMap()
+            let key = orderKey(direction: direction, primary: primary)
+            if var saved = orderMap[key], let oIdx = saved.firstIndex(of: oldName) {
+                saved[oIdx] = trimmedNew
+                orderMap[key] = saved
+                saveOrderMap(orderMap)
+            }
+        } else {
+            var deleted = loadDeletedSet()
+            deleted.remove(subKey(direction: direction, primary: primary, name: trimmedNew))
+            saveDeletedSet(deleted)
+        }
 
         custom.removeAll { $0.directionRaw == direction.rawValue && $0.primary == primary && $0.name == trimmedNew }
         custom.append(StoredCustomSub(
