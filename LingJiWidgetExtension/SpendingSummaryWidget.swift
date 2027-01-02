@@ -320,7 +320,7 @@ private struct SpendingSummaryWidgetView: View {
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                     Spacer(minLength: 2)
-                    Text("\(entry.snapshot.monthCount)笔")
+                    Text(entry.snapshot.todayCount > 0 ? "\(entry.snapshot.todayCount)笔" : "今日0笔")
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)

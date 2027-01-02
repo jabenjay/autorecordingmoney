@@ -1,3 +1,6 @@
+## v1.221 (2027-01-02)
+- 修复 2×4 桌面小组件右侧「今日支出」右上角笔数误显示为本月总笔数的问题，改为准确显示今日支出笔数（无今日支出时显示「今日0笔」）。
+
 ## v1.220（2027-01-02）
 - 修复：全能签侧载安装后 2×2 与 2×4 桌面小组件一直显示 `¥0.00 / 暂无支出` 的根因——侧载重签会改写 Bundle ID / App Group 或不包含 `group.com.lingji.app`，导致主 App 与小组件扩展无法通过固定 App Group 互通数据。现升级 `WidgetSpendingSnapshotStore` 为**运行时动态发现多通道同步**：
   1. 自动解析签名证书内 `embedded.mobileprovision` 实际生效的 **App Group 容器**（写入共享 JSON 文件 + 共享 `UserDefaults`）；
