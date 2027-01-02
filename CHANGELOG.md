@@ -1,3 +1,12 @@
+## v1.208（2027-01-02）
+- 调整：结果确认大卡片左侧灰色关闭按钮文案由「知道了」改为「完成」，右侧蓝色确认按钮保持「去查看」（点击即拉起 `记账吧`）。
+
+## v1.207（2027-01-02）
+- 修复：点击结果卡片「去查看」只关闭弹窗、没有跳转到 `记账吧` App 的问题——原因是此前把「去查看」放在 `denyLabel`（取消分支），系统将其视为取消快捷指令而拦截了后台跳转；现将 **「知道了」放在左侧灰色取消位**（直接关闭停留原 App），**「去查看」放在右侧蓝色确认位**，确认后调用苹果官方 `continueInForeground(alwaysConfirm: false)` 立即拉起 `记账吧`。
+
+## v1.206（2027-01-02）
+- 精简：移除内置的 5 秒无声音频 `LingJi/Resources/silence.wav` 及 `silentAlertSound` 引用，灵动岛识别启动恢复为系统原生展开提示，能展示多久就自然展示多久，零音频依赖。
+
 ## v1.205（2027-01-02）
 - 修复：`requestConfirmation` 中 `conditions: .always` 导致的编译报错（`ConfirmationConditions` 为 `OptionSet`，默认值应为 `[]`）。
 - 修复：从 iOS 多任务后台卡片切回 App 时各个页面背景闪一下的问题——移除 `LiquidAmbientBackground` 上的 `.drawingGroup()`，避免 Metal 在前后台切换时重新创建/光栅化离屏纹理导致的单帧闪烁。

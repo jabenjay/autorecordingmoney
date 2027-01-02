@@ -116,9 +116,9 @@ private func presentConfirmationResult<I: AppIntent>(
     #if compiler(>=6.2)
     if #available(iOS 26.0, *) {
         let action = ConfirmationActionName.custom(
-            acceptLabel: "知道了",
+            acceptLabel: "去查看",
             acceptAlternatives: [],
-            denyLabel: "去查看",
+            denyLabel: "完成",
             denyAlternatives: [],
             destructive: false
         )
@@ -131,14 +131,10 @@ private func presentConfirmationResult<I: AppIntent>(
             ) {
                 BillConfirmationCardView(items: items, errorMessage: errorMessage)
             }
-            // User tapped 「知道了」 -> card already dismissed.
+            // User tapped 「去查看」 (accept) -> bring 记账吧 straight to foreground!
+            try? await intent.continueInForeground(alwaysConfirm: false)
         } catch {
-            // User tapped 「去查看」 -> card already dismissed; open bills page now.
-            await MainActor.run {
-                if let url = URL(string: "lingji://bills") {
-                    UIApplication.shared.open(url)
-                }
-            }
+            // User tapped 「知道了」 (deny/cancel) -> card already dismissed, stay in current app.
         }
         return
     }

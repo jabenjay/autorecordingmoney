@@ -58,9 +58,9 @@ struct ParseBillTextIntent: LiveActivityIntent {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
             let action = ConfirmationActionName.custom(
-                acceptLabel: "知道了",
+                acceptLabel: "去查看",
                 acceptAlternatives: [],
-                denyLabel: "去查看",
+                denyLabel: "完成",
                 denyAlternatives: [],
                 destructive: false
             )
@@ -73,10 +73,9 @@ struct ParseBillTextIntent: LiveActivityIntent {
                 ) {
                     BillConfirmationCardView(items: items, errorMessage: errMsg)
                 }
+                try? await continueInForeground(alwaysConfirm: false)
             } catch {
-                if let url = URL(string: "lingji://bills") {
-                    await UIApplication.shared.open(url)
-                }
+                // User tapped 「知道了」 -> card dismissed, stay in current app.
             }
             return .result()
         }

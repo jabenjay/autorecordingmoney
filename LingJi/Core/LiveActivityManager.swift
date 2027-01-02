@@ -42,8 +42,6 @@ enum LiveActivityManager {
     }
 
     #if canImport(ActivityKit)
-    private static let silentAlertSound = AlertConfiguration.AlertSound.named("silence.wav")
-
     private static func startAnimTicks(
         for activity: Activity<BookkeepingActivityAttributes>,
         baseState: BookkeepingActivityAttributes.ContentState
@@ -117,7 +115,7 @@ enum LiveActivityManager {
                     let alert = AlertConfiguration(
                         title: LocalizedStringResource(stringLiteral: "记账吧 · \(stage)"),
                         body: LocalizedStringResource(stringLiteral: merchant.isEmpty ? "正在识别账单…" : merchant),
-                        sound: silentAlertSound
+                        sound: .default
                     )
                     let newId = activity.id
                     Task {
