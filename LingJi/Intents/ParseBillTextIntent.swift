@@ -24,8 +24,13 @@ enum IntentBillSource: String, AppEnum {
 
 struct ParseBillTextIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "解析账单文本记账"
-    static var description = IntentDescription("识别中灵动岛显示进度，完成后弹出带「去查看 / 知道了」的液态玻璃大卡片（无多余完成按钮）。")
+    static var description = IntentDescription("识别中灵动岛显示进度，完成后弹出带「完成 / 去查看」的液态玻璃大卡片，点「去查看」直接跳入账单编辑窗。")
+    #if compiler(>=6.2)
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
+    #else
     static var openAppWhenRun: Bool = false
+    #endif
 
     @Parameter(title: "账单文本")
     var text: String
@@ -55,32 +60,7 @@ struct ParseBillTextIntent: LiveActivityIntent {
             await LiveActivityManager.endImmediatelyAsync()
             errMsg = error.localizedDescription
         }
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            let action = ConfirmationActionName.custom(
-                acceptLabel: "去查看",
-                acceptAlternatives: [],
-                denyLabel: "完成",
-                denyAlternatives: [],
-                destructive: false
-            )
-            do {
-                try await requestConfirmation(
-                    conditions: [],
-                    actionName: action,
-                    dialog: nil,
-                    showDialogAsPrompt: false
-                ) {
-                    BillConfirmationCardView(items: items, errorMessage: errMsg)
-                }
-                try? await continueInForeground(alwaysConfirm: false)
-            } catch {
-                // User tapped 「知道了」 -> card dismissed, stay in current app.
-            }
-            return .result()
-        }
-        #endif
-        NotificationManager.sendBillResultBanner(items: items, errorMessage: errMsg)
+        await presentConfirmationResult(intent: self, items: items, errorMessage: errMsg)
         return .result()
     }
 }

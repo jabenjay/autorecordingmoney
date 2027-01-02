@@ -106,9 +106,32 @@ private func executeImageIntentPayload(payload: String, sourceLabel: String, pre
     }
 }
 
-/// Presents the floating Liquid Glass confirmation card with ONLY 「去查看」 (left) and 「知道了」 (right) —
-/// NO extra system blue 「完成」 button! Both buttons close the card immediately.
-private func presentConfirmationResult<I: AppIntent>(
+/// Persists the bill UUID to open in the edit sheet once 记账吧 transitions to the foreground
+/// (works for both warm resume and cold launch).
+enum PendingOpenBillStore {
+    private static let key = "lingji_pending_open_bill_id"
+
+    static func save(_ id: UUID) {
+        UserDefaults.standard.set(id.uuidString, forKey: key)
+    }
+
+    static func consume() -> UUID? {
+        guard let raw = UserDefaults.standard.string(forKey: key),
+              let uuid = UUID(uuidString: raw) else {
+            return nil
+        }
+        UserDefaults.standard.removeObject(forKey: key)
+        return uuid
+    }
+
+    static func clear() {
+        UserDefaults.standard.removeObject(forKey: key)
+    }
+}
+
+/// Presents the floating Liquid Glass confirmation card with ONLY 「完成」 (left, deny) and 「去查看」 (right, accept) —
+/// NO extra system blue 「完成」 button! Tapping 「去查看」 brings 记账吧 to the foreground and opens the bill edit sheet.
+func presentConfirmationResult<I: AppIntent>(
     intent: I,
     items: [BillResultPayloadItem],
     errorMessage: String?
@@ -131,10 +154,19 @@ private func presentConfirmationResult<I: AppIntent>(
             ) {
                 BillConfirmationCardView(items: items, errorMessage: errorMessage)
             }
-            // User tapped 「去查看」 (accept) -> bring 记账吧 straight to foreground!
+            // User tapped 「去查看」 (accept) -> queue edit sheet for the newly recognized bill & foreground 记账吧!
+            let firstBillId = items.first.flatMap { UUID(uuidString: $0.id) }
+            if let firstBillId {
+                PendingOpenBillStore.save(firstBillId)
+            }
             try? await intent.continueInForeground(alwaysConfirm: false)
+            if let firstBillId {
+                await MainActor.run {
+                    NotificationCenter.default.post(name: .lingjiOpenBill, object: firstBillId)
+                }
+            }
         } catch {
-            // User tapped 「知道了」 (deny/cancel) -> card already dismissed, stay in current app.
+            // User tapped 「完成」 (deny/cancel) -> card already dismissed, stay in current app.
         }
         return
     }
@@ -144,8 +176,13 @@ private func presentConfirmationResult<I: AppIntent>(
 
 struct ParseBillImageIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "截图记账·文本优先"
-    static var description = IntentDescription("识别中灵动岛显示进度，完成后弹出带「去查看 / 知道了」的液态玻璃大卡片（无多余完成按钮）。")
+    static var description = IntentDescription("识别中灵动岛显示进度，完成后弹出带「完成 / 去查看」的液态玻璃大卡片，点「去查看」直接跳入账单编辑窗。")
+    #if compiler(>=6.2)
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
+    #else
     static var openAppWhenRun: Bool = false
+    #endif
 
     @Parameter(title: "编码截图 (Base64)")
     var base64Image: String
@@ -160,8 +197,13 @@ struct ParseBillImageIntent: LiveActivityIntent {
 
 struct ParseBillImageVisionIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "截图记账·图像优先"
-    static var description = IntentDescription("直接将截图原图发给 AI 视觉模型识别，完成后弹出带「去查看 / 知道了」的液态玻璃大卡片。")
+    static var description = IntentDescription("直接将截图原图发给 AI 视觉模型识别，完成后弹出带「完成 / 去查看」的液态玻璃大卡片，点「去查看」直接跳入账单编辑窗。")
+    #if compiler(>=6.2)
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
+    #else
     static var openAppWhenRun: Bool = false
+    #endif
 
     @Parameter(title: "编码截图 (Base64)")
     var base64Image: String

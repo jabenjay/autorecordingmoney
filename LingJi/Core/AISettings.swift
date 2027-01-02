@@ -5,7 +5,11 @@ struct AISettings {
     private static let baseUrlKey = "ai_base_url"
     private static let modelKey = "ai_model_name"
 
-    static let defaultBaseURL = "https://muses.bycc.cc.cd/v1"
+    static let defaultBaseURL = "https://musecdn.chilemei.top/v1"
+    private static let retiredDefaultBaseURLs: Set<String> = [
+        "https://muses.bycc.cc.cd/v1",
+        "https://muses.bycc.cc.cd"
+    ]
     static let defaultModel = "muse-ephemeral"
 
     // XOR-obfuscated built-in API key (decoded strictly in memory at request time; never exposed to UI or backups)
@@ -33,7 +37,11 @@ struct AISettings {
     static var baseURL: String {
         get {
             let saved = (UserDefaults.standard.string(forKey: baseUrlKey) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            return saved.isEmpty ? defaultBaseURL : saved
+            let normalized = saved.trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased()
+            if saved.isEmpty || retiredDefaultBaseURLs.contains(normalized) {
+                return defaultBaseURL
+            }
+            return saved
         }
         set { UserDefaults.standard.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: baseUrlKey) }
     }

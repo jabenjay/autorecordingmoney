@@ -15,6 +15,7 @@ struct BillEditorSheet: View {
 
     @State private var direction: BillDirection = .expense
     @State private var amountText: String = ""
+    @State private var showAmountKeypad: Bool = false
     @State private var merchant: String = ""
     @State private var category: String = "餐饮"
     @State private var selectedAccountId: UUID?
@@ -115,14 +116,43 @@ struct BillEditorSheet: View {
                                 }
                             }
 
-                            TextField(isForeign ? "输入外币金额" : "0.00", text: $amountText)
-                                .keyboardType(.decimalPad)
-                                .font(.title2.bold())
-                                .onChange(of: amountText) { _, _ in
-                                    if isForeign && !isSettlementManual {
-                                        updateSettlementFromRate()
-                                    }
+                            Button {
+                                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                                withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
+                                    showAmountKeypad = true
                                 }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        HStack(spacing: 2) {
+                                            Text(amountText.isEmpty ? (isForeign ? "输入外币金额" : "0.00") : amountText)
+                                                .font(.title2.bold().monospacedDigit())
+                                                .foregroundStyle(amountText.isEmpty ? Color.secondary.opacity(0.45) : Color.primary)
+                                                .lineLimit(1)
+                                                .minimumScaleFactor(0.65)
+                                            if showAmountKeypad {
+                                                RoundedRectangle(cornerRadius: 1)
+                                                    .fill(Color.accentColor)
+                                                    .frame(width: 2, height: 22)
+                                            }
+                                        }
+                                        if AmountExpressionEvaluator.hasOperator(amountText),
+                                           let preview = AmountExpressionEvaluator.evaluate(amountText) {
+                                            Text("= \(AmountExpressionEvaluator.format(preview))")
+                                                .font(.caption.weight(.semibold).monospacedDigit())
+                                                .foregroundStyle(preview > 0 ? Color.accentColor : Color.red)
+                                        }
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .onChange(of: amountText) { _, _ in
+                                if isForeign && !isSettlementManual {
+                                    updateSettlementFromRate()
+                                }
+                            }
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)
@@ -195,7 +225,7 @@ struct BillEditorSheet: View {
                                             guard !isSuppressingSettlementEdit else { return }
                                             if let settled = TextNormalizer.parseAmount(newVal), settled > 0 {
                                                 isSettlementManual = true
-                                                if let orig = TextNormalizer.parseAmount(amountText), orig > 0 {
+                                                if let orig = resolvedAmountValue, orig > 0 {
                                                     currentRate = settled / orig
                                                 }
                                             }
@@ -740,7 +770,7 @@ struct BillEditorSheet: View {
                         let linkedOriginal = selectedRefundOriginalId.flatMap { idStr in
                             allBills.first(where: { $0.id.uuidString == idStr })
                         }
-                        let currentAmount = TextNormalizer.parseAmount(amountText) ?? (existingBill?.amount ?? 0)
+                        let currentAmount = resolvedAmountValue ?? (existingBill?.amount ?? 0)
                         let matchingCount = allBills.filter {
                             $0.id != existingBill?.id &&
                             $0.direction == .expense &&
@@ -828,17 +858,35 @@ struct BillEditorSheet: View {
             .liquidGlassFormBackground()
             .navigationTitle(existingBill == nil ? "记一笔" : "编辑账单")
             .navigationBarTitleDisplayMode(.inline)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if showAmountKeypad {
+                    BillAmountCalculatorKeypad(
+                        text: $amountText,
+                        onDone: {
+                            withAnimation(.spring(response: 0.25, dampingFraction: 0.9)) {
+                                showAmountKeypad = false
+                            }
+                        }
+                    )
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                if showAmountKeypad {
+                    showAmountKeypad = false
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") { save() }
-                        .disabled((TextNormalizer.parseAmount(amountText) ?? 0) <= 0)
+                        .disabled((resolvedAmountValue ?? 0) <= 0)
                 }
             }
             .sheet(isPresented: $showMatchingOrdersSheet) {
-                let targetAmount = TextNormalizer.parseAmount(amountText) ?? (existingBill?.amount ?? 0)
+                let targetAmount = resolvedAmountValue ?? (existingBill?.amount ?? 0)
                 let candidates = allBills.filter {
                     $0.id != existingBill?.id &&
                     $0.direction == .expense &&
@@ -1035,7 +1083,7 @@ struct BillEditorSheet: View {
                 isSuppressingSettlementEdit = false
             }
         }
-        guard isForeign, let orig = TextNormalizer.parseAmount(amountText), orig > 0 else {
+        guard isForeign, let orig = resolvedAmountValue, orig > 0 else {
             settlementText = ""
             return
         }
@@ -1043,8 +1091,20 @@ struct BillEditorSheet: View {
         settlementText = String(format: "%.2f", settled)
     }
 
+    private var resolvedAmountValue: Double? {
+        if let val = AmountExpressionEvaluator.evaluate(amountText) {
+            return val
+        }
+        return TextNormalizer.parseAmount(amountText)
+    }
+
     private func save() {
-        guard let amount = TextNormalizer.parseAmount(amountText) else { return }
+        if AmountExpressionEvaluator.hasOperator(amountText),
+           let evaluated = AmountExpressionEvaluator.evaluate(amountText),
+           evaluated > 0 {
+            amountText = AmountExpressionEvaluator.format(evaluated)
+        }
+        guard let amount = resolvedAmountValue, amount > 0 else { return }
         let matchedAccount = accounts.first(where: { $0.id == selectedAccountId })
         let cleanedTags = tagsText.trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -1476,5 +1536,307 @@ private struct SubTileFramesKey: PreferenceKey {
     static var defaultValue: [String: CGRect] = [:]
     static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
         value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
+}
+
+
+// MARK: - Built-in Bookkeeping Calculator (+ - × ÷ =)
+
+private enum AmountExpressionEvaluator {
+    static let operators: Set<Character> = ["+", "-", "×", "÷", "*", "/"]
+
+    static func hasOperator(_ raw: String) -> Bool {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        // Ignore a leading minus sign only
+        let body = trimmed.hasPrefix("-") ? String(trimmed.dropFirst()) : trimmed
+        return body.contains(where: { operators.contains($0) })
+    }
+
+    static func format(_ value: Double) -> String {
+        let rounded = (value * 100).rounded() / 100
+        return String(format: "%.2f", max(0, rounded))
+    }
+
+    /// Evaluates arithmetic expressions with standard precedence (× ÷ before + -).
+    /// Gracefully ignores a trailing operator while the user is mid-entry.
+    static func evaluate(_ raw: String) -> Double? {
+        var s = raw
+            .replacingOccurrences(of: " ", with: "")
+            .replacingOccurrences(of: "，", with: "")
+            .replacingOccurrences(of: ",", with: "")
+            .replacingOccurrences(of: "×", with: "*")
+            .replacingOccurrences(of: "÷", with: "/")
+        while let last = s.last, operators.contains(last) || last == "." {
+            s.removeLast()
+        }
+        guard !s.isEmpty else { return nil }
+
+        // Tokenize into numbers and operators
+        var numbers: [Double] = []
+        var ops: [Character] = []
+        var numBuf = ""
+        let chars = Array(s)
+
+        for i in 0..<chars.count {
+            let ch = chars[i]
+            if ch.isNumber || ch == "." {
+                numBuf.append(ch)
+            } else if ch == "-" && numBuf.isEmpty && (i == 0 || operators.contains(chars[i - 1])) {
+                numBuf.append(ch)
+            } else if operators.contains(ch) {
+                guard let n = Double(numBuf) else { return nil }
+                numbers.append(n)
+                numBuf = ""
+                ops.append(ch)
+            } else {
+                return nil
+            }
+        }
+        guard let lastNum = Double(numBuf) else { return nil }
+        numbers.append(lastNum)
+        guard numbers.count == ops.count + 1 else { return nil }
+
+        // Pass 1: handle * and /
+        var reducedNums: [Double] = [numbers[0]]
+        var reducedOps: [Character] = []
+        for i in 0..<ops.count {
+            let op = ops[i]
+            let rhs = numbers[i + 1]
+            if op == "*" {
+                reducedNums[reducedNums.count - 1] *= rhs
+            } else if op == "/" {
+                guard abs(rhs) > 1e-12 else { return nil }
+                reducedNums[reducedNums.count - 1] /= rhs
+            } else {
+                reducedOps.append(op)
+                reducedNums.append(rhs)
+            }
+        }
+
+        // Pass 2: handle + and -
+        var result = reducedNums[0]
+        for i in 0..<reducedOps.count {
+            if reducedOps[i] == "+" {
+                result += reducedNums[i + 1]
+            } else {
+                result -= reducedNums[i + 1]
+            }
+        }
+        guard result.isFinite else { return nil }
+        return (result * 100).rounded() / 100
+    }
+}
+
+private struct BillAmountCalculatorKeypad: View {
+    @Binding var text: String
+    let onDone: () -> Void
+
+    private var hasOp: Bool {
+        AmountExpressionEvaluator.hasOperator(text)
+    }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            // Top micro bar: clear + live hint + dismiss
+            HStack(spacing: 10) {
+                Button {
+                    triggerHaptic(.light)
+                    text = ""
+                } label: {
+                    Text("清空")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Capsule().fill(Color.primary.opacity(0.07)))
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                if hasOp, let val = AmountExpressionEvaluator.evaluate(text) {
+                    Text("计算结果：¥\(AmountExpressionEvaluator.format(val))")
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(val > 0 ? Color.accentColor : Color.red)
+                }
+
+                Spacer()
+
+                Button {
+                    triggerHaptic(.light)
+                    evaluateIfNeeded()
+                    onDone()
+                } label: {
+                    Image(systemName: "keyboard.chevron.compact.down")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Capsule().fill(Color.primary.opacity(0.07)))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 4)
+
+            // 4-column calculator grid
+            VStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    digitKey("7")
+                    digitKey("8")
+                    digitKey("9")
+                    opKey("÷")
+                }
+                HStack(spacing: 8) {
+                    digitKey("4")
+                    digitKey("5")
+                    digitKey("6")
+                    opKey("×")
+                }
+                HStack(spacing: 8) {
+                    digitKey("1")
+                    digitKey("2")
+                    digitKey("3")
+                    opKey("-")
+                }
+                HStack(spacing: 8) {
+                    digitKey(".")
+                    digitKey("0")
+                    backspaceKey
+                    opKey("+")
+                }
+                Button {
+                    triggerHaptic(.medium)
+                    if hasOp {
+                        evaluateIfNeeded()
+                    } else {
+                        onDone()
+                    }
+                } label: {
+                    Text(hasOp ? "= 确认计算" : "完成")
+                        .font(.headline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 46)
+                        .background(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(Color.accentColor)
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 10)
+        .padding(.bottom, 10)
+        .background(
+            UnevenRoundedRectangle(
+                topLeadingRadius: 24,
+                bottomLeadingRadius: 0,
+                bottomTrailingRadius: 0,
+                topTrailingRadius: 24,
+                style: .continuous
+            )
+            .fill(.ultraThinMaterial)
+            .shadow(color: .black.opacity(0.10), radius: 14, y: -4)
+            .ignoresSafeArea(edges: .bottom)
+        )
+    }
+
+    private func digitKey(_ label: String) -> some View {
+        Button {
+            triggerHaptic(.light)
+            appendDigit(label)
+        } label: {
+            Text(label)
+                .font(.title2.weight(.medium).monospacedDigit())
+                .foregroundStyle(.primary)
+                .frame(maxWidth: .infinity)
+                .frame(height: 48)
+                .background(
+                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        .fill(Color(.secondarySystemGroupedBackground).opacity(0.92))
+                )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func opKey(_ symbol: String) -> some View {
+        Button {
+            triggerHaptic(.light)
+            appendOperator(symbol)
+        } label: {
+            Text(symbol)
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(Color.accentColor)
+                .frame(maxWidth: .infinity)
+                .frame(height: 48)
+                .background(
+                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        .fill(Color.accentColor.opacity(0.13))
+                )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var backspaceKey: some View {
+        Button {
+            triggerHaptic(.light)
+            if !text.isEmpty {
+                text.removeLast()
+            }
+        } label: {
+            Image(systemName: "delete.left")
+                .font(.title3.weight(.medium))
+                .foregroundStyle(.primary)
+                .frame(maxWidth: .infinity)
+                .frame(height: 48)
+                .background(
+                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        .fill(Color(.secondarySystemGroupedBackground).opacity(0.75))
+                )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func appendDigit(_ d: String) {
+        if d == "." {
+            // Only allow one decimal point per numeric segment
+            let lastSegment = text.split(whereSeparator: { AmountExpressionEvaluator.operators.contains($0) }).last.map(String.init) ?? ""
+            if lastSegment.contains(".") { return }
+            if lastSegment.isEmpty || (text.last.map { AmountExpressionEvaluator.operators.contains($0) } ?? false) {
+                text += "0."
+                return
+            }
+            text += "."
+            return
+        }
+        if text == "0" {
+            text = d
+        } else {
+            text += d
+        }
+    }
+
+    private func appendOperator(_ op: String) {
+        guard !text.isEmpty else { return }
+        if let last = text.last, AmountExpressionEvaluator.operators.contains(last) {
+            text.removeLast()
+            text += op
+            return
+        }
+        if text.last == "." {
+            text.removeLast()
+        }
+        text += op
+    }
+
+    private func evaluateIfNeeded() {
+        guard hasOp, let val = AmountExpressionEvaluator.evaluate(text) else { return }
+        text = AmountExpressionEvaluator.format(val)
+    }
+
+    private func triggerHaptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle) {
+        UIImpactFeedbackGenerator(style: style).impactOccurred()
     }
 }

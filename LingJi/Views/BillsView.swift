@@ -277,6 +277,7 @@ struct BillsView: View {
             }
             .onChange(of: bills.count) { _, _ in
                 NotificationManager.rescheduleAllVoucherReminders(for: bills)
+                consumePendingOpenBill()
             }
             .onChange(of: billingMonthStartDay) { _, newDay in
                 selectedMonth = BillingPeriod.anchorMonth(containing: Date(), startDay: newDay)
@@ -723,12 +724,19 @@ struct BillsView: View {
         }
     }
     private func consumePendingOpenBill() {
-        guard let billId = pendingOpenBillId,
-              let target = bills.first(where: { $0.id == billId }) else { return }
+        guard let billId = pendingOpenBillId else { return }
+        let target: BillRecord?
+        if let hit = bills.first(where: { $0.id == billId }) {
+            target = hit
+        } else {
+            let descriptor = FetchDescriptor<BillRecord>(predicate: #Predicate { $0.id == billId })
+            target = try? context.fetch(descriptor).first
+        }
+        guard let target else { return }
         selectedMonth = BillingPeriod.anchorMonth(containing: target.date, startDay: billingMonthStartDay)
         pendingOpenBillId = nil
 
-        if target.accountId == nil {
+        if RecordingMode.current != .expenseOnly && target.accountId == nil {
             let extractedTail = AccountMatcher.extractCardTail(from: target.rawText)
             let billTail = String(target.cardTail.filter { $0.isNumber }.prefix(4))
             let finalTail = billTail.count == 4 ? billTail : extractedTail

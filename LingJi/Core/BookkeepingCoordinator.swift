@@ -1005,17 +1005,81 @@ enum BillDetailEnricher {
         return nil
     }
 
-    /// Infers a sensible category (e.g. 外卖 / 咖啡奶茶 / 餐饮 / 买菜生鲜 / 交通) when the rule/AI
-    /// only returned a generic fallback like 未分类 / 购物 / 其他.
+    /// Comprehensive category guard: corrects generic or mismatched shopping/daily-goods guesses
+    /// (e.g. "生活用品" for "今禧小火锅") across ALL active categories and everyday domains.
+    /// Priority:
+    /// 1) Dynamic direct match against the user's CURRENT active subcategory names in merchant name;
+    /// 2) Multi-domain semantic rules (dining, transport, medical, pets, entertainment, utilities, personal care) on merchant name;
+    /// 3) Full rawText fallback when category is still strictly generic.
     static func inferCategory(merchant: String, rawText: String, currentCategory: String, direction: BillDirection) -> String {
         guard direction == .expense else { return currentCategory }
-        let generic: Set<String> = ["", "未分类", "购物", "其他", "其他支出"]
-        guard generic.contains(currentCategory) else { return currentCategory }
-
+        let mLower = merchant.lowercased()
         let hay = "\(merchant) \(rawText)".lowercased()
-        if ["奶茶", "咖啡", "瑞幸", "星巴克", "霸王茶姬", "喜茶", "奈雪", "爷爷不泡茶", "茉莉奶白", "蜜雪冰城", "库迪", "manner", "茶百道", "古茗", "沪上阿姨"].contains(where: { hay.contains($0) }) {
-            return "咖啡奶茶"
+
+        let overridable: Set<String> = [
+            "", "未分类", "购物", "其他", "其他支出",
+            "生活用品", "日用", "日用百货", "百货", "网购", "电商"
+        ]
+        guard overridable.contains(currentCategory) else { return currentCategory }
+
+        // 1. Data-driven dynamic match: if merchant name literally contains any active subcategory name (len >= 2)
+        //    (excluding generic shopping/daily buckets), prefer the longest exact match (supports custom categories too!).
+        let excludedDynamic: Set<String> = ["购物", "其他", "未分类", "生活用品", "日用", "百货", "网购", "电商", "餐饮", "交通", "住房"]
+        let activeSubs = CategoryMeta.groups(for: direction)
+            .flatMap { $0.children.map { $0.name } }
+            .filter { $0.count >= 2 && !excludedDynamic.contains($0) }
+            .sorted { $0.count > $1.count }
+        if let directHit = activeSubs.first(where: { mLower.contains($0.lowercased()) }) {
+            return directHit
         }
+
+        // 2. Comprehensive multi-domain semantic rules on merchant name
+        let merchantRules: [(keywords: [String], target: String)] = [
+            // 餐饮细分
+            (["火锅", "串串", "冒菜", "麻辣香锅", "海底捞", "呷哺", "巴奴", "小龙坎", "大龙燚", "捞王", "珮姐", "朱光玉", "楠火锅", "涮肉", "寿喜烧"], "火锅"),
+            (["烧烤", "烤肉", "烤串", "烤鱼", "铁板烧", "木屋烧烤", "西塔老太太", "撸串"], "烧烤"),
+            (["奶茶", "霸王茶姬", "喜茶", "奈雪", "爷爷不泡茶", "茉莉奶白", "蜜雪冰城", "茶百道", "古茗", "沪上阿姨", "一点点", "coco", "茶颜悦色", "书亦烧仙草", "柠季", "益禾堂", "茶话弄"], "奶茶"),
+            (["咖啡", "瑞幸", "星巴克", "库迪", "manner", "luckin", "starbucks", "tims", "挪瓦", "皮爷", "arabica", "m stand"], "咖啡"),
+            (["甜品", "蛋糕", "烘焙", "面包", "好利来", "鲍师傅", "哈根达斯", "冰淇淋", "糖水", "满记", "鲜芋仙", "许留山", "喜饼", "泡芙"], "甜品"),
+            (["水果", "百果园", "鲜丰水果", "果切", "果业"], "水果"),
+            (["零食", "来伊份", "良品铺子", "三只松鼠", "零食很忙", "好想来", "赵一鸣", "鸭脖", "绝味", "周黑鸭", "煌上煌", "炒货", "干果"], "零食"),
+            (["麦当劳", "肯德基", "汉堡王", "塔斯汀", "华莱士", "必胜客", "萨莉亚", "赛百味", "沙县", "黄焖鸡", "老乡鸡", "乡村基", "大米先生", "真功夫", "吉野家", "牛肉汤", "拉面", "拌面", "米粉", "螺蛳粉", "炒饭", "盖浇饭", "饺子", "馄饨", "包子", "米线", "麻辣烫", "炸鸡", "快餐", "便当", "面馆", "粉店", "粥铺", "食堂", "肠粉", "酸辣粉", "肉夹馍", "煎饼"], "快餐"),
+            (["餐厅", "饭店", "小炒", "酒楼", "私房菜", "大排档", "居酒屋", "日料", "韩餐", "湘菜", "川菜", "粤菜", "本帮菜", "菜馆", "食府", "餐饮", "酒馆", "精酿", "茶餐厅", "茶楼", "早茶", "自助餐", "西餐", "牛排", "披萨", "寿司", "料理"], "餐饮"),
+            (["盒马", "叮咚买菜", "山姆", "小象超市", "朴朴", "买菜", "菜市场", "生鲜", "肉铺", "水产", "海鲜"], "做饭食材"),
+            // 交通出行
+            (["滴滴", "高德打车", "曹操出行", "t3出行", "花小猪", "享道出行", "首汽约车", "出租车", "网约车"], "打车"),
+            (["12306", "火车票", "高铁", "铁路", "动车"], "火车高铁"),
+            (["地铁", "公交", "通卡", "一卡通", "乘车码"], "公共交通"),
+            (["停车", "泊车", "车库", "etc", "高速"], "停车"),
+            (["加油", "中石化", "中石油", "壳牌", "充电桩", "特来电", "星星充电", "蔚来能源"], "加油"),
+            (["哈啰", "青桔", "美团单车", "共享单车"], "交通"),
+            // 医疗健康
+            (["大药房", "药店", "药房", "医药", "益丰", "老百姓", "大参林", "一心堂", "海王星辰"], "药品"),
+            (["医院", "诊所", "门诊", "卫生院", "口腔", "牙科", "眼科", "体检", "美年大健康", "爱康国宾"], "医疗"),
+            // 宠物
+            (["宠物", "猫粮", "狗粮", "猫砂", "宠医", "瑞鹏", "芭比堂", "萌宠"], "宠物"),
+            // 娱乐运动
+            (["影城", "电影", "万达影", "淘票票", "猫眼电影"], "电影"),
+            (["健身", "乐刻", "超级猩猩", "瑜伽", "游泳", "球馆", "羽毛球", "网球", "台球"], "运动"),
+            (["ktv", "密室", "剧本杀", "网吧", "网咖", "电玩", "游乐场", "景区", "门票", "博物馆", "足浴", "按摩", "推拿", "洗浴", "汤泉"], "娱乐"),
+            // 通讯水电住房
+            (["中国移动", "中国联通", "中国电信", "广电", "话费", "宽带", "流量"], "话费通讯"),
+            (["国家电网", "南方电网", "电费", "水费", "燃气", "煤气", "供暖", "热力"], "水电燃气"),
+            (["物业", "房租", "自如", "链家", "贝壳"], "住房"),
+            // 美容理发
+            (["理发", "美发", "造型", "发艺", "沙龙", "美甲", "美睫", "美容", "护肤"], "美容美发")
+        ]
+
+        for rule in merchantRules {
+            if rule.keywords.contains(where: { mLower.contains($0) }) {
+                return rule.target
+            }
+        }
+
+        // 3. Fallback to full rawText cues only for strictly generic categories
+        let strictlyGeneric: Set<String> = ["", "未分类", "购物", "其他", "其他支出"]
+        guard strictlyGeneric.contains(currentCategory) else { return currentCategory }
+
         let isExpressParcel = ["菜鸟驿站", "快递单号", "物流信息", "顺丰速运", "中通", "圆通", "韵达", "申通", "极兔", "驿站"].contains(where: { hay.contains($0) })
         let takeawayCues = [
             "打赏骑士", "联系骑士", "骑手", "蜂鸟准时达", "超20分钟免单",
@@ -1027,14 +1091,10 @@ enum BillDetailEnricher {
         if !isExpressParcel && takeawayCues.contains(where: { hay.contains($0) }) {
             return "外卖"
         }
-        if ["牛肉汤", "拉面", "拌面", "米粉", "螺蛳粉", "炒饭", "盖浇饭", "饺子", "火锅", "烤肉", "烧烤", "汉堡", "赛百味", "麦当劳", "肯德基", "食堂", "包子", "餐厅", "饭店", "小炒", "麻辣烫", "炸鸡", "啤酒", "精酿"].contains(where: { hay.contains($0) }) {
-            return "餐饮"
-        }
-        if ["盒马", "叮咚买菜", "山姆", "小象超市", "买菜", "生鲜", "菜市场", "便利店", "全家", "罗森", "7-eleven"].contains(where: { hay.contains($0) }) {
-            return "买菜生鲜"
-        }
-        if ["滴滴", "高德打车", "12306", "火车票", "高铁", "地铁", "公交", "停车费", "加油站", "哈啰"].contains(where: { hay.contains($0) }) {
-            return "交通"
+        for rule in merchantRules {
+            if rule.keywords.contains(where: { hay.contains($0) }) {
+                return rule.target
+            }
         }
         return currentCategory
     }

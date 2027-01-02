@@ -62,12 +62,17 @@ struct MainTabView: View {
                 .tag(AppTab.settings)
         }
         .onReceive(NotificationCenter.default.publisher(for: .lingjiOpenBill)) { note in
+            PendingOpenBillStore.clear()
             if let billId = note.object as? UUID {
                 pendingOpenBillId = billId
             }
             selectedTab = .bills
         }
         .onAppear {
+            if let billId = PendingOpenBillStore.consume() {
+                selectedTab = .bills
+                pendingOpenBillId = billId
+            }
             updateChecker.checkOnLaunchIfNeeded()
             RecurringBillService.processDueRules(context: SharedContainer.shared.mainContext)
             resumePendingBGImageIfNeeded()
@@ -76,6 +81,10 @@ struct MainTabView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            if let billId = PendingOpenBillStore.consume() {
+                selectedTab = .bills
+                pendingOpenBillId = billId
+            }
             RecurringBillService.processDueRules(context: SharedContainer.shared.mainContext)
             resumePendingBGImageIfNeeded()
             Task { @MainActor in
