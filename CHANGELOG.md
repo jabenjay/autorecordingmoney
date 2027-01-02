@@ -1,3 +1,12 @@
+## v1.204（2027-01-02）
+- 重大重构（基于 Apple iOS 26 AppIntents 官方文档）：改用 **`requestConfirmation(conditions: .always, actionName: .custom(acceptLabel: "知道了", denyLabel: "去查看"), ...)` 确认式交互卡片**——
+  - **自动弹出完整大卡片**（不再像普通通知一样收成两行横幅）。
+  - **彻底没有底部多余的蓝色「完成」大按钮**，系统原生只渲染「去查看」（左，灰）和「知道了」（右，蓝）两个按钮。
+  - **点「知道了」立刻关闭卡片；点「去查看」立刻关闭卡片并跳转至 `记账吧` 账单页**。
+  - 卡片外层透出系统液态玻璃边框、四周等距留白、精致紧凑字号，支持单笔/多笔自动撑高。
+  - 移除不再需要的 `LingJiNotificationContent` 扩展目标（简化全能签签名）。
+- 修复：灵动岛右侧多出一个圆形 App 图标且缺失旋转进度圆环的根因——`executeImageIntent` 与 `BookkeepingCoordinator.processBase64Image` 此前重复调用了两次 `LiveActivityManager.start`，现新增 `startLiveActivity: false` 参数确保单次识别只启动 1 个实时活动，恢复「左侧图标 + 右侧旋转进度圆环」一体显示。
+
 ## v1.203（2027-01-02）
 - 架构升级：新增 **`UNNotificationContentExtension` 自定义通知扩展**（`LingJiNotificationContent`，`com.lingji.app.notificationcontent`），彻底替代快捷指令 `ShowsSnippetView`——
   - **彻底去除系统底部蓝色「完成」大按钮**，卡片仅保留「去查看」和「知道了」两个真实可用的按钮。

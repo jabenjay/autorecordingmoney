@@ -61,8 +61,10 @@ enum BookkeepingCoordinator {
     /// All bills recorded in the most recent `processText` / `processBase64Image` call (supports multi-order pages).
     static var lastBatchBills: [BillRecord] = []
 
-    static func processBase64Image(_ base64: String, context: ModelContext, preferFastTextAI: Bool = false, suppressResultCard: Bool = false) async throws -> RecordingResult {
-        LiveActivityManager.start(stage: "识别中", sourceLabel: "账单", merchant: "正在识别账单…")
+    static func processBase64Image(_ base64: String, context: ModelContext, preferFastTextAI: Bool = false, suppressResultCard: Bool = false, startLiveActivity: Bool = true) async throws -> RecordingResult {
+        if startLiveActivity {
+            LiveActivityManager.start(stage: "识别中", sourceLabel: "账单", merchant: "正在识别账单…")
+        }
         let ocrText = try await OCRService.recognizeText(fromBase64: base64)
         let compactImg = makeCompactJPEGBASE64(fromBase64: base64)
         return try await processText(ocrText, preferredSource: .bill, imageBase64: compactImg, preferFastTextAI: preferFastTextAI, suppressResultCard: suppressResultCard, context: context)

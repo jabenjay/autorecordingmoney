@@ -1,5 +1,6 @@
 import AppIntents
 import Foundation
+import SwiftUI
 import UIKit
 
 enum IntentBillSource: String, AppEnum {
@@ -23,7 +24,7 @@ enum IntentBillSource: String, AppEnum {
 
 struct ParseBillTextIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "解析账单文本记账"
-    static var description = IntentDescription("识别中灵动岛显示进度，完成后以无系统完成按钮的自定义通知大卡片展示结果。")
+    static var description = IntentDescription("识别中灵动岛显示进度，完成后弹出带「去查看 / 知道了」的液态玻璃大卡片（无多余完成按钮）。")
     static var openAppWhenRun: Bool = false
 
     @Parameter(title: "账单文本")
@@ -38,6 +39,8 @@ struct ParseBillTextIntent: LiveActivityIntent {
         LiveActivityManager.start(stage: "识别中", sourceLabel: preferredSource.displayName, merchant: "正在识别账单…", fromLiveActivityIntent: true)
         let context = SharedContainer.shared.mainContext
         SharedContainer.seedIfNeeded(context: context)
+        var items: [BillResultPayloadItem] = []
+        var errMsg: String? = nil
         do {
             let result = try await BookkeepingCoordinator.processText(
                 text,
@@ -47,30 +50,38 @@ struct ParseBillTextIntent: LiveActivityIntent {
             )
             await LiveActivityManager.endImmediatelyAsync()
             let bills = BookkeepingCoordinator.lastBatchBills.isEmpty ? [result.bill] : BookkeepingCoordinator.lastBatchBills
-            let df = DateFormatter()
-            df.dateFormat = "yyyy-MM-dd HH:mm"
-            let items = bills.map { bill -> BillResultPayloadItem in
-                let sign = bill.direction == .income ? "+" : "-"
-                let catPath = CategoryMeta.displayPath(for: bill.category, direction: bill.direction)
-                let meta = CategoryMeta.meta(for: bill.category, direction: bill.direction)
-                let summary = bill.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? bill.merchant : bill.note
-                return BillResultPayloadItem(
-                    id: bill.id.uuidString,
-                    categoryPath: catPath,
-                    categorySymbol: meta.sfSymbol,
-                    colorHex: meta.colorHex,
-                    merchant: summary,
-                    amountText: "\(sign)¥\(String(format: "%.2f", bill.amount))",
-                    isIncome: bill.direction == .income,
-                    timeText: df.string(from: bill.date)
-                )
-            }
-            NotificationManager.sendBillResultBanner(items: items, errorMessage: nil)
-            return .result()
+            items = bills.map { makeBillPayloadItem(from: $0) }
         } catch {
             await LiveActivityManager.endImmediatelyAsync()
-            NotificationManager.sendBillResultBanner(items: [], errorMessage: error.localizedDescription)
+            errMsg = error.localizedDescription
+        }
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            let action = ConfirmationActionName.custom(
+                acceptLabel: "知道了",
+                acceptAlternatives: [],
+                denyLabel: "去查看",
+                denyAlternatives: [],
+                destructive: false
+            )
+            do {
+                try await requestConfirmation(
+                    conditions: .always,
+                    actionName: action,
+                    dialog: nil,
+                    showDialogAsPrompt: false
+                ) {
+                    BillConfirmationCardView(items: items, errorMessage: errMsg)
+                }
+            } catch {
+                if let url = URL(string: "lingji://bills") {
+                    await UIApplication.shared.open(url)
+                }
+            }
             return .result()
         }
+        #endif
+        NotificationManager.sendBillResultBanner(items: items, errorMessage: errMsg)
+        return .result()
     }
 }

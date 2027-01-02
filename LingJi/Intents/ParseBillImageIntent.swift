@@ -1,5 +1,6 @@
 import AppIntents
 import Foundation
+import SwiftUI
 import UIKit
 
 enum PendingBGImageStore {
@@ -45,7 +46,7 @@ enum PendingBGImageStore {
     }
 }
 
-private func makePayloadItem(from bill: BillRecord) -> BillResultPayloadItem {
+func makeBillPayloadItem(from bill: BillRecord) -> BillResultPayloadItem {
     let sign = bill.direction == .income ? "+" : "-"
     let catPath = CategoryMeta.displayPath(for: bill.category, direction: bill.direction)
     let meta = CategoryMeta.meta(for: bill.category, direction: bill.direction)
@@ -65,7 +66,7 @@ private func makePayloadItem(from bill: BillRecord) -> BillResultPayloadItem {
 }
 
 @MainActor
-private func executeImageIntent(payload: String, sourceLabel: String, preferFastTextAI: Bool) async {
+private func executeImageIntentPayload(payload: String, sourceLabel: String, preferFastTextAI: Bool) async -> ([BillResultPayloadItem], String?) {
     PendingBGImageStore.save(payload)
     PendingBGImageStore.markInFlight()
     LiveActivityManager.start(stage: "识别中", sourceLabel: sourceLabel, merchant: "正在识别账单…", fromLiveActivityIntent: true)
@@ -77,14 +78,14 @@ private func executeImageIntent(payload: String, sourceLabel: String, preferFast
             payload,
             context: context,
             preferFastTextAI: preferFastTextAI,
-            suppressResultCard: true
+            suppressResultCard: true,
+            startLiveActivity: false
         )
         PendingBGImageStore.clear()
         NotificationManager.removeStatus(id: "lingji_err_pending")
         await LiveActivityManager.endImmediatelyAsync()
         let bills = BookkeepingCoordinator.lastBatchBills.isEmpty ? [result.bill] : BookkeepingCoordinator.lastBatchBills
-        let items = bills.map { makePayloadItem(from: $0) }
-        NotificationManager.sendBillResultBanner(items: items, errorMessage: nil)
+        return (bills.map { makeBillPayloadItem(from: $0) }, nil)
     } catch {
         await LiveActivityManager.endImmediatelyAsync()
         let isTransientNetwork: Bool
@@ -101,13 +102,53 @@ private func executeImageIntent(payload: String, sourceLabel: String, preferFast
         if !isTransientNetwork {
             PendingBGImageStore.clear()
         }
-        NotificationManager.sendBillResultBanner(items: [], errorMessage: error.localizedDescription)
+        return ([], error.localizedDescription)
     }
+}
+
+/// Presents the floating Liquid Glass confirmation card with ONLY 「去查看」 (left) and 「知道了」 (right) —
+/// NO extra system blue 「完成」 button! Both buttons close the card immediately.
+private func presentConfirmationResult<I: AppIntent>(
+    intent: I,
+    items: [BillResultPayloadItem],
+    errorMessage: String?
+) async {
+    #if compiler(>=6.2)
+    if #available(iOS 26.0, *) {
+        let action = ConfirmationActionName.custom(
+            acceptLabel: "知道了",
+            acceptAlternatives: [],
+            denyLabel: "去查看",
+            denyAlternatives: [],
+            destructive: false
+        )
+        do {
+            try await intent.requestConfirmation(
+                conditions: .always,
+                actionName: action,
+                dialog: nil,
+                showDialogAsPrompt: false
+            ) {
+                BillConfirmationCardView(items: items, errorMessage: errorMessage)
+            }
+            // User tapped 「知道了」 -> card already dismissed.
+        } catch {
+            // User tapped 「去查看」 -> card already dismissed; open bills page now.
+            await MainActor.run {
+                if let url = URL(string: "lingji://bills") {
+                    UIApplication.shared.open(url)
+                }
+            }
+        }
+        return
+    }
+    #endif
+    NotificationManager.sendBillResultBanner(items: items, errorMessage: errorMessage)
 }
 
 struct ParseBillImageIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "截图记账·文本优先"
-    static var description = IntentDescription("识别中灵动岛显示进度，完成后以无系统完成按钮的自定义通知大卡片展示结果。")
+    static var description = IntentDescription("识别中灵动岛显示进度，完成后弹出带「去查看 / 知道了」的液态玻璃大卡片（无多余完成按钮）。")
     static var openAppWhenRun: Bool = false
 
     @Parameter(title: "编码截图 (Base64)")
@@ -115,14 +156,15 @@ struct ParseBillImageIntent: LiveActivityIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        await executeImageIntent(payload: base64Image, sourceLabel: "账单", preferFastTextAI: true)
+        let (items, err) = await executeImageIntentPayload(payload: base64Image, sourceLabel: "账单", preferFastTextAI: true)
+        await presentConfirmationResult(intent: self, items: items, errorMessage: err)
         return .result()
     }
 }
 
 struct ParseBillImageVisionIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "截图记账·图像优先"
-    static var description = IntentDescription("直接将截图原图发给 AI 视觉模型识别，完成后以自定义通知大卡片展示结果。")
+    static var description = IntentDescription("直接将截图原图发给 AI 视觉模型识别，完成后弹出带「去查看 / 知道了」的液态玻璃大卡片。")
     static var openAppWhenRun: Bool = false
 
     @Parameter(title: "编码截图 (Base64)")
@@ -130,7 +172,8 @@ struct ParseBillImageVisionIntent: LiveActivityIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        await executeImageIntent(payload: base64Image, sourceLabel: "识图", preferFastTextAI: false)
+        let (items, err) = await executeImageIntentPayload(payload: base64Image, sourceLabel: "识图", preferFastTextAI: false)
+        await presentConfirmationResult(intent: self, items: items, errorMessage: err)
         return .result()
     }
 }
