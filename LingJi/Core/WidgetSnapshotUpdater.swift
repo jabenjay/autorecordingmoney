@@ -22,7 +22,7 @@ enum WidgetSnapshotUpdater {
         let monthTotal = monthExpenses.reduce(0.0) { $0 + $1.effectiveCNYAmount }
 
         let recentSource = !todayExpenses.isEmpty ? todayExpenses : monthExpenses
-        let recentItems: [WidgetRecentExpenseItem] = recentSource.prefix(2).map { bill in
+        let recentItems: [WidgetRecentExpenseItem] = recentSource.prefix(3).map { bill in
             let meta = CategoryMeta.meta(for: bill.category, direction: bill.direction)
             let displayName = bill.merchant.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 ? (bill.note.isEmpty ? bill.category : bill.note)

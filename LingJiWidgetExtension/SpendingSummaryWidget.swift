@@ -311,8 +311,12 @@ private struct SpendingSummaryWidgetView: View {
                 .frame(width: 0.8)
                 .padding(.vertical, 6)
 
-            // Right: Clean, compact recent expenses (strictly single-line, amount never truncated)
-            VStack(alignment: .leading, spacing: 7) {
+            // Right: Clean, compact recent expenses (up to 3 rows + "更多" when >= 4, strictly single-line)
+            let displayedTotal = entry.snapshot.todayCount > 0 ? entry.snapshot.todayCount : entry.snapshot.monthCount
+            let visibleItems = Array(entry.snapshot.recentItems.prefix(3))
+            let extraCount = max(0, displayedTotal - visibleItems.count)
+
+            VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 4) {
                     Text(entry.snapshot.todayCount > 0 ? "今日支出" : "最近支出")
                         .font(.system(size: 11, weight: .semibold))
@@ -327,7 +331,7 @@ private struct SpendingSummaryWidgetView: View {
                         .fixedSize(horizontal: true, vertical: false)
                 }
 
-                if entry.snapshot.recentItems.isEmpty {
+                if visibleItems.isEmpty {
                     Spacer(minLength: 0)
                     VStack(spacing: 4) {
                         Image(systemName: "checkmark.seal")
@@ -341,15 +345,15 @@ private struct SpendingSummaryWidgetView: View {
                     .frame(maxWidth: .infinity)
                     Spacer(minLength: 0)
                 } else {
-                    VStack(spacing: 6) {
-                        ForEach(entry.snapshot.recentItems.prefix(2)) { item in
-                            HStack(spacing: 6) {
+                    VStack(spacing: 4.5) {
+                        ForEach(visibleItems) { item in
+                            HStack(spacing: 5.5) {
                                 Circle()
                                     .fill(Color.blue.opacity(0.75))
-                                    .frame(width: 5, height: 5)
+                                    .frame(width: 4.5, height: 4.5)
 
                                 Text(item.merchant)
-                                    .font(.system(size: 11.5, weight: .medium))
+                                    .font(.system(size: 11, weight: .medium))
                                     .foregroundStyle(.primary)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.82)
@@ -357,21 +361,38 @@ private struct SpendingSummaryWidgetView: View {
                                 Spacer(minLength: 4)
 
                                 Text("¥\(String(format: "%.2f", item.amount))")
-                                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                                    .font(.system(size: 11, weight: .semibold, design: .rounded))
                                     .monospacedDigit()
                                     .foregroundStyle(.primary)
                                     .lineLimit(1)
                                     .fixedSize(horizontal: true, vertical: false)
                                     .layoutPriority(1)
                             }
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 7)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
                             .background(
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                RoundedRectangle(cornerRadius: 8.5, style: .continuous)
                                     .fill(colorScheme == .dark ? Color.white.opacity(0.06) : Color.white.opacity(0.70))
                             )
                         }
                     }
+
+                    if extraCount > 0 {
+                        HStack(spacing: 3) {
+                            Spacer(minLength: 0)
+                            Text("还有 \(extraCount) 笔 · 更多")
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 8.5, weight: .semibold))
+                                .foregroundStyle(.tertiary)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.top, 1)
+                    }
+
                     Spacer(minLength: 0)
                 }
             }

@@ -39,6 +39,9 @@ final class RecurringRule {
     var startDate: Date = Date()
     var nextDueDate: Date = Date()
     var lastExecutedDate: Date? = nil
+    /// 0 = unlimited; > 0 = automatically end after executing this many times
+    var maxOccurrences: Int = 0
+    var executedCount: Int = 0
     var isEnabled: Bool = true
     var createdAt: Date = Date()
 
@@ -60,6 +63,8 @@ final class RecurringRule {
         startDate: Date = Date(),
         nextDueDate: Date = Date(),
         lastExecutedDate: Date? = nil,
+        maxOccurrences: Int = 0,
+        executedCount: Int = 0,
         isEnabled: Bool = true,
         createdAt: Date = Date()
     ) {
@@ -80,7 +85,9 @@ final class RecurringRule {
         self.startDate = startDate
         self.nextDueDate = nextDueDate
         self.lastExecutedDate = lastExecutedDate
-        self.isEnabled = isEnabled
+        self.maxOccurrences = max(0, maxOccurrences)
+        self.executedCount = max(0, executedCount)
+        self.isEnabled = (maxOccurrences > 0 && executedCount >= maxOccurrences) ? false : isEnabled
         self.createdAt = createdAt
     }
 
@@ -135,5 +142,13 @@ final class RecurringRule {
         let sameYear = cal.component(.year, from: nextDueDate) == cal.component(.year, from: Date())
         df.dateFormat = sameYear ? "M月d日" : "yyyy年M月d日"
         return df.string(from: nextDueDate)
+    }
+
+    var isCompleted: Bool {
+        maxOccurrences > 0 && executedCount >= maxOccurrences
+    }
+
+    var remainingOccurrences: Int? {
+        maxOccurrences > 0 ? max(0, maxOccurrences - executedCount) : nil
     }
 }

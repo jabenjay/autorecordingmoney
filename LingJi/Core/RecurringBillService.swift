@@ -144,9 +144,20 @@ enum RecurringBillService {
         var createdCount = 0
         var lastCreatedSummary = ""
 
+        var didMutateRules = false
         for rule in enabledRules {
+            if rule.isCompleted {
+                rule.isEnabled = false
+                didMutateRules = true
+                continue
+            }
             var guardCount = 0
             while rule.nextDueDate <= now && guardCount < 60 {
+                if rule.maxOccurrences > 0 && rule.executedCount >= rule.maxOccurrences {
+                    rule.isEnabled = false
+                    didMutateRules = true
+                    break
+                }
                 guardCount += 1
                 let dueDate = rule.nextDueDate
                 let key = idempotencyKey(ruleId: rule.id, date: dueDate)
@@ -156,11 +167,19 @@ enum RecurringBillService {
                     context.insert(record)
                     existingOrderNos.insert(key)
                     createdCount += 1
+                    rule.executedCount += 1
                     let sign = record.direction == .income ? "+" : "-"
                     lastCreatedSummary = "\(record.merchant) \(sign)¥\(String(format: "%.2f", record.amount))"
                 }
 
                 rule.lastExecutedDate = dueDate
+                didMutateRules = true
+
+                if rule.maxOccurrences > 0 && rule.executedCount >= rule.maxOccurrences {
+                    rule.isEnabled = false
+                    break
+                }
+
                 rule.nextDueDate = computeNextDueDate(
                     after: dueDate,
                     frequency: rule.frequency,
@@ -173,8 +192,11 @@ enum RecurringBillService {
             }
         }
 
-        if createdCount > 0 {
+        if createdCount > 0 || didMutateRules {
             try? context.save()
+        }
+        if createdCount > 0 {
+            WidgetSnapshotUpdater.sync(context: context)
             let title = createdCount == 1 ? "周期记账已自动入账" : "周期记账已入账 \(createdCount) 笔"
             let body = createdCount == 1 ? lastCreatedSummary : "最新：\(lastCreatedSummary)，打开记账吧查看明细"
             NotificationManager.sendStatus(id: "lingji_recurring_done", title: title, body: body, silent: false)
@@ -193,7 +215,14 @@ enum RecurringBillService {
         let record = createBill(from: rule, date: now, orderNo: key, accounts: accounts)
         context.insert(record)
         rule.lastExecutedDate = now
+        rule.executedCount += 1
+        if rule.maxOccurrences > 0 && rule.executedCount >= rule.maxOccurrences {
+            rule.isEnabled = false
+        }
         try? context.save()
+        WidgetSnapshotUpdater.sync(context: context)
+        let all = (try? context.fetch(FetchDescriptor<RecurringRule>())) ?? []
+        rescheduleReminders(for: all)
     }
 
     @MainActor
@@ -242,7 +271,7 @@ enum RecurringBillService {
 
             let now = Date()
             let cal = Calendar.current
-            for rule in rules where rule.isEnabled && rule.amount > 0 && rule.nextDueDate > now {
+            for rule in rules where rule.isEnabled && !rule.isCompleted && rule.amount > 0 && rule.nextDueDate > now {
                 let comps = cal.dateComponents([.year, .month, .day, .hour, .minute], from: rule.nextDueDate)
                 let content = UNMutableNotificationContent()
                 let sign = rule.direction == .income ? "+" : "-"

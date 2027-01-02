@@ -155,11 +155,28 @@ struct RecurringBillsView: View {
                 Text("·")
                     .foregroundStyle(.tertiary)
 
-                Text(rule.isEnabled ? "下次 \(rule.nextDueText)" : "已暂停")
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(rule.isEnabled ? Color.accentColor : .secondary)
+                if rule.isCompleted {
+                    Text("已结束 \(rule.executedCount)/\(rule.maxOccurrences)次")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(.orange)
+                        .lineLimit(1)
+                } else {
+                    Text(rule.isEnabled ? "下次 \(rule.nextDueText)" : "已暂停")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(rule.isEnabled ? Color.accentColor : .secondary)
+                        .lineLimit(1)
 
-                if !rule.accountNameSnapshot.isEmpty {
+                    if rule.maxOccurrences > 0 {
+                        Text("·")
+                            .foregroundStyle(.tertiary)
+                        Text("\(rule.executedCount)/\(rule.maxOccurrences)次")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+
+                if !rule.accountNameSnapshot.isEmpty && !rule.isCompleted {
                     Text("·")
                         .foregroundStyle(.tertiary)
                     Text(rule.accountNameSnapshot)
@@ -170,27 +187,36 @@ struct RecurringBillsView: View {
 
                 Spacer()
 
-                Toggle("", isOn: Binding(
-                    get: { rule.isEnabled },
-                    set: { enabled in
-                        rule.isEnabled = enabled
-                        if enabled && rule.nextDueDate < Date() {
-                            rule.nextDueDate = RecurringBillService.computeFirstDueDate(
-                                frequency: rule.frequency,
-                                dayOfMonth: rule.dayOfMonth,
-                                weekday: rule.weekday,
-                                intervalDays: rule.intervalDays,
-                                hour: rule.hour,
-                                minute: rule.minute,
-                                startDate: Date()
-                            )
+                if rule.isCompleted {
+                    Text("已结束")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.orange)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Color.orange.opacity(0.14), in: Capsule())
+                } else {
+                    Toggle("", isOn: Binding(
+                        get: { rule.isEnabled },
+                        set: { enabled in
+                            rule.isEnabled = enabled
+                            if enabled && rule.nextDueDate < Date() {
+                                rule.nextDueDate = RecurringBillService.computeFirstDueDate(
+                                    frequency: rule.frequency,
+                                    dayOfMonth: rule.dayOfMonth,
+                                    weekday: rule.weekday,
+                                    intervalDays: rule.intervalDays,
+                                    hour: rule.hour,
+                                    minute: rule.minute,
+                                    startDate: Date()
+                                )
+                            }
+                            try? context.save()
+                            RecurringBillService.rescheduleReminders(for: rules)
                         }
-                        try? context.save()
-                        RecurringBillService.rescheduleReminders(for: rules)
-                    }
-                ))
-                .labelsHidden()
-                .scaleEffect(0.85)
+                    ))
+                    .labelsHidden()
+                    .scaleEffect(0.85)
+                }
             }
         }
         .padding(.horizontal, 14)
@@ -249,6 +275,9 @@ private struct RecurringRuleEditorSheet: View {
         return Calendar.current.date(from: c) ?? Date()
     }()
     @State private var startDate: Date = Date()
+    @State private var hasOccurrenceLimit: Bool = false
+    @State private var maxOccurrences: Int = 12
+    @State private var executedCount: Int = 0
     @State private var isEnabled: Bool = true
     @State private var showingDeleteConfirm = false
 
@@ -357,13 +386,57 @@ private struct RecurringRuleEditorSheet: View {
                     DatePicker("开始日期", selection: $startDate, displayedComponents: .date)
                     DatePicker("记账时间", selection: $timeDate, displayedComponents: .hourAndMinute)
 
+                    Toggle("按次数自动结束", isOn: $hasOccurrenceLimit)
+
+                    if hasOccurrenceLimit {
+                        HStack {
+                            Text("总执行次数")
+                            Spacer()
+                            TextField("12", value: $maxOccurrences, format: .number)
+                                .keyboardType(.numberPad)
+                                .multilineTextAlignment(.trailing)
+                                .frame(width: 56)
+                                .font(.subheadline.weight(.semibold).monospacedDigit())
+                            Text("次")
+                                .foregroundStyle(.secondary)
+                            Stepper("", value: $maxOccurrences, in: 1...999)
+                                .labelsHidden()
+                        }
+
+                        if existing != nil {
+                            HStack {
+                                Text("已执行进度")
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Text("\(executedCount) / \(max(1, maxOccurrences)) 次")
+                                    .font(.subheadline.monospacedDigit())
+                                    .foregroundStyle(executedCount >= max(1, maxOccurrences) ? .orange : .secondary)
+                                if executedCount > 0 {
+                                    Button("重置") {
+                                        executedCount = 0
+                                        isEnabled = true
+                                    }
+                                    .font(.caption.weight(.medium))
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.mini)
+                                }
+                            }
+                        }
+                    }
+
                     HStack {
                         Text("下次自动入账")
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Text(previewNextDueText)
-                            .font(.subheadline.weight(.medium).monospacedDigit())
-                            .foregroundStyle(Color.accentColor)
+                        if hasOccurrenceLimit && executedCount >= max(1, maxOccurrences) {
+                            Text("已达上限（自动结束）")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(.orange)
+                        } else {
+                            Text(previewNextDueText)
+                                .font(.subheadline.weight(.medium).monospacedDigit())
+                                .foregroundStyle(Color.accentColor)
+                        }
                     }
                 }
 
@@ -462,6 +535,9 @@ private struct RecurringRuleEditorSheet: View {
         weekday = existing.weekday
         intervalDays = existing.intervalDays
         startDate = existing.startDate
+        hasOccurrenceLimit = existing.maxOccurrences > 0
+        maxOccurrences = existing.maxOccurrences > 0 ? existing.maxOccurrences : 12
+        executedCount = existing.executedCount
         isEnabled = existing.isEnabled
         var c = Calendar.current.dateComponents([.year, .month, .day], from: Date())
         c.hour = existing.hour
@@ -490,6 +566,9 @@ private struct RecurringRuleEditorSheet: View {
             startDate: startDate
         )
 
+        let finalMax = hasOccurrenceLimit ? max(1, min(999, maxOccurrences)) : 0
+        let finalEnabled = (finalMax > 0 && executedCount >= finalMax) ? false : isEnabled
+
         if let existing {
             existing.name = trimmedName
             existing.direction = direction
@@ -506,7 +585,9 @@ private struct RecurringRuleEditorSheet: View {
             existing.minute = m
             existing.startDate = startDate
             existing.nextDueDate = nextDue
-            existing.isEnabled = isEnabled
+            existing.maxOccurrences = finalMax
+            existing.executedCount = executedCount
+            existing.isEnabled = finalEnabled
         } else {
             let rule = RecurringRule(
                 name: trimmedName,
@@ -524,7 +605,9 @@ private struct RecurringRuleEditorSheet: View {
                 minute: m,
                 startDate: startDate,
                 nextDueDate: nextDue,
-                isEnabled: isEnabled
+                maxOccurrences: finalMax,
+                executedCount: 0,
+                isEnabled: finalEnabled
             )
             context.insert(rule)
         }
