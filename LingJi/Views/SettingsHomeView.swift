@@ -8,7 +8,6 @@ struct SettingsHomeView: View {
     @Query private var bills: [BillRecord]
     @Query private var merchantRules: [MerchantRule]
     @Query private var accounts: [Account]
-    @Query private var recurringRules: [RecurringRule]
 
     @State private var aiEnabled = AISettings.isEnabled
     @State private var baseURL = AISettings.baseURL
@@ -263,30 +262,6 @@ struct SettingsHomeView: View {
                             }
                             .buttonStyle(.plain)
 
-                            rowDivider
-
-                            NavigationLink {
-                                RecurringBillsView()
-                            } label: {
-                                let activeCount = recurringRules.filter(\.isEnabled).count
-                                HStack {
-                                    Label("周期记账", systemImage: "repeat.circle.fill")
-                                        .foregroundStyle(.primary)
-                                    Spacer()
-                                    if activeCount > 0 {
-                                        Text("\(activeCount) 条启用")
-                                            .font(.subheadline)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    Image(systemName: "chevron.right")
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(.tertiary)
-                                }
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 13)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
 
                             rowDivider
 

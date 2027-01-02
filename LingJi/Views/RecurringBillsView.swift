@@ -2,6 +2,7 @@ import SwiftUI
 import SwiftData
 
 struct RecurringBillsView: View {
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @Query(sort: \RecurringRule.createdAt, order: .reverse) private var rules: [RecurringRule]
     @Query(sort: \Account.createdAt) private var accounts: [Account]
@@ -32,6 +33,11 @@ struct RecurringBillsView: View {
         .navigationTitle("周期记账")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button("完成") {
+                    dismiss()
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     editingRule = nil

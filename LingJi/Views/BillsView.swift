@@ -30,6 +30,7 @@ struct BillsView: View {
     @State private var isShowingAllDates: Bool = false
     @State private var showDateRangeSheet: Bool = false
     @State private var showVoucherWallet: Bool = false
+    @State private var showRecurringBills: Bool = false
     @State private var didAlignPeriod = false
     @State private var searchText: String = ""
     @State private var activeSheet: BillsSheet? = nil
@@ -121,11 +122,24 @@ struct BillsView: View {
                                 .font(.largeTitle.bold())
                                 .foregroundStyle(.primary)
                             Spacer()
-                            Button {
-                                showVoucherWallet = true
-                            } label: {
-                                ZStack(alignment: .topTrailing) {
-                                    Image(systemName: "ticket.fill")
+                            HStack(spacing: 10) {
+                                Button {
+                                    showRecurringBills = true
+                                } label: {
+                                    Image(systemName: "repeat")
+                                        .font(.system(size: 16, weight: .semibold))
+                                        .foregroundStyle(Color.primary)
+                                        .frame(width: 40, height: 40)
+                                        .liquidGlassInteractive(in: Circle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("周期记账")
+
+                                Button {
+                                    showVoucherWallet = true
+                                } label: {
+                                    ZStack(alignment: .topTrailing) {
+                                        Image(systemName: "ticket.fill")
                                         .font(.system(size: 16, weight: .semibold))
                                         .foregroundStyle(Color.primary)
                                         .frame(width: 40, height: 40)
@@ -142,7 +156,8 @@ struct BillsView: View {
                                 }
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel("券包")
+                                .accessibilityLabel("券包")
+                            }
                         }
                         .padding(.top, 6)
 
@@ -209,6 +224,11 @@ struct BillsView: View {
             .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showVoucherWallet) {
                 VoucherWalletView()
+            }
+            .sheet(isPresented: $showRecurringBills) {
+                NavigationStack {
+                    RecurringBillsView()
+                }
             }
             .sheet(item: $activeSheet, onDismiss: handleSheetDismiss) { sheet in
                 switch sheet {

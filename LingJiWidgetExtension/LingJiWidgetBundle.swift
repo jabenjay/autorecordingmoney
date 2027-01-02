@@ -62,6 +62,40 @@ private struct AppIconBadge: View {
     }
 }
 
+
+/// Crisp, bold circular spinner for Dynamic Island compactTrailing.
+/// Driven continuously by LiveActivityManager's 0.9s `animStep` ticks (180°/tick)
+/// so it stays thick, bright, and smoothly rotating with no fixed duration limit.
+private struct CompactAnalyzingSpinner: View {
+    let step: Int
+    var size: CGFloat = 17
+    var lineWidth: CGFloat = 2.6
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .stroke(Color.white.opacity(0.18), lineWidth: lineWidth)
+            Circle()
+                .trim(from: 0.0, to: 0.72)
+                .stroke(
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.28, green: 0.86, blue: 0.98),
+                            Color(red: 0.22, green: 0.62, blue: 1.0)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
+                )
+                .rotationEffect(.degrees(Double(step) * 180.0))
+                .animation(.linear(duration: 0.9), value: step)
+        }
+        .frame(width: size, height: size)
+        .padding(.trailing, 1)
+    }
+}
+
 private struct StatusBadgeIcon: View {
     let statusKind: String
     let symbol: String
@@ -371,11 +405,7 @@ struct BookkeepingLiveActivityWidget: Widget {
                 AppIconBadge(size: 20)
             } compactTrailing: {
                 if isAnalyzing {
-                    ProgressView()
-                        .progressViewStyle(.circular)
-                        .tint(.cyan)
-                        .scaleEffect(0.68)
-                        .frame(width: 20, height: 20)
+                    CompactAnalyzingSpinner(step: context.state.animStep ?? 0, size: 17, lineWidth: 2.6)
                 } else {
                     Text(isError ? "重试" : context.state.amountText)
                         .font(.system(size: 11, weight: .bold).monospacedDigit())
