@@ -13,6 +13,18 @@ struct SettingsHomeView: View {
     @StateObject private var updateChecker = UpdateChecker.shared
     @AppStorage("billing_month_start_day") private var billingMonthStartDay: Int = 1
     @AppStorage(RecordingMode.storageKey) private var recordingModeRaw: String = RecordingMode.both.rawValue
+    @AppStorage(AppThemeStyle.storageKey) private var themeStyleRaw: String = AppThemeStyle.flat.rawValue
+
+    private var themeStyleBinding: Binding<AppThemeStyle> {
+        Binding(
+            get: { AppThemeStyle(rawValue: themeStyleRaw) ?? .flat },
+            set: { newStyle in
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    themeStyleRaw = newStyle.rawValue
+                }
+            }
+        )
+    }
 
     private var recordingModeBinding: Binding<RecordingMode> {
         Binding(
@@ -41,12 +53,20 @@ struct SettingsHomeView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
-                    // 1. 记账模式
+                    // 1. 记账模式 & 界面主题
                     settingsSection("记账模式") {
                         LiquidGlassSegmentedPicker(
                             options: Array(RecordingMode.allCases),
                             title: { $0.title },
                             selection: recordingModeBinding
+                        )
+                    }
+
+                    settingsSection("界面主题") {
+                        LiquidGlassSegmentedPicker(
+                            options: Array(AppThemeStyle.allCases),
+                            title: { $0.title },
+                            selection: themeStyleBinding
                         )
                     }
 

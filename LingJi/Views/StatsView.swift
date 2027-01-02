@@ -606,11 +606,36 @@ private struct LiquidGlassDonutChart: View {
         ZStack {
             ForEach(arcs, id: \.slice.id) { item in
                 let arcShape = DonutArcShape(startAngle: item.start, endAngle: item.end, innerRatio: 0.60)
-                arcShape
-                    .fill(item.slice.color)
-                    .overlay {
-                        arcShape.stroke(Color(.systemBackground), lineWidth: 1.5)
+                if AppThemeStyle.current == .liquidGlass {
+                    #if compiler(>=6.2)
+                    if #available(iOS 26.0, *) {
+                        arcShape
+                            .fill(item.slice.color.opacity(0.62))
+                            .glassEffect(.regular.tint(item.slice.color.opacity(0.52)), in: arcShape)
+                            .overlay {
+                                arcShape.stroke(Color.white.opacity(0.42), lineWidth: 0.7)
+                            }
+                    } else {
+                        arcShape
+                            .fill(item.slice.color.opacity(0.75))
+                            .overlay {
+                                arcShape.stroke(Color.white.opacity(0.55), lineWidth: 0.8)
+                            }
                     }
+                    #else
+                    arcShape
+                        .fill(item.slice.color.opacity(0.75))
+                        .overlay {
+                            arcShape.stroke(Color.white.opacity(0.55), lineWidth: 0.8)
+                        }
+                    #endif
+                } else {
+                    arcShape
+                        .fill(item.slice.color)
+                        .overlay {
+                            arcShape.stroke(Color(.systemBackground), lineWidth: 1.5)
+                        }
+                }
                 #if false
                 arcShape
                     .fill(item.slice.color.opacity(0.75))
