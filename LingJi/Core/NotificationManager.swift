@@ -79,8 +79,8 @@ enum NotificationManager {
                   let expiry = bill.voucherExpiryDate else {
                 return nil
             }
-            let displayName = bill.goodsName.trimmingCharacters(in: .whitespacesAndNewlines)
-            let finalName = displayName.isEmpty ? bill.merchant : displayName
+            let displayName = bill.merchant.trimmingCharacters(in: .whitespacesAndNewlines)
+            let finalName = displayName.isEmpty ? bill.goodsName.trimmingCharacters(in: .whitespacesAndNewlines) : displayName
             return VoucherSnapshot(
                 billId: bill.id.uuidString,
                 name: finalName,
@@ -125,13 +125,16 @@ enum NotificationManager {
             let grouped = Dictionary(grouping: snapshots) { $0.expiryDay }
 
             // (daysBefore, hour, minute, whenText)
+            // 剩余 7 天：10:20
+            // 剩余 1-2 天（到期前 1 天，如次日 23:59 过期）：10:20
+            // 剩余 0-1 天（到期当天）：09:20、13:20、17:20
             let scheduleRules: [(daysBefore: Int, hour: Int, minute: Int, whenText: String)] = [
-                (7, 9, 0, "7天后"),
-                (3, 9, 0, "3天后"),
-                (2, 9, 0, "2天后"),
-                (1, 9, 0, "1天后"),
-                (1, 13, 0, "1天后"),
-                (1, 17, 0, "1天后")
+                (7, 10, 20, "7天后"),
+                (2, 10, 20, "2天后"),
+                (1, 10, 20, "1天后"),
+                (0, 9, 20, "今天"),
+                (0, 13, 20, "今天"),
+                (0, 17, 20, "今天")
             ]
 
             for (expiryDay, items) in grouped {
@@ -154,10 +157,34 @@ enum NotificationManager {
                     let content = UNMutableNotificationContent()
                     content.title = count > 1 ? "消费券到期提醒（\(count)张）" : "消费券到期提醒"
                     if count > 1 {
-                        content.body = "你存在有多张（\(count)张）消费券将于\(rule.whenText)到期，记得及时核销或退款"
+                        var seenNames = Set<String>()
+                        var uniqueNames: [String] = []
+                        for item in items {
+                            let trimmed = item.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard !trimmed.isEmpty, seenNames.insert(trimmed).inserted else { continue }
+                            let short = trimmed.count > 10 ? String(trimmed.prefix(10)) + "…" : trimmed
+                            uniqueNames.append(short)
+                        }
+                        let preview: String
+                        if uniqueNames.isEmpty {
+                            preview = ""
+                        } else if uniqueNames.count <= 3 && uniqueNames.count == count {
+                            preview = "（" + uniqueNames.joined(separator: "、") + "）"
+                        } else {
+                            preview = "（" + uniqueNames.prefix(3).joined(separator: "、") + (count > 3 || uniqueNames.count > 3 ? "等" : "") + "）"
+                        }
+                        if rule.daysBefore == 0 {
+                            content.body = "你有 \(count) 张消费券今天到期\(preview)，记得及时核销或退款"
+                        } else {
+                            content.body = "你有 \(count) 张消费券将于\(rule.whenText)到期\(preview)，记得及时核销或退款"
+                        }
                     } else {
                         let name = items[0].name
-                        content.body = "你有一张「\(name)」券将于\(rule.whenText)过期，记得及时核销或退款"
+                        if rule.daysBefore == 0 {
+                            content.body = "你有一张「\(name)」券今天到期，记得及时核销或退款"
+                        } else {
+                            content.body = "你有一张「\(name)」券将于\(rule.whenText)过期，记得及时核销或退款"
+                        }
                     }
                     content.sound = .default
                     content.userInfo = [
