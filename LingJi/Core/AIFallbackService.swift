@@ -19,6 +19,7 @@ struct SuggestedRegexRule {
 struct AIFallbackResult {
     let candidate: ParsedBillCandidate
     let suggestedRule: SuggestedRegexRule?
+    var extraCandidates: [ParsedBillCandidate] = []
 }
 
 enum AIFallbackError: LocalizedError {
@@ -198,9 +199,13 @@ enum AIFallbackService {
         输出要求：必须直接以 { 开头、以 } 结尾输出单个合法 JSON 对象，严禁输出任何解释、思考过程、核对步骤或 Markdown 代码块。
 
         【核心判别规则（适用于所有 App）】
+        0. 多笔订单列表（极其重要）：
+           - 若同一截图/文本包含**多笔独立的订单卡片**（如抖音/淘宝/美团「全部订单」列表，每张卡片有各自的店铺名与实付/合计），**必须把页面上所有完整可见的订单全部提取出来**，输出为 `{"orders":[{...},{...}]}`（每笔独立一条，严禁只取第一笔，也严禁合并金额）。
+           - 每个订单卡片内的 `voucherExpiry` / `voucherCode` **只属于该卡片本身**，绝不可把其他订单的有效期串到实物包裹订单（如「运输中」「待收货」）上！实物订单必须填 `""`。
+           - 单笔订单直接输出单个 JSON 对象即可。
         1. 金额（amount，必填正数，最多两位小数）：
            - 永远取整笔交易最终实际支付/扣款/入账总额：优先「实付 / 实付款 / 合计 / 应付 / 交易金额 / 扣款 / 支付金额 / 到账 / 退款金额」。
-           - 严禁误取：划线原价、单品单价、打包费/配送费分项、优惠/立减/红包/积分抵扣额、代金券面值（如「100元代金券」实付62.30必须取62.30）、「累计省XX元」「已省XX元」「还差XX元免配」、推荐/广告栏里的其他商品价格。
+           - 严禁误取：商品标题右侧的标价/原价（如订单卡片右上角 `¥79.00` 而右下角写 `实付 ¥43.40` 时**必须取 43.40**；标价 `¥32.00` 而右下角写 `合计 ¥18.09` 时**必须取 18.09**；标价 `¥67.90` 而右下角写 `合计 ¥55.80` 时**必须取 55.80**）、划线原价、打包/配送费分项、优惠/立减/红包抵扣额、代金券面值（如「100元代金券」实付62.30必须取62.30）、「累计省XX元」「还差XX元免配」、推荐/广告栏价格。
         2. 方向（direction）：
            - "income"：退款/已退款/原路退回/退货/冲正、收款、工资、奖金、返现、红包收入、他人转入、带「+」号的入账。
            - "expense"：付款/消费/扣款/购买/买券/缴费/充值/转账转出、带「-」号的支出（默认）。
@@ -246,7 +251,7 @@ enum AIFallbackService {
             ],
             temperature: 0,
             stream: false,
-            max_tokens: 1024
+            max_tokens: 2048
         )
 
         var req = URLRequest(url: url, timeoutInterval: timeout)
@@ -275,9 +280,13 @@ enum AIFallbackService {
         输出要求：必须直接以 { 开头、以 } 结尾输出单个合法 JSON 对象，严禁输出任何开场白、解释、思考过程、核对步骤或 Markdown 代码块。
 
         【核心判别规则（适用于所有 App 版式）】
+        0. 多笔订单列表（极其重要）：
+           - 若同一截图/文本包含**多笔独立的订单卡片**（如抖音/淘宝/美团「全部订单」列表，每张卡片有各自的店铺名与实付/合计），**必须把页面上所有完整可见的订单全部提取出来**，输出为 `{"orders":[{...},{...}]}`（每笔独立一条，严禁只取第一笔，也严禁合并金额）。
+           - 每个订单卡片内的 `voucherExpiry` / `voucherCode` **只属于该卡片本身**，绝不可把其他订单的有效期串到实物包裹订单（如「运输中」「待收货」）上！实物订单必须填 `""`。
+           - 单笔订单直接输出单个 JSON 对象即可。
         1. 金额（amount，必填正数，保留两位小数）：
            - 永远取整笔交易最终实际支付/扣款/入账总额：优先「实付 / 实付款 / 合计 / 应付 / 交易金额 / 扣款 / 支付金额 / 到账 / 退款金额」。
-           - 严禁误取：划线原价、单品单价、打包费/配送费分项、优惠/立减/红包/积分抵扣额、代金券面值（如「100元代金券」实付62.30必须取62.30）、「累计省XX元」「已省XX元」「还差XX元免配」、推荐/广告栏里的其他商品价格。
+           - 严禁误取：商品标题右侧的标价/原价（如订单卡片右上角 `¥79.00` 而右下角写 `实付 ¥43.40` 时**必须取 43.40**；标价 `¥32.00` 而右下角写 `合计 ¥18.09` 时**必须取 18.09**；标价 `¥67.90` 而右下角写 `合计 ¥55.80` 时**必须取 55.80**）、划线原价、打包/配送费分项、优惠/立减/红包抵扣额、代金券面值（如「100元代金券」实付62.30必须取62.30）、「累计省XX元」「还差XX元免配」、推荐/广告栏价格。
         2. 方向（direction）：
            - "income"：退款/已退款/原路退回/退货/冲正、收款、工资、奖金、返现、红包收入、他人转入、带「+」号的入账。
            - "expense"：付款/消费/扣款/购买/买券/缴费/充值/转账转出、带「-」号的支出。
@@ -426,41 +435,54 @@ enum AIFallbackService {
            let parsed = (try? JSONSerialization.jsonObject(with: jsonData)) as? [String: Any] {
             dict = parsed
         } else if let salvaged = salvageTruncatedJSON(from: jsonStr),
-                  let salvagedAmount = extractFlexibleDouble(salvaged["amount"]),
-                  abs(salvagedAmount) > 0 {
+                  (extractFlexibleDouble(salvaged["amount"]).map { abs($0) > 0 } == true || salvaged["orders"] != nil) {
             dict = salvaged
         } else {
             let snippet = String(rawContent.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
             throw AIFallbackError.badResponse("未能提取账单 JSON：\(snippet)")
         }
 
-        guard let amountVal = extractFlexibleDouble(dict["amount"]), abs(amountVal) > 0 else {
+        let tag = isVision ? "AI 识图" : "AI 识别"
+        func makeCandidate(from item: [String: Any]) -> ParsedBillCandidate? {
+            guard let amountVal = extractFlexibleDouble(item["amount"]), abs(amountVal) > 0 else {
+                return nil
+            }
+            let amount = abs(amountVal)
+            let dirStr = (extractFlexibleString(item["direction"]) ?? "expense").lowercased()
+            let dir: BillDirection = (dirStr == "income" || dirStr.contains("收入") || dirStr.contains("退款")) ? .income : .expense
+            let fallbackCat = dir == .income ? "其他" : "未分类"
+            return ParsedBillCandidate(
+                amount: (amount * 100).rounded() / 100,
+                direction: dir,
+                category: extractFlexibleString(item["category"]) ?? fallbackCat,
+                merchant: extractFlexibleString(item["merchant"]) ?? fallbackCat,
+                cardTail: (extractFlexibleString(item["cardTail"]) ?? "").filter { $0.isNumber },
+                platform: extractFlexibleString(item["platform"]) ?? tag,
+                orderNo: extractFlexibleString(item["orderNo"]) ?? "",
+                timeRaw: "",
+                balanceAfter: extractFlexibleDouble(item["balanceAfter"]),
+                source: .ai,
+                matchedRuleName: "\(tag) (\(AISettings.model))",
+                rawText: rawText,
+                note: extractFlexibleString(item["note"]) ?? "",
+                voucherExpiry: extractFlexibleString(item["voucherExpiry"]) ?? "",
+                voucherCode: extractFlexibleString(item["voucherCode"]) ?? ""
+            )
+        }
+
+        let allCandidates: [ParsedBillCandidate]
+        if let ordersArr = dict["orders"] as? [[String: Any]], !ordersArr.isEmpty {
+            allCandidates = ordersArr.compactMap { makeCandidate(from: $0) }
+        } else if let single = makeCandidate(from: dict) {
+            allCandidates = [single]
+        } else {
+            allCandidates = []
+        }
+
+        guard let candidate = allCandidates.first else {
             throw AIFallbackError.badResponse("未识别到有效金额")
         }
-        let amount = abs(amountVal)
-        let dirStr = (extractFlexibleString(dict["direction"]) ?? "expense").lowercased()
-        let dir: BillDirection = (dirStr == "income" || dirStr.contains("收入") || dirStr.contains("退款")) ? .income : .expense
-        let fallbackCat = dir == .income ? "其他" : "未分类"
-        let source = preferredSource ?? .ai
-        let tag = isVision ? "AI 识图" : "AI 识别"
-
-        let candidate = ParsedBillCandidate(
-            amount: (amount * 100).rounded() / 100,
-            direction: dir,
-            category: extractFlexibleString(dict["category"]) ?? fallbackCat,
-            merchant: extractFlexibleString(dict["merchant"]) ?? fallbackCat,
-            cardTail: (extractFlexibleString(dict["cardTail"]) ?? "").filter { $0.isNumber },
-            platform: extractFlexibleString(dict["platform"]) ?? tag,
-            orderNo: extractFlexibleString(dict["orderNo"]) ?? "",
-            timeRaw: "",
-            balanceAfter: extractFlexibleDouble(dict["balanceAfter"]),
-            source: .ai,
-            matchedRuleName: "\(tag) (\(AISettings.model))",
-            rawText: rawText,
-            note: extractFlexibleString(dict["note"]) ?? "",
-            voucherExpiry: extractFlexibleString(dict["voucherExpiry"]) ?? "",
-            voucherCode: extractFlexibleString(dict["voucherCode"]) ?? ""
-        )
+        let extraCandidates = Array(allCandidates.dropFirst())
 
         var suggested: SuggestedRegexRule? = nil
         if let sr = dict["suggestedRule"] as? [String: Any],
@@ -495,7 +517,7 @@ enum AIFallbackService {
                 defaultCategory: candidate.category
             )
         }
-        return AIFallbackResult(candidate: candidate, suggestedRule: suggested)
+        return AIFallbackResult(candidate: candidate, suggestedRule: suggested, extraCandidates: extraCandidates)
     }
 
     static func parseBillImage(
@@ -561,7 +583,7 @@ enum AIFallbackService {
             ],
             temperature: 0.1,
             stream: false,
-            max_tokens: 1024
+            max_tokens: 2048
         )
 
         var req = URLRequest(url: url)
@@ -604,7 +626,7 @@ enum AIFallbackService {
             ],
             temperature: 0.1,
             stream: false,
-            max_tokens: 1024
+            max_tokens: 2048
         )
 
         var req = URLRequest(url: url)

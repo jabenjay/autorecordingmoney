@@ -244,7 +244,15 @@ enum BookkeepingCoordinator {
         if !isCNY(preDetectedCurrency) {
             _ = await ExchangeRateService.shared.refreshNow()
         }
-        return try commitCandidate(candidate, usedAI: usedAI, learnedRuleName: learnedRuleName, context: context)
+        let isMultiOrder = !(aiResultOpt?.extraCandidates.isEmpty ?? true)
+        let primaryResult = try commitCandidate(candidate, usedAI: usedAI, learnedRuleName: learnedRuleName, skipWholePageVoucherFallback: isMultiOrder, context: context)
+        if let extras = aiResultOpt?.extraCandidates, !extras.isEmpty {
+            for extra in extras {
+                if extra.direction == .income && RecordingMode.current == .expenseOnly { continue }
+                _ = try? commitCandidate(extra, usedAI: usedAI, learnedRuleName: nil, skipWholePageVoucherFallback: true, context: context)
+            }
+        }
+        return primaryResult
     }
 
     /// Validates an AI-generated regex against the exact rawText before persisting it,
@@ -324,7 +332,7 @@ enum BookkeepingCoordinator {
         return tempRule.name
     }
 
-    static func commitCandidate(_ candidate: ParsedBillCandidate, usedAI: Bool, learnedRuleName: String? = nil, context: ModelContext) throws -> RecordingResult {
+    static func commitCandidate(_ candidate: ParsedBillCandidate, usedAI: Bool, learnedRuleName: String? = nil, skipWholePageVoucherFallback: Bool = false, context: ModelContext) throws -> RecordingResult {
         let mode = RecordingMode.current
         if !mode.allows(candidate.direction) {
             let reason = "当前为「\(mode.title)」，已跳过\(candidate.direction.shortName)记录"
@@ -425,9 +433,7 @@ enum BookkeepingCoordinator {
                 : (!orderMeta.merchantOrderNo.isEmpty ? orderMeta.merchantOrderNo : orderMeta.tradeNo))
         let voucherInfo: (date: Date?, validityDays: Int?) = {
             guard candidate.direction == .expense else { return (nil, nil) }
-            let local = BillDetailEnricher.bestVoucherExpiry(from: candidate.rawText, purchaseDate: parsedDate)
-            if local.date != nil { return local }
-            // Fallback to AI-extracted YYYY-MM-DD expiry when OCR layout fooled the local regex
+            // Prefer per-order AI-extracted YYYY-MM-DD expiry first so multi-order screenshots never leak expiry dates across orders.
             let aiExp = candidate.voucherExpiry.trimmingCharacters(in: .whitespacesAndNewlines)
             if !aiExp.isEmpty {
                 let norm = aiExp.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ".", with: "-")
@@ -442,11 +448,14 @@ enum BookkeepingCoordinator {
                     }
                 }
             }
-            return (nil, nil)
+            if skipWholePageVoucherFallback {
+                return (nil, nil)
+            }
+            return BillDetailEnricher.bestVoucherExpiry(from: candidate.rawText, purchaseDate: parsedDate)
         }()
-        let finalVoucherCode = !orderMeta.voucherCode.isEmpty
-            ? orderMeta.voucherCode
-            : candidate.voucherCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        let finalVoucherCode = skipWholePageVoucherFallback
+            ? candidate.voucherCode.trimmingCharacters(in: .whitespacesAndNewlines)
+            : (!orderMeta.voucherCode.isEmpty ? orderMeta.voucherCode : candidate.voucherCode.trimmingCharacters(in: .whitespacesAndNewlines))
         let isDetectedVoucher = (voucherInfo.date != nil) || (!finalVoucherCode.isEmpty && candidate.direction == .expense)
 
         let detectedCurrency = ExchangeRateService.detectCurrency(in: candidate.rawText)
