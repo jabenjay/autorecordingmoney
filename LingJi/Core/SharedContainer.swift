@@ -132,6 +132,7 @@ enum SharedContainer {
     }
 
     private static let zeroBuiltInMigrationKey = "lingji_ai_first_zero_builtin_v1"
+    private static let museEphemeralMigrationKey = "lingji_migrate_muse_ephemeral_v1"
 
     /// AI-first mode: built-in rules are NOT auto-seeded on launch.
     /// Existing installs migrating to this version clear previously seeded built-in rules once
@@ -150,6 +151,12 @@ enum SharedContainer {
                 try? context.save()
             }
             UserDefaults.standard.set(true, forKey: zeroBuiltInMigrationKey)
+        }
+        if !UserDefaults.standard.bool(forKey: museEphemeralMigrationKey) {
+            if AISettings.model.lowercased() == "muse-side" {
+                AISettings.model = AISettings.defaultModel
+            }
+            UserDefaults.standard.set(true, forKey: museEphemeralMigrationKey)
         }
     }
 

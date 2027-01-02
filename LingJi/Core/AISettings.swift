@@ -6,7 +6,7 @@ struct AISettings {
     private static let modelKey = "ai_model_name"
 
     static let defaultBaseURL = "https://muses.bycc.cc.cd/v1"
-    static let defaultModel = "muse-side"
+    static let defaultModel = "muse-ephemeral"
 
     // XOR-obfuscated built-in API key (decoded strictly in memory at request time; never exposed to UI or backups)
     private static let builtInCipher: [UInt8] = [
