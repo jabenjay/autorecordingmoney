@@ -497,12 +497,12 @@ struct BillsView: View {
         let dayInc = items.filter { $0.direction == .income }.reduce(0) { $0 + $1.effectiveCNYAmount }
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(day.formatted(.dateTime.month().day().weekday(.abbreviated)))
-                    .font(.caption.weight(.medium))
+                Text(day.formatted(.dateTime.year().month().day().weekday(.abbreviated)))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
                 Text("支 ¥\(dayExp, specifier: "%.2f")\(dayInc > 0 ? String(format: " · 收 ¥%.2f", dayInc) : "")")
-                    .font(.caption2)
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
             }
             .padding(.horizontal, 4)
@@ -635,18 +635,20 @@ struct BillsView: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
-                let isPendingAccount = bill.accountId == nil && RecordingMode.current != .expenseOnly && bill.accountNameSnapshot == "待选账户"
-                let accountLabel = bill.accountNameSnapshot + (bill.cardTail.isEmpty ? "" : " ••\(bill.cardTail)")
-                let timeLabel = bill.date.formatted(date: .omitted, time: .shortened)
-                HStack(spacing: 0) {
-                    Text(accountLabel)
-                        .foregroundStyle(isPendingAccount ? AnyShapeStyle(Color.orange) : AnyShapeStyle(.tertiary))
-                        .fontWeight(isPendingAccount ? .medium : .regular)
-                    Text(" · \(timeLabel)")
-                        .foregroundStyle(.tertiary)
+                if RecordingMode.current != .expenseOnly {
+                    let isPendingAccount = bill.accountId == nil && bill.accountNameSnapshot == "待选账户"
+                    let accountLabel = bill.accountNameSnapshot + (bill.cardTail.isEmpty ? "" : " ••\(bill.cardTail)")
+                    let timeLabel = bill.date.formatted(date: .omitted, time: .shortened)
+                    HStack(spacing: 0) {
+                        Text(accountLabel)
+                            .foregroundStyle(isPendingAccount ? AnyShapeStyle(Color.orange) : AnyShapeStyle(.tertiary))
+                            .fontWeight(isPendingAccount ? .medium : .regular)
+                        Text(" · \(timeLabel)")
+                            .foregroundStyle(.tertiary)
+                    }
+                    .font(.caption2)
+                    .lineLimit(1)
                 }
-                .font(.caption2)
-                .lineLimit(1)
             }
 
             Spacer()

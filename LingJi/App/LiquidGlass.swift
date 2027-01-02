@@ -259,7 +259,7 @@ struct LiquidGlassInteractiveModifier<S: Shape>: ViewModifier {
             } else {
                 let fill = colorScheme == .dark ? Color(red: 0.15, green: 0.15, blue: 0.16) : Color(red: 0.93, green: 0.935, blue: 0.95)
                 let border = colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.05)
-                content.background(shape.fill(fill)).overlay(shape.strokeBorder(border, lineWidth: 0.5)).clipShape(shape)
+                content.background(shape.fill(fill)).overlay(shape.stroke(border, lineWidth: 0.6)).clipShape(shape)
             }
         } else {
             #if compiler(>=6.2)
