@@ -17,6 +17,8 @@ struct SettingsHomeView: View {
     @State private var isTesting = false
     @State private var testStatusMessage = ""
     @State private var testStatusOK = false
+    @State private var testDiagnosticLog = ""
+    @State private var copiedDiagnostics = false
     @State private var showingCSVImporter = false
     @State private var csvImportMessage = ""
     @StateObject private var fx = ExchangeRateService.shared
@@ -222,12 +224,49 @@ struct SettingsHomeView: View {
 
                             if !testStatusMessage.isEmpty {
                                 rowDivider
-                                Label(testStatusMessage, systemImage: testStatusOK ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                                    .font(.caption)
-                                    .foregroundStyle(testStatusOK ? .green : .red)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.horizontal, 16)
-                                    .padding(.vertical, 10)
+                                VStack(alignment: .leading, spacing: 8) {
+                                    HStack(alignment: .center, spacing: 8) {
+                                        Label(testStatusMessage, systemImage: testStatusOK ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                                            .font(.caption)
+                                            .foregroundStyle(testStatusOK ? .green : .red)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                                        if !testDiagnosticLog.isEmpty {
+                                            Button {
+                                                UIPasteboard.general.string = testDiagnosticLog
+                                                copiedDiagnostics = true
+                                                DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                                                    copiedDiagnostics = false
+                                                }
+                                            } label: {
+                                                Label(copiedDiagnostics ? "已复制" : "复制诊断", systemImage: copiedDiagnostics ? "checkmark" : "doc.on.doc")
+                                                    .font(.caption2.weight(.medium))
+                                                    .foregroundStyle(copiedDiagnostics ? .green : .accentColor)
+                                            }
+                                            .buttonStyle(.plain)
+                                            .fixedSize()
+                                        }
+                                    }
+
+                                    if !testDiagnosticLog.isEmpty && !testStatusOK {
+                                        DisclosureGroup("查看诊断详情") {
+                                            Text(testDiagnosticLog)
+                                                .font(.system(size: 10.5, design: .monospaced))
+                                                .foregroundStyle(.secondary)
+                                                .textSelection(.enabled)
+                                                .frame(maxWidth: .infinity, alignment: .leading)
+                                                .padding(8)
+                                                .background(
+                                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                        .fill(Color.primary.opacity(0.05))
+                                                )
+                                        }
+                                        .font(.caption2)
+                                        .tint(.secondary)
+                                    }
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 10)
                             }
                         }
                         .liquidGlassCard(cornerRadius: 22)
@@ -730,6 +769,8 @@ struct SettingsHomeView: View {
     private func testAPIConnection() {
         isTesting = true
         testStatusMessage = ""
+        testDiagnosticLog = ""
+        copiedDiagnostics = false
         let url = baseURL
         let trimmed = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         let key = trimmed.isEmpty ? AISettings.apiKey : trimmed
@@ -739,6 +780,7 @@ struct SettingsHomeView: View {
             await MainActor.run {
                 testStatusOK = result.ok
                 testStatusMessage = result.message
+                testDiagnosticLog = result.diagnosticLog ?? ""
                 isTesting = false
             }
         }

@@ -92,6 +92,105 @@ enum AIFallbackService {
         let ok: Bool
         let latencyMs: Int
         let message: String
+        var diagnosticLog: String? = nil
+    }
+
+    private static func formatErrorChain(_ error: Error, maxDepth: Int = 4) -> [String] {
+        var lines: [String] = []
+        var current: NSError? = error as NSError
+        var depth = 0
+        while let err = current, depth < maxDepth {
+            let prefix = depth == 0 ? "error" : "underlying[\(depth)]"
+            lines.append("\(prefix).domain: \(err.domain)")
+            lines.append("\(prefix).code: \(err.code)")
+            lines.append("\(prefix).desc: \(err.localizedDescription)")
+            if let reason = err.localizedFailureReason, !reason.isEmpty {
+                lines.append("\(prefix).reason: \(reason)")
+            }
+            let interestingKeys = [
+                "_kCFStreamErrorDomainKey",
+                "_kCFStreamErrorCodeKey",
+                "NSURLErrorFailingURLStringErrorKey",
+                "NSErrorFailingURLStringKey",
+                "_NSURLErrorRelatedURLSessionTaskErrorKey"
+            ]
+            for key in interestingKeys {
+                if let val = err.userInfo[key] {
+                    lines.append("\(prefix).\(key): \(String(describing: val))")
+                }
+            }
+            if err.userInfo["NSURLErrorFailingURLPeerTrustErrorKey"] != nil {
+                lines.append("\(prefix).hasPeerTrust: true")
+            }
+            current = err.userInfo[NSUnderlyingErrorKey] as? NSError
+            depth += 1
+        }
+        return lines
+    }
+
+    private static func networkErrorHint(for err: NSError) -> String {
+        guard err.domain == NSURLErrorDomain else { return err.localizedDescription }
+        switch err.code {
+        case NSURLErrorSecureConnectionFailed: return "TLS 握手失败（-1200）"
+        case NSURLErrorServerCertificateHasBadDate: return "证书日期无效或手机时间有偏差（-1201）"
+        case NSURLErrorServerCertificateUntrusted: return "服务器证书不受信任（-1202）"
+        case NSURLErrorServerCertificateHasUnknownRoot: return "未知的根证书颁发机构（-1203）"
+        case NSURLErrorServerCertificateNotYetValid: return "证书尚未生效或手机时间有偏差（-1204）"
+        case NSURLErrorClientCertificateRejected: return "客户端证书被拒绝（-1205）"
+        case NSURLErrorClientCertificateRequired: return "需要客户端证书（-1206）"
+        case NSURLErrorTimedOut: return "连接超时（-1001）"
+        case NSURLErrorCannotFindHost: return "DNS 无法解析域名（-1003）"
+        case NSURLErrorCannotConnectToHost: return "无法连接到服务器（-1004）"
+        case NSURLErrorNetworkConnectionLost: return "网络连接中断（-1005）"
+        case NSURLErrorNotConnectedToInternet: return "当前无网络连接（-1009）"
+        default: return "\(err.localizedDescription)（\(err.code)）"
+        }
+    }
+
+    private static func buildDiagnosticLog(
+        rawBaseURL: String,
+        resolvedURL: String,
+        model: String,
+        latencyMs: Int,
+        http: HTTPURLResponse? = nil,
+        bodySnippet: String? = nil,
+        error: Error? = nil
+    ) -> String {
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "?"
+        let build = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "?"
+        let osVersion = "\(ProcessInfo.processInfo.operatingSystemVersionString)"
+        let keySource = AISettings.hasCustomAPIKey ? "custom" : "built-in"
+
+        var lines: [String] = [
+            "=== 记账吧 连接诊断 ===",
+            "time: \(iso.string(from: Date()))",
+            "app: \(version) (\(build))",
+            "os: iOS \(osVersion)",
+            "rawBaseURL: \(rawBaseURL)",
+            "resolvedURL: \(resolvedURL)",
+            "model: \(model)",
+            "keySource: \(keySource)",
+            "latencyMs: \(latencyMs)",
+            "sessionPolicy: ephemeral + reloadIgnoringLocalCacheData"
+        ]
+        if let http {
+            lines.append("http.status: \(http.statusCode)")
+            let headerKeys = ["server", "cf-ray", "cf-cache-status", "content-type", "date", "alt-svc"]
+            for hk in headerKeys {
+                if let hv = http.value(forHTTPHeaderField: hk) {
+                    lines.append("header.\(hk): \(hv)")
+                }
+            }
+        }
+        if let bodySnippet, !bodySnippet.isEmpty {
+            lines.append("bodySnippet: \(bodySnippet)")
+        }
+        if let error {
+            lines.append(contentsOf: formatErrorChain(error))
+        }
+        return lines.joined(separator: "\n")
     }
 
     /// Tests the currently entered OpenAI-compatible Base URL, API Key, and Model with a lightweight ping.
@@ -113,7 +212,8 @@ enum AIFallbackService {
             base += "/chat/completions"
         }
         guard let url = URL(string: base) else {
-            return ConnectionTestResult(ok: false, latencyMs: 0, message: "API 地址格式无效：\(base)")
+            let log = buildDiagnosticLog(rawBaseURL: baseURL, resolvedURL: base, model: trimmedModel, latencyMs: 0)
+            return ConnectionTestResult(ok: false, latencyMs: 0, message: "API 地址格式无效：\(base)", diagnosticLog: log)
         }
 
         let body: [String: Any] = [
@@ -143,23 +243,29 @@ enum AIFallbackService {
             let (data, response) = try await session.data(for: req)
             let ms = Int(Date().timeIntervalSince(start) * 1000)
             guard let http = response as? HTTPURLResponse else {
-                return ConnectionTestResult(ok: false, latencyMs: ms, message: "未收到有效的 HTTP 响应")
+                let log = buildDiagnosticLog(rawBaseURL: baseURL, resolvedURL: base, model: trimmedModel, latencyMs: ms)
+                return ConnectionTestResult(ok: false, latencyMs: ms, message: "未收到有效的 HTTP 响应", diagnosticLog: log)
             }
             if (200...299).contains(http.statusCode) {
-                return ConnectionTestResult(ok: true, latencyMs: ms, message: "连接成功 · HTTP \(http.statusCode) · 延迟 \(ms) ms")
+                let log = buildDiagnosticLog(rawBaseURL: baseURL, resolvedURL: base, model: trimmedModel, latencyMs: ms, http: http)
+                return ConnectionTestResult(ok: true, latencyMs: ms, message: "连接成功 · HTTP \(http.statusCode) · 延迟 \(ms) ms", diagnosticLog: log)
             }
-            let snippet = (String(data: data, encoding: .utf8) ?? "").prefix(140)
+            let snippet = String((String(data: data, encoding: .utf8) ?? "").prefix(300))
             let hint: String
             switch http.statusCode {
             case 401, 403: hint = "API Key 无效或无权限"
             case 404: hint = "接口路径不存在，请检查 Base URL（是否需包含 /v1）"
             case 429: hint = "请求过于频繁或额度不足"
-            default: hint = snippet.isEmpty ? "服务端返回错误" : String(snippet)
+            default: hint = snippet.isEmpty ? "服务端返回错误" : String(snippet.prefix(140))
             }
-            return ConnectionTestResult(ok: false, latencyMs: ms, message: "连接失败（HTTP \(http.statusCode)）：\(hint)")
+            let log = buildDiagnosticLog(rawBaseURL: baseURL, resolvedURL: base, model: trimmedModel, latencyMs: ms, http: http, bodySnippet: snippet)
+            return ConnectionTestResult(ok: false, latencyMs: ms, message: "连接失败（HTTP \(http.statusCode)）：\(hint)", diagnosticLog: log)
         } catch {
             let ms = Int(Date().timeIntervalSince(start) * 1000)
-            return ConnectionTestResult(ok: false, latencyMs: ms, message: "网络错误：\(error.localizedDescription)")
+            let nsErr = error as NSError
+            let hint = networkErrorHint(for: nsErr)
+            let log = buildDiagnosticLog(rawBaseURL: baseURL, resolvedURL: base, model: trimmedModel, latencyMs: ms, error: error)
+            return ConnectionTestResult(ok: false, latencyMs: ms, message: "网络错误：\(hint)", diagnosticLog: log)
         }
     }
 

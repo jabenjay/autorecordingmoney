@@ -496,11 +496,17 @@ struct BookkeepingLiveActivityWidget: Widget {
                         .contentTransition(.numericText())
                 }
             } minimal: {
-                AppIconBadge(size: 18)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 18 * 0.24, style: .continuous)
-                            .stroke((isAnalyzing ? Color.cyan : (isError ? Color.orange : accentColor)).opacity(0.55), lineWidth: 1)
-                    )
+                if isAnalyzing {
+                    // When Shortcuts occupies the left side of the Dynamic Island with the app icon,
+                    // our Live Activity lands in `minimal` — show the cyan spinner instead of a duplicate app icon!
+                    CompactAnalyzingSpinner(step: context.state.animStep ?? 0, size: 16, lineWidth: 2.5)
+                } else {
+                    AppIconBadge(size: 18)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 18 * 0.24, style: .continuous)
+                                .stroke((isError ? Color.orange : accentColor).opacity(0.55), lineWidth: 1)
+                        )
+                }
             }
         }
     }
