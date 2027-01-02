@@ -22,6 +22,8 @@ targets:
         embed: true
       - target: LingJiShareExtension
         embed: true
+      - target: LingJiNotificationContent
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.lingji.app
@@ -55,6 +57,21 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.lingji.app.share
         INFOPLIST_FILE: LingJiShareExtension/Info.plist
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+
+  LingJiNotificationContent:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: LingJiNotificationContent
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lingji.app.notificationcontent
+        INFOPLIST_FILE: LingJiNotificationContent/Info.plist
         MARKETING_VERSION: "1.0.0"
         CURRENT_PROJECT_VERSION: "1"
         SKIP_INSTALL: YES

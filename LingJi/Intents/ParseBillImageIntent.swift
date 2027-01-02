@@ -1,6 +1,5 @@
 import AppIntents
 import Foundation
-import SwiftUI
 import UIKit
 
 enum PendingBGImageStore {
@@ -46,8 +45,27 @@ enum PendingBGImageStore {
     }
 }
 
+private func makePayloadItem(from bill: BillRecord) -> BillResultPayloadItem {
+    let sign = bill.direction == .income ? "+" : "-"
+    let catPath = CategoryMeta.displayPath(for: bill.category, direction: bill.direction)
+    let meta = CategoryMeta.meta(for: bill.category, direction: bill.direction)
+    let df = DateFormatter()
+    df.dateFormat = "yyyy-MM-dd HH:mm"
+    let summary = bill.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? bill.merchant : bill.note
+    return BillResultPayloadItem(
+        id: bill.id.uuidString,
+        categoryPath: catPath,
+        categorySymbol: meta.sfSymbol,
+        colorHex: meta.colorHex,
+        merchant: summary,
+        amountText: "\(sign)¥\(String(format: "%.2f", bill.amount))",
+        isIncome: bill.direction == .income,
+        timeText: df.string(from: bill.date)
+    )
+}
+
 @MainActor
-private func executeImageIntent(payload: String, sourceLabel: String, preferFastTextAI: Bool) async -> BillResultSnippetView {
+private func executeImageIntent(payload: String, sourceLabel: String, preferFastTextAI: Bool) async {
     PendingBGImageStore.save(payload)
     PendingBGImageStore.markInFlight()
     LiveActivityManager.start(stage: "识别中", sourceLabel: sourceLabel, merchant: "正在识别账单…", fromLiveActivityIntent: true)
@@ -65,8 +83,8 @@ private func executeImageIntent(payload: String, sourceLabel: String, preferFast
         NotificationManager.removeStatus(id: "lingji_err_pending")
         await LiveActivityManager.endImmediatelyAsync()
         let bills = BookkeepingCoordinator.lastBatchBills.isEmpty ? [result.bill] : BookkeepingCoordinator.lastBatchBills
-        let items = bills.map { BillSnippetItem(from: $0) }
-        return BillResultSnippetView(items: items, errorMessage: nil)
+        let items = bills.map { makePayloadItem(from: $0) }
+        NotificationManager.sendBillResultBanner(items: items, errorMessage: nil)
     } catch {
         await LiveActivityManager.endImmediatelyAsync()
         let isTransientNetwork: Bool
@@ -83,36 +101,36 @@ private func executeImageIntent(payload: String, sourceLabel: String, preferFast
         if !isTransientNetwork {
             PendingBGImageStore.clear()
         }
-        return BillResultSnippetView(items: [], errorMessage: error.localizedDescription)
+        NotificationManager.sendBillResultBanner(items: [], errorMessage: error.localizedDescription)
     }
 }
 
 struct ParseBillImageIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "截图记账·文本优先"
-    static var description = IntentDescription("识别中灵动岛显示进度，完成后以带「去查看/知道了」按钮的大卡片展示识别结果。")
+    static var description = IntentDescription("识别中灵动岛显示进度，完成后以无系统完成按钮的自定义通知大卡片展示结果。")
     static var openAppWhenRun: Bool = false
 
     @Parameter(title: "编码截图 (Base64)")
     var base64Image: String
 
     @MainActor
-    func perform() async throws -> some IntentResult & ShowsSnippetView {
-        let view = await executeImageIntent(payload: base64Image, sourceLabel: "账单", preferFastTextAI: true)
-        return .result(view: view)
+    func perform() async throws -> some IntentResult {
+        await executeImageIntent(payload: base64Image, sourceLabel: "账单", preferFastTextAI: true)
+        return .result()
     }
 }
 
 struct ParseBillImageVisionIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "截图记账·图像优先"
-    static var description = IntentDescription("直接将截图原图发给 AI 视觉模型识别，完成后以带「去查看/知道了」按钮的大卡片展示结果。")
+    static var description = IntentDescription("直接将截图原图发给 AI 视觉模型识别，完成后以自定义通知大卡片展示结果。")
     static var openAppWhenRun: Bool = false
 
     @Parameter(title: "编码截图 (Base64)")
     var base64Image: String
 
     @MainActor
-    func perform() async throws -> some IntentResult & ShowsSnippetView {
-        let view = await executeImageIntent(payload: base64Image, sourceLabel: "识图", preferFastTextAI: false)
-        return .result(view: view)
+    func perform() async throws -> some IntentResult {
+        await executeImageIntent(payload: base64Image, sourceLabel: "识图", preferFastTextAI: false)
+        return .result()
     }
 }

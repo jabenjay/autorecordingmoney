@@ -92,9 +92,20 @@ enum LiveActivityManager {
             )
             let attrs = BookkeepingActivityAttributes(startedAt: Date())
             let content = ActivityContent(state: state, staleDate: nil)
-            if let existing = currentActivity {
+            let activeList = Activity<BookkeepingActivityAttributes>.activities.filter { $0.activityState == .active }
+            if let existing = currentActivity ?? activeList.first {
+                currentActivity = existing
                 hasLiveActivity = true
-                lastDiagnostic = "已有活动 \(String(existing.id.prefix(6))) · \(existing.activityState)"
+                lastDiagnostic = "复用活动 \(String(existing.id.prefix(6))) · \(existing.activityState)"
+                let keepId = existing.id
+                Task {
+                    // Clean up any accidental duplicate activities so Dynamic Island never splits into two icons.
+                    for old in Activity<BookkeepingActivityAttributes>.activities where old.id != keepId {
+                        await old.end(nil, dismissalPolicy: .immediate)
+                    }
+                    await existing.update(content)
+                }
+                startAnimTicks(for: existing, baseState: state)
             } else if isForeground || fromLiveActivityIntent {
                 // Foreground or LiveActivityIntent.perform() can start a Live Activity without opening the app.
                 do {

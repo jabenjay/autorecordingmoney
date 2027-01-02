@@ -1048,6 +1048,7 @@ struct HorizontalSwipeDetector: UIViewRepresentable {
 
 
 struct CompactDateRangePill: View {
+    @Environment(\.colorScheme) private var colorScheme
     let title: String
     var isLightOnDark: Bool = false
     let onPrevMonth: () -> Void
@@ -1086,7 +1087,19 @@ struct CompactDateRangePill: View {
         .foregroundStyle(Color.primary)
         .padding(.horizontal, 4)
         .padding(.vertical, 2)
-        .liquidGlassInteractive(in: Capsule())
+        // Use a deterministic frosted capsule (no nested `.glassEffect` inside the Hero card's
+        // glassEffect) so iOS 26 never gets stuck rendering it dark/gray after returning from background.
+        .background(
+            Capsule().fill(
+                colorScheme == .dark ? Color.white.opacity(0.14) : Color.white.opacity(0.72)
+            )
+        )
+        .overlay(
+            Capsule().strokeBorder(
+                colorScheme == .dark ? Color.white.opacity(0.24) : Color.white.opacity(0.88),
+                lineWidth: 0.7
+            )
+        )
     }
 }
 

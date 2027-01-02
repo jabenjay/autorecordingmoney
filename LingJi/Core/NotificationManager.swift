@@ -3,6 +3,7 @@ import UserNotifications
 
 enum NotificationManager {
     static let categoryId = "LINGJI_AUTO_BILL"
+    static let resultBannerCategoryId = "LINGJI_BILL_RESULT"
     static let undoActionId = "LINGJI_UNDO_BILL"
     private static let voucherPrefix = "lingji.voucher."
 
@@ -18,7 +19,13 @@ enum NotificationManager {
             intentIdentifiers: [],
             options: []
         )
-        UNUserNotificationCenter.current().setNotificationCategories([category])
+        let resultCategory = UNNotificationCategory(
+            identifier: resultBannerCategoryId,
+            actions: [],
+            intentIdentifiers: [],
+            options: [.customDismissAction]
+        )
+        UNUserNotificationCenter.current().setNotificationCategories([category, resultCategory])
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
     }
 
@@ -38,6 +45,46 @@ enum NotificationManager {
         content.userInfo = ["billId": bill.id.uuidString]
 
         let req = UNNotificationRequest(identifier: "bill_\(bill.id.uuidString)", content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(req, withCompletionHandler: nil)
+    }
+
+    /// Sends a rich custom-UI notification rendered by `LingJiNotificationContent`
+    /// (NO system 「完成」 button; interactive 「去查看」 opens the app & dismisses, 「知道了」 dismisses immediately).
+    static func sendBillResultBanner(items: [BillResultPayloadItem], errorMessage: String? = nil) {
+        let content = UNMutableNotificationContent()
+        content.categoryIdentifier = resultBannerCategoryId
+        content.sound = .default
+        content.interruptionLevel = .timeSensitive
+
+        if let errorMessage {
+            content.title = "识别未完成"
+            content.body = errorMessage
+            content.userInfo = ["errorMessage": errorMessage]
+        } else if items.count > 1 {
+            let totalVal = items.reduce(0.0) { acc, it in
+                let c = it.amountText.replacingOccurrences(of: "¥", with: "").replacingOccurrences(of: "+", with: "").replacingOccurrences(of: "-", with: "").trimmingCharacters(in: .whitespaces)
+                let v = Double(c) ?? 0
+                return acc + (it.isIncome ? v : -v)
+            }
+            let totalStr = "\(totalVal > 0 ? "+" : "-")¥\(String(format: "%.2f", abs(totalVal)))"
+            content.title = "已记录 \(items.count) 笔 · \(totalStr)"
+            content.body = items.prefix(3).map { $0.merchant.isEmpty ? $0.categoryPath : $0.merchant }.joined(separator: "、")
+            if let data = try? JSONEncoder().encode(items), let json = String(data: data, encoding: .utf8) {
+                content.userInfo = ["billItems": json]
+            }
+        } else if let first = items.first {
+            content.title = "已记录 \(first.amountText)"
+            content.body = "\(first.categoryPath) · \(first.merchant)"
+            if let data = try? JSONEncoder().encode(items), let json = String(data: data, encoding: .utf8) {
+                content.userInfo = ["billItems": json]
+            }
+        }
+
+        let req = UNNotificationRequest(
+            identifier: "lingji_result_\(UUID().uuidString)",
+            content: content,
+            trigger: nil
+        )
         UNUserNotificationCenter.current().add(req, withCompletionHandler: nil)
     }
 

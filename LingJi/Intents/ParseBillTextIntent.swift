@@ -1,6 +1,5 @@
 import AppIntents
 import Foundation
-import SwiftUI
 import UIKit
 
 enum IntentBillSource: String, AppEnum {
@@ -24,7 +23,7 @@ enum IntentBillSource: String, AppEnum {
 
 struct ParseBillTextIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "解析账单文本记账"
-    static var description = IntentDescription("识别中灵动岛显示进度，完成后以带「去查看/知道了」按钮的大卡片展示识别结果。")
+    static var description = IntentDescription("识别中灵动岛显示进度，完成后以无系统完成按钮的自定义通知大卡片展示结果。")
     static var openAppWhenRun: Bool = false
 
     @Parameter(title: "账单文本")
@@ -34,7 +33,7 @@ struct ParseBillTextIntent: LiveActivityIntent {
     var source: IntentBillSource
 
     @MainActor
-    func perform() async throws -> some IntentResult & ShowsSnippetView {
+    func perform() async throws -> some IntentResult {
         let preferredSource = source.toBillSource
         LiveActivityManager.start(stage: "识别中", sourceLabel: preferredSource.displayName, merchant: "正在识别账单…", fromLiveActivityIntent: true)
         let context = SharedContainer.shared.mainContext
@@ -48,11 +47,30 @@ struct ParseBillTextIntent: LiveActivityIntent {
             )
             await LiveActivityManager.endImmediatelyAsync()
             let bills = BookkeepingCoordinator.lastBatchBills.isEmpty ? [result.bill] : BookkeepingCoordinator.lastBatchBills
-            let items = bills.map { BillSnippetItem(from: $0) }
-            return .result(view: BillResultSnippetView(items: items, errorMessage: nil))
+            let df = DateFormatter()
+            df.dateFormat = "yyyy-MM-dd HH:mm"
+            let items = bills.map { bill -> BillResultPayloadItem in
+                let sign = bill.direction == .income ? "+" : "-"
+                let catPath = CategoryMeta.displayPath(for: bill.category, direction: bill.direction)
+                let meta = CategoryMeta.meta(for: bill.category, direction: bill.direction)
+                let summary = bill.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? bill.merchant : bill.note
+                return BillResultPayloadItem(
+                    id: bill.id.uuidString,
+                    categoryPath: catPath,
+                    categorySymbol: meta.sfSymbol,
+                    colorHex: meta.colorHex,
+                    merchant: summary,
+                    amountText: "\(sign)¥\(String(format: "%.2f", bill.amount))",
+                    isIncome: bill.direction == .income,
+                    timeText: df.string(from: bill.date)
+                )
+            }
+            NotificationManager.sendBillResultBanner(items: items, errorMessage: nil)
+            return .result()
         } catch {
             await LiveActivityManager.endImmediatelyAsync()
-            return .result(view: BillResultSnippetView(items: [], errorMessage: error.localizedDescription))
+            NotificationManager.sendBillResultBanner(items: [], errorMessage: error.localizedDescription)
+            return .result()
         }
     }
 }
