@@ -47,7 +47,7 @@ struct BillingPeriod {
         if sy != ey {
             return "\(sy)年\(sm)月\(sd)日 - \(ey)年\(em)月\(ed)日"
         }
-        return "\(sm)月\(sd)日 - \(em)月\(ed)日"
+        return "\(sy)年\(sm)月\(sd)日 - \(em)月\(ed)日"
     }
 
     /// Resolves which `anchorMonth` contains `date` under the given `startDay`.

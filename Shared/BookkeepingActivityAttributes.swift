@@ -15,6 +15,8 @@ struct BookkeepingActivityAttributes: ActivityAttributes {
         var timeText: String = ""
         var statusKind: String = "analyzing" // "analyzing" | "success" | "error"
         var animStep: Int? = 0
+        /// Optional multi-bill rows formatted as "title|amountText|isIncome(0/1)"
+        var extraLines: [String]? = nil
     }
 
     var startedAt: Date

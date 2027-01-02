@@ -303,9 +303,19 @@ struct BillsView: View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
             buttonContent
-                .buttonStyle(.glassProminent)
-                .buttonBorderShape(.circle)
-                .tint(.accentColor)
+                .buttonStyle(LiquidGlassPressButtonStyle())
+                .padding(6)
+                .background(
+                    Circle().fill(
+                        LinearGradient(
+                            colors: [Color(red: 0.09, green: 0.49, blue: 0.99), Color(red: 0.04, green: 0.38, blue: 0.94)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                )
+                .glassEffect(.clear.tint(Color.accentColor.opacity(0.22)), in: Circle())
+                .shadow(color: Color.accentColor.opacity(0.32), radius: 10, x: 0, y: 5)
         } else {
             buttonContent
                 .buttonStyle(.plain)

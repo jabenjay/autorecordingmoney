@@ -13,7 +13,7 @@ struct RecurringBillsView: View {
 
     var body: some View {
         ZStack {
-            Color(.systemGroupedBackground).ignoresSafeArea()
+            LiquidAmbientBackground()
 
             ScrollView {
                 VStack(spacing: 14) {
@@ -100,7 +100,7 @@ struct RecurringBillsView: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 20)
                     .padding(.vertical, 10)
-                    .background(Color.accentColor, in: Capsule())
+                    .liquidGlassActionButton(in: Capsule(), tint: .accentColor)
             }
             .buttonStyle(.plain)
             .padding(.top, 4)

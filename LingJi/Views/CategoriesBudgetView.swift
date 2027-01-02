@@ -327,25 +327,29 @@ private struct SwipeableSubcategoryRow: View {
     let onDelete: () -> Void
 
     @State private var dragX: CGFloat = 0
-    private let deleteWidth: CGFloat = 72
+    @State private var isDragging = false
+    @State private var isConfirming = false
+    private let deleteWidth: CGFloat = 76
+    private let actionGap: CGFloat = 8
+
+    private var revealDistance: CGFloat { deleteWidth + actionGap }
 
     private var currentOffset: CGFloat {
-        let base: CGFloat = isSwipedOpen ? -deleteWidth : 0
-        return min(0, max(-deleteWidth - 16, base + dragX))
+        let base: CGFloat = isSwipedOpen ? -revealDistance : 0
+        return min(0, max(-revealDistance - 16, base + dragX))
+    }
+
+    private var progress: CGFloat {
+        min(1, max(0, -currentOffset / revealDistance))
+    }
+
+    private var actionOffset: CGFloat {
+        (1 - progress) * (deleteWidth + actionGap)
     }
 
     var body: some View {
+        let actionShape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         ZStack(alignment: .trailing) {
-            Button(role: .destructive, action: onDelete) {
-                Text("删除")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: deleteWidth)
-                    .frame(maxHeight: .infinity)
-                    .background(Color.red)
-            }
-            .buttonStyle(.plain)
-
             HStack(spacing: 10) {
                 Image(systemName: child.sfSymbol)
                     .font(.system(size: 13, weight: .semibold))
@@ -368,29 +372,80 @@ private struct SwipeableSubcategoryRow: View {
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
-            .background(Color(.secondarySystemGroupedBackground).opacity(0.01))
             .offset(x: currentOffset)
+            .zIndex(2)
             .onTapGesture {
                 if isSwipedOpen {
-                    onSetSwiped(false)
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                        onSetSwiped(false)
+                    }
                 } else {
                     onTapEdit()
                 }
             }
             .highPriorityGesture(
-                DragGesture(minimumDistance: 16, coordinateSpace: .local)
+                DragGesture(minimumDistance: 14, coordinateSpace: .local)
                     .onChanged { value in
                         guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                        isDragging = true
                         dragX = value.translation.width
                     }
                     .onEnded { value in
-                        let total = (isSwipedOpen ? -deleteWidth : 0) + value.translation.width
-                        dragX = 0
-                        onSetSwiped(total < -deleteWidth * 0.45)
+                        isDragging = false
+                        let total = (isSwipedOpen ? -revealDistance : 0) + value.translation.width
+                        withAnimation(.spring(response: 0.30, dampingFraction: 0.84)) {
+                            dragX = 0
+                            onSetSwiped(total < -revealDistance * 0.42)
+                        }
                     }
             )
+
+            Button {
+                if isConfirming {
+                    let gen = UINotificationFeedbackGenerator()
+                    gen.notificationOccurred(.success)
+                    isConfirming = false
+                    onSetSwiped(false)
+                    onDelete()
+                } else {
+                    let gen = UIImpactFeedbackGenerator(style: .medium)
+                    gen.impactOccurred()
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.84)) {
+                        isConfirming = true
+                    }
+                }
+            } label: {
+                VStack(spacing: 2) {
+                    Image(systemName: isConfirming ? "trash.fill" : "trash")
+                        .font(.system(size: 13, weight: .semibold))
+                    Text(isConfirming ? "确认删除" : "删除")
+                        .font(.system(size: 10, weight: .semibold))
+                }
+                .foregroundStyle(.red)
+                .frame(width: deleteWidth)
+                .frame(maxHeight: .infinity)
+                .padding(.vertical, 2)
+                .liquidGlassActionButton(
+                    in: actionShape,
+                    tint: isConfirming ? .red.opacity(0.30) : .red.opacity(0.18)
+                )
+                .contentShape(actionShape)
+            }
+            .buttonStyle(LiquidGlassPressButtonStyle())
+            .padding(.trailing, 10)
+            .padding(.vertical, 3)
+            .offset(x: actionOffset)
+            .opacity(progress > 0.01 ? 1 : 0)
+            .allowsHitTesting(isSwipedOpen && !isDragging)
+            .accessibilityHidden(!isSwipedOpen)
+            .zIndex(0)
         }
         .clipped()
+        .onChange(of: isSwipedOpen) { _, newValue in
+            if !newValue && isConfirming {
+                isConfirming = false
+            }
+        }
     }
 }
 

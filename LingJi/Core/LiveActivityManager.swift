@@ -210,6 +210,65 @@ enum LiveActivityManager {
         #endif
     }
 
+
+    /// Displays multiple recorded bills as one row per bill on the Dynamic Island & Lock Screen result card.
+    @discardableResult
+    static func finishMultiple(bills: [BillRecord], learnedRuleName: String? = nil) -> Bool {
+        guard !bills.isEmpty else { return false }
+        if bills.count == 1 {
+            return finish(bill: bills[0], learnedRuleName: learnedRuleName)
+        }
+        NotificationManager.removeStatus(id: fallbackNotificationId)
+        #if canImport(ActivityKit)
+        stopAnimTicks()
+        guard let activity = currentActivity else { return false }
+
+        let totalSigned = bills.reduce(0.0) { $0 + ($1.direction == .income ? $1.amount : -$1.amount) }
+        let isNetIncome = totalSigned > 0
+        let absTotal = abs(totalSigned)
+        let totalText = "\(isNetIncome ? "+" : "-")¥\(String(format: "%.2f", absTotal))"
+
+        let lines: [String] = bills.map { b in
+            let sign = b.direction == .income ? "+" : "-"
+            let amt = "\(sign)¥\(String(format: "%.2f", b.amount))"
+            let title = b.merchant.trimmingCharacters(in: .whitespacesAndNewlines)
+            let safeTitle = (title.isEmpty ? b.category : title).replacingOccurrences(of: "|", with: " ")
+            return "\(safeTitle)|\(amt)|\(b.direction == .income ? "1" : "0")"
+        }
+
+        let df = DateFormatter()
+        df.dateFormat = "yyyy-MM-dd HH:mm"
+        let timeStr = df.string(from: bills[0].date)
+
+        let state = BookkeepingActivityAttributes.ContentState(
+            stage: "已记录",
+            merchant: "",
+            amountText: totalText,
+            isIncome: isNetIncome,
+            sourceLabel: "批量识别",
+            learnedRuleName: learnedRuleName,
+            categoryPath: "已记录 \(bills.count) 笔",
+            categorySymbol: "list.bullet.rectangle.portrait.fill",
+            timeText: timeStr,
+            statusKind: "success",
+            extraLines: lines
+        )
+        let content = ActivityContent(state: state, staleDate: nil)
+        let alert = AlertConfiguration(
+            title: LocalizedStringResource(stringLiteral: "已记录 \(bills.count) 笔 \(totalText)"),
+            body: LocalizedStringResource(stringLiteral: bills.prefix(3).map { $0.merchant }.joined(separator: "、")),
+            sound: .default
+        )
+        Task {
+            await activity.update(content, alertConfiguration: alert)
+        }
+        currentActivity = nil
+        return true
+        #else
+        return false
+        #endif
+    }
+
     static func fail(message: String) {
         NotificationManager.removeStatus(id: fallbackNotificationId)
         #if canImport(ActivityKit)

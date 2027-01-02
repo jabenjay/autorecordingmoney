@@ -245,11 +245,25 @@ enum BookkeepingCoordinator {
             _ = await ExchangeRateService.shared.refreshNow()
         }
         let isMultiOrder = !(aiResultOpt?.extraCandidates.isEmpty ?? true)
-        let primaryResult = try commitCandidate(candidate, usedAI: usedAI, learnedRuleName: learnedRuleName, skipWholePageVoucherFallback: isMultiOrder, context: context)
+        let primaryResult = try commitCandidate(candidate, usedAI: usedAI, learnedRuleName: learnedRuleName, skipWholePageVoucherFallback: isMultiOrder, suppressLiveActivity: isMultiOrder, context: context)
         if let extras = aiResultOpt?.extraCandidates, !extras.isEmpty {
+            var allRecorded: [BillRecord] = [primaryResult.bill]
             for extra in extras {
                 if extra.direction == .income && RecordingMode.current == .expenseOnly { continue }
-                _ = try? commitCandidate(extra, usedAI: usedAI, learnedRuleName: nil, skipWholePageVoucherFallback: true, context: context)
+                if let extraRes = try? commitCandidate(extra, usedAI: usedAI, learnedRuleName: nil, skipWholePageVoucherFallback: true, suppressLiveActivity: true, context: context) {
+                    allRecorded.append(extraRes.bill)
+                }
+            }
+            let handled = LiveActivityManager.finishMultiple(bills: allRecorded, learnedRuleName: learnedRuleName)
+            if !handled {
+                let sum = allRecorded.reduce(0.0) { $0 + ($1.direction == .income ? $1.amount : -$1.amount) }
+                let summaryText = allRecorded.prefix(3).map { $0.merchant }.joined(separator: "、")
+                NotificationManager.sendStatus(
+                    id: "lingji_multi_recorded",
+                    title: "已自动记账 \(allRecorded.count) 笔 · \(sum > 0 ? "+" : "-")¥\(String(format: "%.2f", abs(sum)))",
+                    body: summaryText,
+                    silent: false
+                )
             }
         }
         return primaryResult
@@ -332,7 +346,7 @@ enum BookkeepingCoordinator {
         return tempRule.name
     }
 
-    static func commitCandidate(_ candidate: ParsedBillCandidate, usedAI: Bool, learnedRuleName: String? = nil, skipWholePageVoucherFallback: Bool = false, context: ModelContext) throws -> RecordingResult {
+    static func commitCandidate(_ candidate: ParsedBillCandidate, usedAI: Bool, learnedRuleName: String? = nil, skipWholePageVoucherFallback: Bool = false, suppressLiveActivity: Bool = false, context: ModelContext) throws -> RecordingResult {
         let mode = RecordingMode.current
         if !mode.allows(candidate.direction) {
             let reason = "当前为「\(mode.title)」，已跳过\(candidate.direction.shortName)记录"
@@ -518,8 +532,8 @@ enum BookkeepingCoordinator {
             SuggestedAccountStore.shared.add(suggestedAccount)
         }
         PendingBGImageStore.clear()
-        let handledByLiveActivity = LiveActivityManager.finish(bill: bill, learnedRuleName: learnedRuleName)
-        if !handledByLiveActivity {
+        let handledByLiveActivity = suppressLiveActivity ? true : LiveActivityManager.finish(bill: bill, learnedRuleName: learnedRuleName)
+        if !handledByLiveActivity && !suppressLiveActivity {
             NotificationManager.sendBillRecorded(
                 bill: bill,
                 sourceLabel: candidate.source.displayName,

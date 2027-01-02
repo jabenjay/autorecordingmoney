@@ -1,3 +1,23 @@
+## v1.193（2027-01-02）
+- 优化：「账单明细」与「收支统计」卡片右上角周期时间，同一年份也统一在前面显示年份（如 `2027年1月12日 - 2月11日`），跨年周期保持两端都显示年份（如 `2026年12月12日 - 2027年1月11日`）。
+
+## v1.192（2027-01-02）
+- 修复：「分类与预算」展开的二级分类行右侧红色「删除」按钮平时常驻透出且为实心纯色方块的问题——改为与主页一致的**左滑才显现**交互（默认完全隐藏不响应点击），并替换为原生 **液态玻璃风格删除按钮**（`.liquidGlassActionButton` + 两步「删除 → 确认删除」确认 + 按压回弹反馈）。
+
+## v1.191（2027-01-02）
+- 完善：全项目液态玻璃一致性与后台快照审计修复——
+  - `LiquidGlassInteractiveModifier`（无 tint 分支）补齐深色模式自适应磨砂底色与描边；有 tint 分支统一将持久化底色与高光描边置于 `.glassEffect` 之前，避免后台快照偏亮或丢失边框。
+  - `LiquidGlassCapsuleModifier` 与 `LiquidGlassListRowBackground` 补齐深浅色自适应磨砂底色与细腻描边，确保胶囊徽章与列表行在多任务后台快照及快速滑动时都清晰可见。
+  - `LiquidGlassHeroModifier` 将渐变底色与高光描边统一置于 `.glassEffect` 之前，与普通卡片保持一致的渲染层级。
+  - `RecurringBillsView` 背景替换为全局统一的 `LiquidAmbientBackground()`，空状态按钮改为原生 `.liquidGlassActionButton`。
+
+## v1.190（2027-01-02）
+- 新增：同页识别出多笔账单时，**灵动岛与锁屏结果卡片自动切换为多行列表视图**——顶部显示「已记录 N 笔」与合计金额，下方每笔订单独立一行显示商户与金额（灵动岛展开态最多展示 4 行、锁屏卡片最多 5 行，超出提示「还有 N 笔…」），并保持到用户点击「知道了」或上滑关闭。
+
+## v1.189（2027-01-02）
+- 修复：iOS 多任务后台卡片快照中液态玻璃边框消失（列表糊成一片）的问题——在 `LiquidGlassCardModifier` 与 `LiquidGlassInteractiveModifier` 的 `.glassEffect` 下方补齐轻盈磨砂底色与细腻描边，前后台视觉过渡自然一致。
+- 修复：首页右下角蓝色「+」悬浮按钮在后台卡片快照中变成灰色的问题——改用真实蓝色渐变圆底叠加原生 `.glassEffect(.clear.tint(...))`，前后台都保持鲜明蓝色与液态玻璃光泽。
+
 ## v1.188（2027-01-02）
 - 修复：`AIFallbackService.swift` 重构多订单解析时遗漏 `let source = preferredSource ?? .ai` 导致的 `cannot find 'source' in scope` 编译报错。
 

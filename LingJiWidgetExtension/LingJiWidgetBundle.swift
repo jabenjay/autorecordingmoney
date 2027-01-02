@@ -169,6 +169,26 @@ private struct AnalyzingCardView: View {
     }
 }
 
+
+private struct ParsedBillRow: Identifiable {
+    let id: Int
+    let title: String
+    let amountText: String
+    let isIncome: Bool
+}
+
+private func parseExtraLines(_ lines: [String]?) -> [ParsedBillRow] {
+    guard let lines, !lines.isEmpty else { return [] }
+    return lines.enumerated().compactMap { idx, raw in
+        let parts = raw.split(separator: "|", omittingEmptySubsequences: false)
+        guard parts.count >= 2 else { return nil }
+        let title = String(parts[0])
+        let amt = String(parts[1])
+        let inc = parts.count >= 3 ? (parts[2] == "1") : false
+        return ParsedBillRow(id: idx, title: title, amountText: amt, isIncome: inc)
+    }
+}
+
 private struct ResultCardView: View {
     let state: BookkeepingActivityAttributes.ContentState
 
@@ -202,23 +222,51 @@ private struct ResultCardView: View {
                 }
             }
 
-            // Middle row: summary capsule chip + timestamp
-            HStack(spacing: 8) {
-                if !state.merchant.isEmpty {
-                    Text(state.merchant)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(Color.primary.opacity(0.08), in: Capsule())
+            // Middle section: multi-bill rows (one per bill) OR single-bill summary chip
+            let multiRows = parseExtraLines(state.extraLines)
+            if !multiRows.isEmpty {
+                VStack(spacing: 5) {
+                    ForEach(multiRows.prefix(5)) { row in
+                        HStack(spacing: 8) {
+                            Text(row.title)
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(.primary.opacity(0.88))
+                                .lineLimit(1)
+                            Spacer(minLength: 4)
+                            Text(row.amountText)
+                                .font(.caption.bold().monospacedDigit())
+                                .foregroundStyle(row.isIncome ? .green : accentColor)
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+                    if multiRows.count > 5 {
+                        Text("还有 \(multiRows.count - 5) 笔记录…")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
                 }
-                Spacer(minLength: 4)
-                if !state.timeText.isEmpty {
-                    Text(state.timeText)
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+            } else {
+                HStack(spacing: 8) {
+                    if !state.merchant.isEmpty {
+                        Text(state.merchant)
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(Color.primary.opacity(0.08), in: Capsule())
+                    }
+                    Spacer(minLength: 4)
+                    if !state.timeText.isEmpty {
+                        Text(state.timeText)
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                 }
             }
 
@@ -349,21 +397,49 @@ struct BookkeepingLiveActivityWidget: Widget {
                         .padding(.bottom, 10)
                     } else {
                         VStack(alignment: .leading, spacing: 8) {
-                            HStack(spacing: 6) {
-                                if !context.state.merchant.isEmpty {
-                                    Text(context.state.merchant)
-                                        .font(.caption2.weight(.medium))
-                                        .foregroundStyle(.white.opacity(0.92))
-                                        .lineLimit(1)
+                            let multiRows = parseExtraLines(context.state.extraLines)
+                            if !multiRows.isEmpty {
+                                VStack(spacing: 4) {
+                                    ForEach(multiRows.prefix(4)) { row in
+                                        HStack(spacing: 6) {
+                                            Text(row.title)
+                                                .font(.caption2.weight(.medium))
+                                                .foregroundStyle(.white.opacity(0.90))
+                                                .lineLimit(1)
+                                            Spacer(minLength: 4)
+                                            Text(row.amountText)
+                                                .font(.caption2.bold().monospacedDigit())
+                                                .foregroundStyle(row.isIncome ? .green : .cyan)
+                                                .lineLimit(1)
+                                        }
                                         .padding(.horizontal, 9)
                                         .padding(.vertical, 3.5)
-                                        .background(Color.white.opacity(0.15), in: Capsule())
+                                        .background(Color.white.opacity(0.11), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                    }
+                                    if multiRows.count > 4 {
+                                        Text("还有 \(multiRows.count - 4) 笔…")
+                                            .font(.caption2)
+                                            .foregroundStyle(.white.opacity(0.6))
+                                            .frame(maxWidth: .infinity, alignment: .trailing)
+                                    }
                                 }
-                                Spacer(minLength: 4)
-                                if !context.state.timeText.isEmpty {
-                                    Text(context.state.timeText)
-                                        .font(.caption2.monospacedDigit())
-                                        .foregroundStyle(.white.opacity(0.66))
+                            } else {
+                                HStack(spacing: 6) {
+                                    if !context.state.merchant.isEmpty {
+                                        Text(context.state.merchant)
+                                            .font(.caption2.weight(.medium))
+                                            .foregroundStyle(.white.opacity(0.92))
+                                            .lineLimit(1)
+                                            .padding(.horizontal, 9)
+                                            .padding(.vertical, 3.5)
+                                            .background(Color.white.opacity(0.15), in: Capsule())
+                                    }
+                                    Spacer(minLength: 4)
+                                    if !context.state.timeText.isEmpty {
+                                        Text(context.state.timeText)
+                                            .font(.caption2.monospacedDigit())
+                                            .foregroundStyle(.white.opacity(0.66))
+                                    }
                                 }
                             }
                             HStack(spacing: 4) {

@@ -70,11 +70,26 @@ struct LiquidGlassCardModifier: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
+            // Keep a subtle frosted fill & hairline border behind `.glassEffect` so cards remain
+            // clearly separated in iOS 26 App Switcher snapshots (where live glass shaders pause).
+            let baseFill: Color = tint.map { $0.opacity(colorScheme == .dark ? 0.16 : 0.10) }
+                ?? (colorScheme == .dark ? Color.white.opacity(0.08) : Color.white.opacity(0.58))
+            let strokeColors: [Color] = colorScheme == .dark
+                ? [Color.white.opacity(0.24), Color.white.opacity(0.08)]
+                : [Color.white.opacity(0.86), Color.black.opacity(0.06)]
+            let base = content
+                .background(shape.fill(baseFill))
+                .overlay(
+                    shape.strokeBorder(
+                        LinearGradient(colors: strokeColors, startPoint: .topLeading, endPoint: .bottomTrailing),
+                        lineWidth: 0.7
+                    )
+                )
             if let tint {
-                content
-                    .glassEffect(.regular.tint(tint.opacity(0.28)), in: shape)
+                base
+                    .glassEffect(.regular.tint(tint.opacity(0.24)), in: shape)
             } else {
-                content
+                base
                     .glassEffect(.regular, in: shape)
             }
         } else {
@@ -137,16 +152,26 @@ struct LiquidGlassHeroModifier: ViewModifier {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
             content
-                .glassEffect(.clear.tint((colors.first ?? .blue).opacity(0.28)), in: shape)
                 .background {
                     shape.fill(
                         LinearGradient(
-                            colors: colors.map { $0.opacity(0.86) },
+                            colors: colors.map { $0.opacity(0.88) },
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
                     )
                 }
+                .overlay {
+                    shape.strokeBorder(
+                        LinearGradient(
+                            colors: [Color.white.opacity(0.42), Color.white.opacity(0.10)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 0.7
+                    )
+                }
+                .glassEffect(.clear.tint((colors.first ?? .blue).opacity(0.28)), in: shape)
         } else {
             legacyHero(content: content, shape: shape)
         }
@@ -193,6 +218,7 @@ struct LiquidGlassHeroModifier: ViewModifier {
 }
 
 struct LiquidGlassInteractiveModifier<S: Shape>: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
     var shape: S
     var tint: Color? = nil
 
@@ -201,12 +227,22 @@ struct LiquidGlassInteractiveModifier<S: Shape>: ViewModifier {
         if #available(iOS 26.0, *) {
             if let tint {
                 content
-                    .glassEffect(.clear.tint(tint.opacity(0.25)), in: shape)
                     .background {
                         shape.fill(tint.opacity(0.88))
                     }
+                    .overlay {
+                        shape.strokeBorder(
+                            Color.white.opacity(colorScheme == .dark ? 0.22 : 0.42),
+                            lineWidth: 0.6
+                        )
+                    }
+                    .glassEffect(.clear.tint(tint.opacity(0.25)), in: shape)
             } else {
+                let fill = colorScheme == .dark ? Color.white.opacity(0.10) : Color.white.opacity(0.48)
+                let stroke = colorScheme == .dark ? Color.white.opacity(0.24) : Color.white.opacity(0.68)
                 content
+                    .background(shape.fill(fill))
+                    .overlay(shape.strokeBorder(stroke, lineWidth: 0.6))
                     .glassEffect(.regular, in: shape)
             }
         } else {
@@ -239,11 +275,17 @@ struct LiquidGlassCapsuleModifier: ViewModifier {
     func body(content: Content) -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
+            let baseFill: Color = tint.map { $0.opacity(colorScheme == .dark ? 0.22 : 0.14) }
+                ?? (colorScheme == .dark ? Color.white.opacity(0.10) : Color.white.opacity(0.62))
+            let stroke = colorScheme == .dark ? Color.white.opacity(0.24) : Color.white.opacity(0.78)
+            let base = content
+                .background(Capsule().fill(baseFill))
+                .overlay(Capsule().strokeBorder(stroke, lineWidth: 0.65))
             if let tint {
-                content
+                base
                     .glassEffect(.regular.tint(tint), in: Capsule())
             } else {
-                content
+                base
                     .glassEffect(.regular, in: Capsule())
             }
         } else {
@@ -306,7 +348,9 @@ struct LiquidGlassListRowBackground: View {
     var body: some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
-            Color.clear
+            let fill = colorScheme == .dark ? Color.white.opacity(0.06) : Color.white.opacity(0.52)
+            Rectangle()
+                .fill(fill)
                 .glassEffect(.regular, in: Rectangle())
         } else {
             Rectangle().fill(.ultraThinMaterial)
