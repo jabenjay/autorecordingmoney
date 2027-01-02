@@ -69,12 +69,14 @@ struct MainTabView: View {
         }
         .onAppear {
             updateChecker.checkOnLaunchIfNeeded()
+            RecurringBillService.processDueRules(context: SharedContainer.shared.mainContext)
             resumePendingBGImageIfNeeded()
             Task { @MainActor in
                 await PendingRuleLearnStore.processPendingIfNeeded(context: SharedContainer.shared.mainContext)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            RecurringBillService.processDueRules(context: SharedContainer.shared.mainContext)
             resumePendingBGImageIfNeeded()
             Task { @MainActor in
                 await PendingRuleLearnStore.processPendingIfNeeded(context: SharedContainer.shared.mainContext)

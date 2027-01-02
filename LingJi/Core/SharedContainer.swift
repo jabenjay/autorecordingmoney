@@ -8,7 +8,8 @@ enum SharedContainer {
         Account.self,
         RegexRule.self,
         MerchantRule.self,
-        CustomCategory.self
+        CustomCategory.self,
+        RecurringRule.self
     ])
 
     private(set) static var isCloudKitActive: Bool = false
