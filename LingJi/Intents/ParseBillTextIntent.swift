@@ -66,7 +66,7 @@ struct ParseBillTextIntent: LiveActivityIntent {
             )
             do {
                 try await requestConfirmation(
-                    conditions: .always,
+                    conditions: [],
                     actionName: action,
                     dialog: nil,
                     showDialogAsPrompt: false

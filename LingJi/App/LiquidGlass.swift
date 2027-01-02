@@ -54,7 +54,6 @@ struct LiquidAmbientBackground: View {
                     .offset(x: 130, y: -90)
             }
         }
-        .drawingGroup()
         .allowsHitTesting(false)
         .ignoresSafeArea()
     }

@@ -124,7 +124,7 @@ private func presentConfirmationResult<I: AppIntent>(
         )
         do {
             try await intent.requestConfirmation(
-                conditions: .always,
+                conditions: [],
                 actionName: action,
                 dialog: nil,
                 showDialogAsPrompt: false

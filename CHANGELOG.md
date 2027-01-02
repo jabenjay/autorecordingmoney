@@ -1,3 +1,7 @@
+## v1.205（2027-01-02）
+- 修复：`requestConfirmation` 中 `conditions: .always` 导致的编译报错（`ConfirmationConditions` 为 `OptionSet`，默认值应为 `[]`）。
+- 修复：从 iOS 多任务后台卡片切回 App 时各个页面背景闪一下的问题——移除 `LiquidAmbientBackground` 上的 `.drawingGroup()`，避免 Metal 在前后台切换时重新创建/光栅化离屏纹理导致的单帧闪烁。
+
 ## v1.204（2027-01-02）
 - 重大重构（基于 Apple iOS 26 AppIntents 官方文档）：改用 **`requestConfirmation(conditions: .always, actionName: .custom(acceptLabel: "知道了", denyLabel: "去查看"), ...)` 确认式交互卡片**——
   - **自动弹出完整大卡片**（不再像普通通知一样收成两行横幅）。
