@@ -88,7 +88,7 @@ private struct SpendingSummaryWidgetView: View {
     private var dateBadgeText: String {
         let df = DateFormatter()
         df.locale = Locale(identifier: "zh_CN")
-        df.dateFormat = "M/d EEE"
+        df.dateFormat = "M/d"
         return df.string(from: entry.date)
     }
 
@@ -172,6 +172,8 @@ private struct SpendingSummaryWidgetView: View {
                 Text("今日消费")
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                 Spacer(minLength: 2)
                 Text(dateBadgeText)
                     .font(.system(size: 10, weight: .medium))
@@ -194,9 +196,10 @@ private struct SpendingSummaryWidgetView: View {
                     .minimumScaleFactor(0.55)
             }
 
-            Text(entry.snapshot.todayCount > 0 ? "今日已记 \(entry.snapshot.todayCount) 笔" : "今日暂无支出")
+            Text(entry.snapshot.todayCount > 0 ? "今日 \(entry.snapshot.todayCount) 笔" : "暂无支出")
                 .font(.system(size: 10.5, weight: .medium))
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
                 .padding(.top, 2)
 
             Spacer(minLength: 8)
@@ -232,23 +235,27 @@ private struct SpendingSummaryWidgetView: View {
     // MARK: - 2x4 Medium Card
 
     private var mediumLayout: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 11) {
             // Left: Today large hero + Month secondary row
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 6) {
+                HStack(spacing: 5) {
                     Image("AppBadge")
                         .resizable()
                         .scaledToFill()
-                        .frame(width: 19, height: 19)
-                        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-                    Text("今日累计消费")
+                        .frame(width: 18, height: 18)
+                        .clipShape(RoundedRectangle(cornerRadius: 4.5, style: .continuous))
+                    Text("今日消费")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                     Text(dateBadgeText)
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(.tertiary)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1.5)
                         .background(Capsule().fill(Color.primary.opacity(0.06)))
                 }
 
@@ -257,34 +264,36 @@ private struct SpendingSummaryWidgetView: View {
                 // Row 1: Large today total
                 HStack(alignment: .firstTextBaseline, spacing: 2) {
                     Text("¥")
-                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .font(.system(size: 19, weight: .bold, design: .rounded))
                         .foregroundStyle(.primary.opacity(0.82))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                     Text(formatAmount(entry.snapshot.todayExpense))
-                        .font(.system(size: 33, weight: .bold, design: .rounded))
+                        .font(.system(size: 31, weight: .bold, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.6)
+                        .minimumScaleFactor(0.58)
                 }
 
                 Spacer(minLength: 6)
 
-                // Row 2: Monthly total (slightly smaller font)
-                HStack(spacing: 6) {
-                    Image(systemName: "calendar")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(.blue)
+                // Row 2: Monthly total (slightly smaller font, strictly single-line)
+                HStack(spacing: 4) {
                     Text("\(entry.snapshot.periodLabel)消费")
-                        .font(.caption.weight(.medium))
+                        .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                     Text("¥\(formatAmount(entry.snapshot.monthExpense))")
-                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.75)
+                        .minimumScaleFactor(0.72)
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5.5)
                 .background(
                     Capsule(style: .continuous)
                         .fill(colorScheme == .dark ? Color.white.opacity(0.09) : Color.white.opacity(0.76))
@@ -302,67 +311,71 @@ private struct SpendingSummaryWidgetView: View {
                 .frame(width: 0.8)
                 .padding(.vertical, 6)
 
-            // Right: Recent expenses & count summary
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text(entry.snapshot.todayCount > 0 ? "今日明细" : "最近支出")
-                        .font(.caption2.weight(.semibold))
+            // Right: Clean, compact recent expenses (strictly single-line, amount never truncated)
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 4) {
+                    Text(entry.snapshot.todayCount > 0 ? "今日支出" : "最近支出")
+                        .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.secondary)
-                    Spacer()
-                    Text("\(entry.snapshot.monthCount) 笔")
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                    Spacer(minLength: 2)
+                    Text("\(entry.snapshot.monthCount)笔")
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
 
                 if entry.snapshot.recentItems.isEmpty {
                     Spacer(minLength: 0)
                     VStack(spacing: 4) {
                         Image(systemName: "checkmark.seal")
-                            .font(.system(size: 18, weight: .medium))
+                            .font(.system(size: 17, weight: .medium))
                             .foregroundStyle(.blue.opacity(0.65))
-                        Text("今天还没花钱")
+                        Text("暂无支出")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
+                            .lineLimit(1)
                     }
                     .frame(maxWidth: .infinity)
                     Spacer(minLength: 0)
                 } else {
-                    VStack(spacing: 7) {
+                    VStack(spacing: 6) {
                         ForEach(entry.snapshot.recentItems.prefix(2)) { item in
-                            HStack(spacing: 7) {
-                                ZStack {
-                                    Circle()
-                                        .fill(Color.blue.opacity(colorScheme == .dark ? 0.22 : 0.12))
-                                    Image(systemName: item.symbol.isEmpty ? "yensign.circle" : item.symbol)
-                                        .font(.system(size: 10.5, weight: .semibold))
-                                        .foregroundStyle(.blue)
-                                }
-                                .frame(width: 24, height: 24)
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(Color.blue.opacity(0.75))
+                                    .frame(width: 5, height: 5)
 
                                 Text(item.merchant)
-                                    .font(.caption.weight(.medium))
+                                    .font(.system(size: 11.5, weight: .medium))
                                     .foregroundStyle(.primary)
                                     .lineLimit(1)
+                                    .minimumScaleFactor(0.82)
 
-                                Spacer(minLength: 2)
+                                Spacer(minLength: 4)
 
-                                Text("-¥\(String(format: "%.2f", item.amount))")
-                                    .font(.caption.weight(.semibold).monospacedDigit())
+                                Text("¥\(String(format: "%.2f", item.amount))")
+                                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                                    .monospacedDigit()
                                     .foregroundStyle(.primary)
                                     .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .layoutPriority(1)
                             }
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 6)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 7)
                             .background(
                                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .fill(colorScheme == .dark ? Color.white.opacity(0.06) : Color.white.opacity(0.68))
+                                    .fill(colorScheme == .dark ? Color.white.opacity(0.06) : Color.white.opacity(0.70))
                             )
                         }
                     }
                     Spacer(minLength: 0)
                 }
             }
-            .frame(width: 136, alignment: .leading)
+            .frame(width: 150, alignment: .leading)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

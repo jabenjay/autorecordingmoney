@@ -1683,9 +1683,9 @@ private struct BillAmountCalculatorKeypad: View {
             VStack(spacing: 8) {
                 HStack(spacing: 8) {
                     opKey("+")
-                    digitKey("7")
-                    digitKey("8")
-                    digitKey("9")
+                    digitKey("1")
+                    digitKey("2")
+                    digitKey("3")
                 }
                 HStack(spacing: 8) {
                     opKey("-")
@@ -1695,9 +1695,9 @@ private struct BillAmountCalculatorKeypad: View {
                 }
                 HStack(spacing: 8) {
                     opKey("×")
-                    digitKey("1")
-                    digitKey("2")
-                    digitKey("3")
+                    digitKey("7")
+                    digitKey("8")
+                    digitKey("9")
                 }
                 HStack(spacing: 8) {
                     opKey("÷")
