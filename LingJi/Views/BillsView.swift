@@ -553,7 +553,7 @@ struct BillsView: View {
             if !cleanMerchant.isEmpty && !displayNote.isEmpty {
                 if displayNote.contains(cleanMerchant) { return displayNote }
                 if cleanMerchant.contains(displayNote) { return cleanMerchant }
-                return "\(cleanMerchant) · \(displayNote)"
+                return "\(displayNote) · \(cleanMerchant)"
             }
             return !displayNote.isEmpty ? displayNote : cleanMerchant
         }()

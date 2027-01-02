@@ -255,7 +255,7 @@ enum BookkeepingCoordinator {
             _ = await ExchangeRateService.shared.refreshNow()
         }
         let isMultiOrder = !(aiResultOpt?.extraCandidates.isEmpty ?? true)
-        let primaryResult = try commitCandidate(candidate, usedAI: usedAI, learnedRuleName: learnedRuleName, skipWholePageVoucherFallback: isMultiOrder, suppressLiveActivity: isMultiOrder || suppressResultCard, context: context)
+        let primaryResult = try commitCandidate(candidate, usedAI: usedAI, learnedRuleName: learnedRuleName, skipWholePageVoucherFallback: isMultiOrder || usedAI, suppressLiveActivity: isMultiOrder || suppressResultCard, context: context)
         var allRecorded: [BillRecord] = [primaryResult.bill]
         if let extras = aiResultOpt?.extraCandidates, !extras.isEmpty {
             for extra in extras {
@@ -492,12 +492,12 @@ enum BookkeepingCoordinator {
                     }
                 }
             }
-            if skipWholePageVoucherFallback {
+            if skipWholePageVoucherFallback || candidate.source == .ai {
                 return (nil, nil)
             }
             return BillDetailEnricher.bestVoucherExpiry(from: candidate.rawText, purchaseDate: parsedDate)
         }()
-        let finalVoucherCode = skipWholePageVoucherFallback
+        let finalVoucherCode = (skipWholePageVoucherFallback || candidate.source == .ai)
             ? candidate.voucherCode.trimmingCharacters(in: .whitespacesAndNewlines)
             : (!orderMeta.voucherCode.isEmpty ? orderMeta.voucherCode : candidate.voucherCode.trimmingCharacters(in: .whitespacesAndNewlines))
         let isDetectedVoucher = (voucherInfo.date != nil) || (!finalVoucherCode.isEmpty && candidate.direction == .expense)
