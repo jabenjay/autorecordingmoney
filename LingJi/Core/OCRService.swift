@@ -40,7 +40,15 @@ enum OCRService {
                     return
                 }
                 let observations = req.results as? [VNRecognizedTextObservation] ?? []
-                let lines = observations.compactMap { $0.topCandidates(1).first?.string }
+                // On full-screen portrait phone screenshots, exclude the top ~5.2% status bar band
+                // (clock, signal dots, 5G/4G/Wi-Fi, battery %) so status bar OCR noise never enters any pipeline.
+                let isPortraitPhoneScreen = Double(cgImage.height) > Double(cgImage.width) * 1.6
+                let lines = observations.compactMap { obs -> String? in
+                    if isPortraitPhoneScreen && obs.boundingBox.minY >= 0.948 {
+                        return nil
+                    }
+                    return obs.topCandidates(1).first?.string
+                }
                 continuation.resume(returning: lines.joined(separator: "\n"))
             }
             request.recognitionLevel = .accurate

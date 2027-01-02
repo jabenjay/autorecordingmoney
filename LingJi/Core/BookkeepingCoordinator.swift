@@ -391,7 +391,7 @@ enum BookkeepingCoordinator {
             candidate.merchant.localizedCaseInsensitiveContains($0.merchantKeyword)
         })
         if !usedLearnedRule {
-            let previewMerchant = BillDetailEnricher.bestMerchant(rawText: candidate.rawText, candidateMerchant: candidate.merchant, fallback: resolvedCategory)
+            let previewMerchant = (candidate.source == .ai && !BillDetailEnricher.isGarbage(candidate.merchant)) ? BillDetailEnricher.cleanLine(candidate.merchant) : BillDetailEnricher.bestMerchant(rawText: candidate.rawText, candidateMerchant: candidate.merchant, fallback: resolvedCategory)
             resolvedCategory = BillDetailEnricher.inferCategory(
                 merchant: previewMerchant,
                 rawText: candidate.rawText,
@@ -448,8 +448,20 @@ enum BookkeepingCoordinator {
             return RecordingResult(bill: fuzzyDup, deduplicated: true, usedAI: usedAI, learnedRuleName: learnedRuleName)
         }
 
-        let enrichedMerchant = BillDetailEnricher.bestMerchant(rawText: candidate.rawText, candidateMerchant: candidate.merchant, fallback: resolvedCategory)
-        let enrichedNote = BillDetailEnricher.bestOrderNote(rawText: candidate.rawText, merchant: enrichedMerchant, preferredNote: candidate.note, learnedRuleName: learnedRuleName)
+        let aiCleanMerchant = BillDetailEnricher.cleanLine(candidate.merchant)
+        let enrichedMerchant: String = {
+            if candidate.source == .ai && !aiCleanMerchant.isEmpty && !BillDetailEnricher.isGarbage(aiCleanMerchant) {
+                return aiCleanMerchant
+            }
+            return BillDetailEnricher.bestMerchant(rawText: candidate.rawText, candidateMerchant: candidate.merchant, fallback: resolvedCategory)
+        }()
+        let aiCleanNote = BillDetailEnricher.cleanLine(candidate.note)
+        let enrichedNote: String = {
+            if candidate.source == .ai && !aiCleanNote.isEmpty && !BillDetailEnricher.isGarbage(aiCleanNote) {
+                return aiCleanNote
+            }
+            return BillDetailEnricher.bestOrderNote(rawText: candidate.rawText, merchant: enrichedMerchant, preferredNote: candidate.note, learnedRuleName: learnedRuleName)
+        }()
         let rawParsedDate = BillDetailEnricher.bestPaymentDate(rawText: candidate.rawText, timeRaw: candidate.timeRaw)
         let parsedDate: Date = {
             if let d = rawParsedDate, d <= Date().addingTimeInterval(3600) {
@@ -923,6 +935,14 @@ enum BillDetailEnricher {
         if compact.range(of: #"^[x×]\d+$"#, options: [.regularExpression, .caseInsensitive]) != nil { return true }
         if compact.hasPrefix("共减") || compact.hasPrefix("已减") || compact.hasPrefix("立减") || compact.hasPrefix("优惠¥") { return true }
         if !compact.contains(where: { $0.isLetter }) { return true }
+        // Reject iPhone status bar / signal / battery OCR artifacts (e.g. "：!!! 5G (49 •", "20:42 5G 49%")
+        if compact.range(of: #"(?:^|[^A-Za-z])(?:5G|4G|3G|LTE|Wi-?Fi)(?:[^A-Za-z]|$)"#, options: [.regularExpression, .caseInsensitive]) != nil,
+           !compact.contains(where: { ("\u{4E00}"..."\u{9FFF}").contains($0) }) {
+            return true
+        }
+        if t.contains("!!!") || t.contains("••") || compact.range(of: #"^[:：!|•·()\d\s54GLTE%]+$"#, options: .regularExpression) != nil {
+            return true
+        }
         if garbageLabels.contains(t) { return true }
         if t.hasPrefix("共") && t.hasSuffix("件") { return true }
         if t.hasPrefix("立即领取") || t.hasPrefix("已领取") { return true }
