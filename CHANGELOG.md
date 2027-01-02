@@ -1,3 +1,6 @@
+## v1.178（2027-01-02）
+- 修复：`AIFallbackService.swift:305` 多行字符串中正则示例未双重转义（`\d`、`\.`）导致的 `invalid escape sequence in literal` 编译报错。
+
 ## v1.177（2027-01-02）
 - 优化：将默认 AI 模型从 `muse-side` 更改为 `muse-ephemeral`（临时对话，回复后自动回收，不再堆积旁支会话）。
 - 新增：一次性自动迁移，旧版本已保存 `muse-side` 的配置会在升级后首次启动时自动切换为 `muse-ephemeral`（仍可在设置中随时自定义其他模型）。

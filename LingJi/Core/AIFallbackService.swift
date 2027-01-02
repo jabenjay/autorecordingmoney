@@ -302,7 +302,7 @@ enum AIFallbackService {
            - source: "sms" | "notice" | "bill" | "order"
            - keywords: 2~4 个该版式独有的固定中文指纹词
            - excludeKeywords: 可选，易混淆版式的排除词（如 ["已退款"]）
-           - pattern: 必填，主金额正则，含命名捕获组 (?<amount>[\d,]+(?:\.\d{1,2})?)，兼容跨行匹配，绝不写死本次具体金额/商家/订单号；有汇总行时必须锚定汇总行而非单品价
+           - pattern: 必填，主金额正则，含命名捕获组 (?<amount>[\\d,]+(?:\\.\\d{1,2})?)，兼容跨行匹配，绝不写死本次具体金额/商家/订单号；有汇总行时必须锚定汇总行而非单品价
            - merchantPattern / notePattern / orderNoPattern / cardTailPattern / timePattern: 可选通用提取正则（严禁捕获提示语/按钮词/手机号掩码）
         """
     }
