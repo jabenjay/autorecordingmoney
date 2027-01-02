@@ -1682,28 +1682,28 @@ private struct BillAmountCalculatorKeypad: View {
             // 4-column calculator grid
             VStack(spacing: 8) {
                 HStack(spacing: 8) {
+                    opKey("+")
                     digitKey("7")
                     digitKey("8")
                     digitKey("9")
-                    opKey("÷")
                 }
                 HStack(spacing: 8) {
+                    opKey("-")
                     digitKey("4")
                     digitKey("5")
                     digitKey("6")
-                    opKey("×")
                 }
                 HStack(spacing: 8) {
+                    opKey("×")
                     digitKey("1")
                     digitKey("2")
                     digitKey("3")
-                    opKey("-")
                 }
                 HStack(spacing: 8) {
+                    opKey("÷")
                     digitKey(".")
                     digitKey("0")
                     backspaceKey
-                    opKey("+")
                 }
                 Button {
                     triggerHaptic(.medium)

@@ -75,6 +75,7 @@ struct MainTabView: View {
             }
             updateChecker.checkOnLaunchIfNeeded()
             RecurringBillService.processDueRules(context: SharedContainer.shared.mainContext)
+            WidgetSnapshotUpdater.sync(context: SharedContainer.shared.mainContext)
             resumePendingBGImageIfNeeded()
             Task { @MainActor in
                 await PendingRuleLearnStore.processPendingIfNeeded(context: SharedContainer.shared.mainContext)
@@ -86,6 +87,7 @@ struct MainTabView: View {
                 pendingOpenBillId = billId
             }
             RecurringBillService.processDueRules(context: SharedContainer.shared.mainContext)
+            WidgetSnapshotUpdater.sync(context: SharedContainer.shared.mainContext)
             resumePendingBGImageIfNeeded()
             Task { @MainActor in
                 await PendingRuleLearnStore.processPendingIfNeeded(context: SharedContainer.shared.mainContext)

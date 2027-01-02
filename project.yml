@@ -41,6 +41,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.lingji.app.widget
         INFOPLIST_FILE: LingJiWidgetExtension/Info.plist
+        CODE_SIGN_ENTITLEMENTS: LingJiWidgetExtension/LingJiWidgetExtension.entitlements
         MARKETING_VERSION: "1.0.0"
         CURRENT_PROJECT_VERSION: "1"
         SKIP_INSTALL: YES

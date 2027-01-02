@@ -410,6 +410,7 @@ enum BookkeepingCoordinator {
             if dup.merchant.isEmpty || dup.merchant == "未分类" { dup.merchant = candidate.merchant }
             if dup.cardTail.isEmpty { dup.cardTail = candidate.cardTail }
             try context.save()
+        WidgetSnapshotUpdater.sync(context: context)
             NotificationManager.removeStatus(id: "lingji_live_status")
             let dupHandled = suppressLiveActivity ? true : LiveActivityManager.finish(bill: dup, learnedRuleName: learnedRuleName)
             PendingBGImageStore.clear()
@@ -617,6 +618,7 @@ enum BookkeepingCoordinator {
             account.balance = ((account.balance + bill.signedCNYAmount) * 100).rounded() / 100
         }
         try? context.save()
+        WidgetSnapshotUpdater.sync(context: context)
     }
 
     static func updateBill(
@@ -692,6 +694,7 @@ enum BookkeepingCoordinator {
             }
         }
         try? context.save()
+        WidgetSnapshotUpdater.sync(context: context)
     }
 
     static func syncVoucherReminders(context: ModelContext) {
@@ -719,6 +722,7 @@ enum BookkeepingCoordinator {
 
         context.delete(bill)
         try? context.save()
+        WidgetSnapshotUpdater.sync(context: context)
         syncVoucherReminders(context: context)
     }
 
@@ -873,6 +877,7 @@ enum BookkeepingCoordinator {
         }
 
         try? context.save()
+        WidgetSnapshotUpdater.sync(context: context)
     }
 
     static func unlinkRefund(refund: BillRecord, context: ModelContext) {

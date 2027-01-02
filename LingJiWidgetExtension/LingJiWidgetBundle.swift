@@ -7,6 +7,7 @@ import ActivityKit
 struct LingJiWidgetBundle: WidgetBundle {
     var body: some Widget {
         BookkeepingLiveActivityWidget()
+        SpendingSummaryWidget()
     }
 }
 

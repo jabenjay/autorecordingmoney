@@ -277,10 +277,12 @@ struct BillsView: View {
             }
             .onChange(of: bills.count) { _, _ in
                 NotificationManager.rescheduleAllVoucherReminders(for: bills)
+                WidgetSnapshotUpdater.sync(context: context)
                 consumePendingOpenBill()
             }
             .onChange(of: billingMonthStartDay) { _, newDay in
                 selectedMonth = BillingPeriod.anchorMonth(containing: Date(), startDay: newDay)
+                WidgetSnapshotUpdater.sync(context: context)
             }
             .onChange(of: pendingOpenBillId) { _, _ in
                 consumePendingOpenBill()
