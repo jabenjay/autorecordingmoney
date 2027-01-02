@@ -58,14 +58,18 @@ enum BookkeepingCoordinator {
         return try await processText(ocrText, preferredSource: .bill, imageBase64: fallbackImg, context: context)
     }
 
-    static func processBase64Image(_ base64: String, context: ModelContext, preferFastTextAI: Bool = false) async throws -> RecordingResult {
+    /// All bills recorded in the most recent `processText` / `processBase64Image` call (supports multi-order pages).
+    static var lastBatchBills: [BillRecord] = []
+
+    static func processBase64Image(_ base64: String, context: ModelContext, preferFastTextAI: Bool = false, suppressResultCard: Bool = false) async throws -> RecordingResult {
         LiveActivityManager.start(stage: "识别中", sourceLabel: "账单", merchant: "正在识别账单…")
         let ocrText = try await OCRService.recognizeText(fromBase64: base64)
         let compactImg = makeCompactJPEGBASE64(fromBase64: base64)
-        return try await processText(ocrText, preferredSource: .bill, imageBase64: compactImg, preferFastTextAI: preferFastTextAI, context: context)
+        return try await processText(ocrText, preferredSource: .bill, imageBase64: compactImg, preferFastTextAI: preferFastTextAI, suppressResultCard: suppressResultCard, context: context)
     }
 
-    static func processText(_ rawText: String, preferredSource: BillSource?, imageBase64: String? = nil, preferFastTextAI: Bool = false, context: ModelContext) async throws -> RecordingResult {
+    static func processText(_ rawText: String, preferredSource: BillSource?, imageBase64: String? = nil, preferFastTextAI: Bool = false, suppressResultCard: Bool = false, context: ModelContext) async throws -> RecordingResult {
+        lastBatchBills = []
         let rules = (try? context.fetch(FetchDescriptor<RegexRule>())) ?? []
         let candidate: ParsedBillCandidate
         var usedAI = false
@@ -236,7 +240,11 @@ enum BookkeepingCoordinator {
             usedAI = false
         } else {
             let err = aiErrorOpt ?? NSError(domain: "LingJi", code: -1, userInfo: [NSLocalizedDescriptionKey: "识别超时或未匹配到本地规则"])
-            await LiveActivityManager.fail(message: err.localizedDescription)
+            if suppressResultCard {
+                LiveActivityManager.endImmediately()
+            } else {
+                await LiveActivityManager.fail(message: err.localizedDescription)
+            }
             throw err
         }
 
@@ -245,27 +253,34 @@ enum BookkeepingCoordinator {
             _ = await ExchangeRateService.shared.refreshNow()
         }
         let isMultiOrder = !(aiResultOpt?.extraCandidates.isEmpty ?? true)
-        let primaryResult = try commitCandidate(candidate, usedAI: usedAI, learnedRuleName: learnedRuleName, skipWholePageVoucherFallback: isMultiOrder, suppressLiveActivity: isMultiOrder, context: context)
+        let primaryResult = try commitCandidate(candidate, usedAI: usedAI, learnedRuleName: learnedRuleName, skipWholePageVoucherFallback: isMultiOrder, suppressLiveActivity: isMultiOrder || suppressResultCard, context: context)
+        var allRecorded: [BillRecord] = [primaryResult.bill]
         if let extras = aiResultOpt?.extraCandidates, !extras.isEmpty {
-            var allRecorded: [BillRecord] = [primaryResult.bill]
             for extra in extras {
                 if extra.direction == .income && RecordingMode.current == .expenseOnly { continue }
                 if let extraRes = try? commitCandidate(extra, usedAI: usedAI, learnedRuleName: nil, skipWholePageVoucherFallback: true, suppressLiveActivity: true, context: context) {
                     allRecorded.append(extraRes.bill)
                 }
             }
-            let handled = LiveActivityManager.finishMultiple(bills: allRecorded, learnedRuleName: learnedRuleName)
-            if !handled {
-                let sum = allRecorded.reduce(0.0) { $0 + ($1.direction == .income ? $1.amount : -$1.amount) }
-                let summaryText = allRecorded.prefix(3).map { $0.merchant }.joined(separator: "、")
-                NotificationManager.sendStatus(
-                    id: "lingji_multi_recorded",
-                    title: "已自动记账 \(allRecorded.count) 笔 · \(sum > 0 ? "+" : "-")¥\(String(format: "%.2f", abs(sum)))",
-                    body: summaryText,
-                    silent: false
-                )
+            if suppressResultCard {
+                LiveActivityManager.endImmediately()
+            } else {
+                let handled = LiveActivityManager.finishMultiple(bills: allRecorded, learnedRuleName: learnedRuleName)
+                if !handled {
+                    let sum = allRecorded.reduce(0.0) { $0 + ($1.direction == .income ? $1.amount : -$1.amount) }
+                    let summaryText = allRecorded.prefix(3).map { $0.merchant }.joined(separator: "、")
+                    NotificationManager.sendStatus(
+                        id: "lingji_multi_recorded",
+                        title: "已自动记账 \(allRecorded.count) 笔 · \(sum > 0 ? "+" : "-")¥\(String(format: "%.2f", abs(sum)))",
+                        body: summaryText,
+                        silent: false
+                    )
+                }
             }
+        } else if suppressResultCard {
+            LiveActivityManager.endImmediately()
         }
+        lastBatchBills = allRecorded
         return primaryResult
     }
 
@@ -394,9 +409,9 @@ enum BookkeepingCoordinator {
             if dup.cardTail.isEmpty { dup.cardTail = candidate.cardTail }
             try context.save()
             NotificationManager.removeStatus(id: "lingji_live_status")
-            let dupHandled = LiveActivityManager.finish(bill: dup, learnedRuleName: learnedRuleName)
+            let dupHandled = suppressLiveActivity ? true : LiveActivityManager.finish(bill: dup, learnedRuleName: learnedRuleName)
             PendingBGImageStore.clear()
-            if !dupHandled && Date().timeIntervalSince(dup.createdAt) > 60 {
+            if !dupHandled && !suppressLiveActivity && Date().timeIntervalSince(dup.createdAt) > 60 {
                 NotificationManager.sendStatus(
                     id: "lingji_dup_\(dup.id.uuidString)",
                     title: "已记录过该笔账单（已去重）",
@@ -418,9 +433,9 @@ enum BookkeepingCoordinator {
             if fuzzyDup.category == "未分类" && candidate.category != "未分类" { fuzzyDup.category = candidate.category }
             try context.save()
             NotificationManager.removeStatus(id: "lingji_live_status")
-            let dupHandled = LiveActivityManager.finish(bill: fuzzyDup, learnedRuleName: learnedRuleName)
+            let dupHandled = suppressLiveActivity ? true : LiveActivityManager.finish(bill: fuzzyDup, learnedRuleName: learnedRuleName)
             PendingBGImageStore.clear()
-            if !dupHandled && Date().timeIntervalSince(fuzzyDup.createdAt) > 60 {
+            if !dupHandled && !suppressLiveActivity && Date().timeIntervalSince(fuzzyDup.createdAt) > 60 {
                 NotificationManager.sendStatus(
                     id: "lingji_dup_\(fuzzyDup.id.uuidString)",
                     title: "已记录过该笔账单（已去重）",

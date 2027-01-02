@@ -1,5 +1,6 @@
 import AppIntents
 import Foundation
+import SwiftUI
 import UIKit
 
 enum IntentBillSource: String, AppEnum {
@@ -23,7 +24,7 @@ enum IntentBillSource: String, AppEnum {
 
 struct ParseBillTextIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "解析账单文本记账"
-    static var description = IntentDescription("接收银行短信、通知或 OCR 纯文本后立即返回，后台优先匹配正则规则（未命中自动调用 AI 识别），通过系统通知告知结果。")
+    static var description = IntentDescription("识别中灵动岛显示进度，完成后以带「去查看/知道了」按钮的大卡片展示识别结果。")
     static var openAppWhenRun: Bool = false
 
     @Parameter(title: "账单文本")
@@ -33,31 +34,25 @@ struct ParseBillTextIntent: LiveActivityIntent {
     var source: IntentBillSource
 
     @MainActor
-    func perform() async throws -> some IntentResult {
-        let rawText = text
+    func perform() async throws -> some IntentResult & ShowsSnippetView {
         let preferredSource = source.toBillSource
         LiveActivityManager.start(stage: "识别中", sourceLabel: preferredSource.displayName, merchant: "正在识别账单…", fromLiveActivityIntent: true)
-        let bgTask = UIApplication.shared.beginBackgroundTask(withName: "LingJiParseText")
-
-        Task { @MainActor in
-            defer {
-                if bgTask != .invalid {
-                    UIApplication.shared.endBackgroundTask(bgTask)
-                }
-            }
-            let context = SharedContainer.shared.mainContext
-            SharedContainer.seedIfNeeded(context: context)
-            do {
-                _ = try await BookkeepingCoordinator.processText(rawText, preferredSource: preferredSource, context: context)
-            } catch {
-                NotificationManager.sendStatus(
-                    id: "lingji_err_\(UUID().uuidString)",
-                    title: "文本记账未完成",
-                    body: error.localizedDescription
-                )
-            }
+        let context = SharedContainer.shared.mainContext
+        SharedContainer.seedIfNeeded(context: context)
+        do {
+            let result = try await BookkeepingCoordinator.processText(
+                text,
+                preferredSource: preferredSource,
+                suppressResultCard: true,
+                context: context
+            )
+            LiveActivityManager.endImmediately()
+            let bills = BookkeepingCoordinator.lastBatchBills.isEmpty ? [result.bill] : BookkeepingCoordinator.lastBatchBills
+            let items = bills.map { BillSnippetItem(from: $0) }
+            return .result(view: BillResultSnippetView(items: items, errorMessage: nil))
+        } catch {
+            LiveActivityManager.endImmediately()
+            return .result(view: BillResultSnippetView(items: [], errorMessage: error.localizedDescription))
         }
-
-        return .result()
     }
 }

@@ -224,9 +224,11 @@ private struct ResultCardView: View {
 
             // Middle section: multi-bill rows (one per bill) OR single-bill summary chip
             let multiRows = parseExtraLines(state.extraLines)
-            if !multiRows.isEmpty {
-                VStack(spacing: 5) {
-                    ForEach(multiRows.prefix(5)) { row in
+            let isMulti = !multiRows.isEmpty
+            if isMulti {
+                let visibleCount = multiRows.count > 3 ? 2 : 3
+                VStack(spacing: 4) {
+                    ForEach(multiRows.prefix(visibleCount)) { row in
                         HStack(spacing: 8) {
                             Text(row.title)
                                 .font(.caption.weight(.medium))
@@ -239,12 +241,12 @@ private struct ResultCardView: View {
                                 .lineLimit(1)
                         }
                         .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
+                        .padding(.vertical, 4)
                         .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
-                    if multiRows.count > 5 {
-                        Text("还有 \(multiRows.count - 5) 笔记录…")
-                            .font(.caption2)
+                    if multiRows.count > visibleCount {
+                        Text("还有 \(multiRows.count - visibleCount) 笔，点击「去查看」")
+                            .font(.system(size: 10))
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .trailing)
                     }
@@ -268,18 +270,18 @@ private struct ResultCardView: View {
                             .lineLimit(1)
                     }
                 }
-            }
 
-            // Helper hint line
-            HStack(spacing: 5) {
-                Image(systemName: state.statusKind == "error" ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
-                    .font(.system(size: 12))
-                    .foregroundStyle(state.statusKind == "error" ? .orange : accentColor)
-                Text(state.statusKind == "error" ? "识别未完成，打开重试" : "已记录")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.78)
+                // Helper hint line (omitted in multi-row mode because header already states 已记录 N 笔)
+                HStack(spacing: 5) {
+                    Image(systemName: state.statusKind == "error" ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
+                        .font(.system(size: 12))
+                        .foregroundStyle(state.statusKind == "error" ? .orange : accentColor)
+                    Text(state.statusKind == "error" ? "识别未完成，打开重试" : "已记录")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.78)
+                }
             }
 
             // Bottom pill buttons matching the video case
@@ -289,7 +291,7 @@ private struct ResultCardView: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 9)
+                        .padding(.vertical, isMulti ? 7 : 9)
                         .background(Color.primary.opacity(0.10), in: Capsule())
                 }
                 Button(intent: DismissBillLiveActivityIntent()) {
@@ -297,14 +299,14 @@ private struct ResultCardView: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 9)
+                        .padding(.vertical, isMulti ? 7 : 9)
                         .background(accentColor, in: Capsule())
                 }
                 .buttonStyle(.plain)
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .padding(.vertical, 12)
         .activityBackgroundTint(Color(.systemBackground).opacity(0.96))
         .activitySystemActionForegroundColor(.primary)
     }
@@ -396,15 +398,17 @@ struct BookkeepingLiveActivityWidget: Widget {
                         .padding(.top, 4)
                         .padding(.bottom, 10)
                     } else {
-                        VStack(alignment: .leading, spacing: 8) {
-                            let multiRows = parseExtraLines(context.state.extraLines)
-                            if !multiRows.isEmpty {
-                                VStack(spacing: 4) {
-                                    ForEach(multiRows.prefix(4)) { row in
+                        let multiRows = parseExtraLines(context.state.extraLines)
+                        let isMulti = !multiRows.isEmpty
+                        VStack(alignment: .leading, spacing: isMulti ? 5 : 6) {
+                            if isMulti {
+                                VStack(spacing: 3) {
+                                    let visibleCount = multiRows.count > 3 ? 2 : 3
+                                    ForEach(multiRows.prefix(visibleCount)) { row in
                                         HStack(spacing: 6) {
                                             Text(row.title)
                                                 .font(.caption2.weight(.medium))
-                                                .foregroundStyle(.white.opacity(0.90))
+                                                .foregroundStyle(.white.opacity(0.92))
                                                 .lineLimit(1)
                                             Spacer(minLength: 4)
                                             Text(row.amountText)
@@ -412,14 +416,14 @@ struct BookkeepingLiveActivityWidget: Widget {
                                                 .foregroundStyle(row.isIncome ? .green : .cyan)
                                                 .lineLimit(1)
                                         }
-                                        .padding(.horizontal, 9)
-                                        .padding(.vertical, 3.5)
-                                        .background(Color.white.opacity(0.11), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 2.5)
+                                        .background(Color.white.opacity(0.11), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                                     }
-                                    if multiRows.count > 4 {
-                                        Text("还有 \(multiRows.count - 4) 笔…")
-                                            .font(.caption2)
-                                            .foregroundStyle(.white.opacity(0.6))
+                                    if multiRows.count > visibleCount {
+                                        Text("还有 \(multiRows.count - visibleCount) 笔，点击「去查看」")
+                                            .font(.system(size: 10))
+                                            .foregroundStyle(.white.opacity(0.62))
                                             .frame(maxWidth: .infinity, alignment: .trailing)
                                     }
                                 }
@@ -431,7 +435,7 @@ struct BookkeepingLiveActivityWidget: Widget {
                                             .foregroundStyle(.white.opacity(0.92))
                                             .lineLimit(1)
                                             .padding(.horizontal, 9)
-                                            .padding(.vertical, 3.5)
+                                            .padding(.vertical, 3)
                                             .background(Color.white.opacity(0.15), in: Capsule())
                                     }
                                     Spacer(minLength: 4)
@@ -441,16 +445,16 @@ struct BookkeepingLiveActivityWidget: Widget {
                                             .foregroundStyle(.white.opacity(0.66))
                                     }
                                 }
-                            }
-                            HStack(spacing: 4) {
-                                Image(systemName: isError ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(isError ? .orange : accentColor)
-                                Text(isError ? "识别未完成，打开重试" : "已记录")
-                                    .font(.caption2)
-                                    .foregroundStyle(isError ? .orange : .white.opacity(0.74))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.78)
+                                HStack(spacing: 4) {
+                                    Image(systemName: isError ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(isError ? .orange : accentColor)
+                                    Text(isError ? "识别未完成，打开重试" : "已记录")
+                                        .font(.caption2)
+                                        .foregroundStyle(isError ? .orange : .white.opacity(0.74))
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.78)
+                                }
                             }
                             HStack(spacing: 8) {
                                 Link(destination: URL(string: "lingji://bills")!) {
@@ -458,7 +462,7 @@ struct BookkeepingLiveActivityWidget: Widget {
                                         .font(.caption.weight(.semibold))
                                         .foregroundStyle(.white)
                                         .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 7)
+                                        .padding(.vertical, isMulti ? 5 : 6)
                                         .background(Color.white.opacity(0.16), in: Capsule())
                                 }
                                 Button(intent: DismissBillLiveActivityIntent()) {
@@ -466,16 +470,16 @@ struct BookkeepingLiveActivityWidget: Widget {
                                         .font(.caption.weight(.semibold))
                                         .foregroundStyle(.white)
                                         .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 7)
+                                        .padding(.vertical, isMulti ? 5 : 6)
                                         .background(context.state.isIncome ? Color.green : Color(red: 0.05, green: 0.45, blue: 0.98), in: Capsule())
                                 }
                                 .buttonStyle(.plain)
                             }
-                            .padding(.top, 2)
+                            .padding(.top, isMulti ? 1 : 2)
                         }
                         .padding(.horizontal, 12)
-                        .padding(.top, 4)
-                        .padding(.bottom, 10)
+                        .padding(.top, isMulti ? 1 : 4)
+                        .padding(.bottom, isMulti ? 5 : 8)
                     }
                 }
             } compactLeading: {
