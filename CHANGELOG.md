@@ -1,3 +1,9 @@
+## v1.220（2027-01-02）
+- 修复：全能签侧载安装后 2×2 与 2×4 桌面小组件一直显示 `¥0.00 / 暂无支出` 的根因——侧载重签会改写 Bundle ID / App Group 或不包含 `group.com.lingji.app`，导致主 App 与小组件扩展无法通过固定 App Group 互通数据。现升级 `WidgetSpendingSnapshotStore` 为**运行时动态发现多通道同步**：
+  1. 自动解析签名证书内 `embedded.mobileprovision` 实际生效的 **App Group 容器**（写入共享 JSON 文件 + 共享 `UserDefaults`）；
+  2. 同步写入证书同 TeamID 的 **共享 Keychain Access Group**（即使签名证书完全没有配置 App Group，主 App 与小组件依然能实时共享消费数据）；
+  3. 读取时自动在所有通道中取最新快照，彻底解决侧载小组件全 0 问题。
+
 ## v1.219（2027-01-02）
 - 全面加固：`OCRService` 在识别竖屏手机全屏截图时自动剔除顶部状态栏区域（`minY >= 0.948` 的时间、信号、5G/4G、电量行），从源头杜绝任意 App 截图的状态栏乱码进入 OCR、正则或 AI 链路（叠加 `v1.218` 的全链路 AI 商户/备注直出保护与状态栏垃圾词拦截）。
 
