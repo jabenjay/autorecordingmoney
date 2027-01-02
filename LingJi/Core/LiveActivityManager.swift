@@ -48,15 +48,17 @@ enum LiveActivityManager {
     ) {
         animTickTask?.cancel()
         animTickTask = Task { @MainActor in
+            // Tiny mount beat (80ms) then immediately trigger step 1 so the ping-pong bar
+            // and compact spinner start moving the instant the card expands (no ~1s idle wait).
+            try? await Task.sleep(nanoseconds: 80_000_000)
             var step = 1
             while !Task.isCancelled, currentActivity?.id == activity.id {
-                try? await Task.sleep(nanoseconds: 900_000_000)
-                guard !Task.isCancelled, currentActivity?.id == activity.id else { break }
                 var next = baseState
                 next.animStep = step
                 step += 1
                 let c = ActivityContent(state: next, staleDate: nil)
                 await activity.update(c)
+                try? await Task.sleep(nanoseconds: 900_000_000)
             }
         }
     }

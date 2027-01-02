@@ -92,7 +92,8 @@ private struct CompactAnalyzingSpinner: View {
                 .animation(.linear(duration: 0.9), value: step)
         }
         .frame(width: size, height: size)
-        .padding(.trailing, 1)
+        .padding(.leading, 5)
+        .padding(.trailing, 2)
     }
 }
 
@@ -405,7 +406,7 @@ struct BookkeepingLiveActivityWidget: Widget {
                 AppIconBadge(size: 20)
             } compactTrailing: {
                 if isAnalyzing {
-                    CompactAnalyzingSpinner(step: context.state.animStep ?? 0, size: 17, lineWidth: 2.6)
+                    CompactAnalyzingSpinner(step: context.state.animStep ?? 0, size: 16, lineWidth: 2.5)
                 } else {
                     Text(isError ? "重试" : context.state.amountText)
                         .font(.system(size: 11, weight: .bold).monospacedDigit())
