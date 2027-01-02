@@ -1,3 +1,6 @@
+## v1.194（2027-01-02）
+- 修复：`LiquidGlassInteractiveModifier<S: Shape>` 中调用 `strokeBorder` 导致的编译报错（`value of type 'S' has no member 'strokeBorder'`），统一替换为 `Shape` 原生支持的 `shape.stroke(...)`（兼容 tinted 与无 tint 两个分支）。
+
 ## v1.193（2027-01-02）
 - 优化：「账单明细」与「收支统计」卡片右上角周期时间，同一年份也统一在前面显示年份（如 `2027年1月12日 - 2月11日`），跨年周期保持两端都显示年份（如 `2026年12月12日 - 2027年1月11日`）。
 

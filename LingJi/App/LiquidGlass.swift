@@ -231,7 +231,7 @@ struct LiquidGlassInteractiveModifier<S: Shape>: ViewModifier {
                         shape.fill(tint.opacity(0.88))
                     }
                     .overlay {
-                        shape.strokeBorder(
+                        shape.stroke(
                             Color.white.opacity(colorScheme == .dark ? 0.22 : 0.42),
                             lineWidth: 0.6
                         )
@@ -242,7 +242,7 @@ struct LiquidGlassInteractiveModifier<S: Shape>: ViewModifier {
                 let stroke = colorScheme == .dark ? Color.white.opacity(0.24) : Color.white.opacity(0.68)
                 content
                     .background(shape.fill(fill))
-                    .overlay(shape.strokeBorder(stroke, lineWidth: 0.6))
+                    .overlay(shape.stroke(stroke, lineWidth: 0.6))
                     .glassEffect(.regular, in: shape)
             }
         } else {
