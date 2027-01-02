@@ -612,3 +612,21 @@ struct LiquidGlassPressButtonStyle: ButtonStyle {
             .animation(.easeOut(duration: 0.13), value: configuration.isPressed)
     }
 }
+
+/// Theme-aware horizontal divider:
+/// - Flat mode: strictly symmetric left/right margin (16pt on both sides).
+/// - Liquid Glass mode: preserves the exact original v1.225 leading inset.
+struct ThemeDivider: View {
+    @AppStorage(AppThemeStyle.storageKey) private var themeStyleRaw: String = AppThemeStyle.flat.rawValue
+    var glassLeading: CGFloat = 16
+
+    var body: some View {
+        if themeStyleRaw != AppThemeStyle.liquidGlass.rawValue {
+            Divider()
+                .padding(.horizontal, 16)
+        } else {
+            Divider()
+                .padding(.leading, glassLeading)
+        }
+    }
+}

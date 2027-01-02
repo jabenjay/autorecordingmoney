@@ -21,6 +21,7 @@ private enum BillsSheet: Identifiable {
 struct BillsView: View {
     @Binding var pendingOpenBillId: UUID?
     @Environment(\.modelContext) private var context
+    @AppStorage(AppThemeStyle.storageKey) private var themeStyleRaw: String = AppThemeStyle.flat.rawValue
     @Query(sort: \BillRecord.date, order: .reverse) private var bills: [BillRecord]
     @Query(sort: \Account.createdAt) private var accounts: [Account]
 
@@ -507,19 +508,45 @@ struct BillsView: View {
             }
             .padding(.horizontal, 4)
 
-            VStack(spacing: 8) {
-                ForEach(items, id: \.id) { bill in
-                    SwipeToDeleteBillRow(
-                        onTap: {
-                            activeSheet = .editBill(bill)
-                        },
-                        onConfirmDelete: {
-                            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                                BookkeepingCoordinator.deleteBill(bill, context: context)
+            if themeStyleRaw != AppThemeStyle.liquidGlass.rawValue {
+                VStack(spacing: 0) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { idx, bill in
+                        SwipeToDeleteBillRow(
+                            isGrouped: true,
+                            onTap: {
+                                activeSheet = .editBill(bill)
+                            },
+                            onConfirmDelete: {
+                                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                                    BookkeepingCoordinator.deleteBill(bill, context: context)
+                                }
                             }
+                        ) {
+                            billRow(bill)
                         }
-                    ) {
-                        billRow(bill)
+                        if idx < items.count - 1 {
+                            Divider()
+                                .padding(.horizontal, 16)
+                        }
+                    }
+                }
+                .liquidGlassCard(cornerRadius: 18, showShadow: false)
+            } else {
+                VStack(spacing: 8) {
+                    ForEach(items, id: \.id) { bill in
+                        SwipeToDeleteBillRow(
+                            isGrouped: false,
+                            onTap: {
+                                activeSheet = .editBill(bill)
+                            },
+                            onConfirmDelete: {
+                                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                                    BookkeepingCoordinator.deleteBill(bill, context: context)
+                                }
+                            }
+                        ) {
+                            billRow(bill)
+                        }
                     }
                 }
             }
@@ -839,10 +866,26 @@ func rubberBandCardOffset(base: CGFloat, translation: CGFloat, maxReveal: CGFloa
     return raw
 }
 
+private struct OptionalInteractiveCard<S: Shape>: ViewModifier {
+    var isGrouped: Bool
+    var shape: S
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if isGrouped {
+            content
+        } else {
+            content.liquidGlassInteractive(in: shape)
+        }
+    }
+}
+
 struct SwipeToDeleteBillRow<Content: View>: View {
+    var isGrouped: Bool = false
     let onTap: () -> Void
     let onConfirmDelete: () -> Void
     @ViewBuilder let content: () -> Content
+    @Environment(\.colorScheme) private var colorScheme
 
     @ObservedObject private var coordinator = SwipeRowCoordinator.shared
     @State private var rowID = UUID().uuidString
@@ -870,8 +913,18 @@ struct SwipeToDeleteBillRow<Content: View>: View {
             ZStack(alignment: .trailing) {
                 content()
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .liquidGlassInteractive(in: cardShape)
-                    .contentShape(cardShape)
+                    .background {
+                        if isGrouped {
+                            Rectangle()
+                                .fill(colorScheme == .dark
+                                    ? Color(red: 0.11, green: 0.11, blue: 0.12)
+                                    : Color.white)
+                        } else {
+                            Color.clear
+                        }
+                    }
+                    .modifier(OptionalInteractiveCard(isGrouped: isGrouped, shape: cardShape))
+                    .contentShape(Rectangle())
                     .overlay(
                         HorizontalSwipeDetector(
                             onTap: {
@@ -1214,7 +1267,7 @@ struct DateRangeFilterSheet: View {
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
 
-                        Divider().padding(.leading, 16)
+                        ThemeDivider(glassLeading: 16)
 
                         HStack {
                             Text("结束日期")

@@ -74,7 +74,7 @@ struct RuleSpecSheet: View {
     }
 
     private var specDivider: some View {
-        Divider().padding(.leading, 16)
+        ThemeDivider(glassLeading: 16)
     }
 
     private func specRow(_ field: String, _ desc: String, _ sample: String) -> some View {

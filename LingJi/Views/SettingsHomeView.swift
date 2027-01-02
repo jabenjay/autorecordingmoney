@@ -380,8 +380,7 @@ struct SettingsHomeView: View {
     }
 
     private var rowDivider: some View {
-        Divider()
-            .padding(.leading, 16)
+        ThemeDivider(glassLeading: 16)
     }
 
     private func runManualCloudSync() {
@@ -859,8 +858,7 @@ private struct OtherSettingsView: View {
     }
 
     private var rowDivider: some View {
-        Divider()
-            .padding(.leading, 16)
+        ThemeDivider(glassLeading: 16)
     }
 
     private func testAPIConnection() {

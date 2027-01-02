@@ -50,7 +50,7 @@ struct CategoriesBudgetView: View {
                         .padding(.horizontal, 16)
                         .padding(.vertical, 13)
 
-                        Divider().padding(.leading, 16)
+                        ThemeDivider(glassLeading: 16)
 
                         Button {
                             monthlyTotalBudget = max(0, Double(budgetInput.trimmingCharacters(in: .whitespaces)) ?? 0)
@@ -66,7 +66,7 @@ struct CategoriesBudgetView: View {
 
                         if monthlyTotalBudget > 0 {
                             let ratio = min(1.0, currentMonthExpense / monthlyTotalBudget)
-                            Divider().padding(.leading, 16)
+                            ThemeDivider(glassLeading: 16)
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack {
                                     Text("本月已用 ¥\(currentMonthExpense, specifier: "%.2f") / ¥\(monthlyTotalBudget, specifier: "%.2f")")
@@ -148,7 +148,7 @@ struct CategoriesBudgetView: View {
                                 .padding(.vertical, 11)
 
                                 if isExpanded {
-                                    Divider().padding(.leading, 56)
+                                    ThemeDivider(glassLeading: 56)
                                     VStack(spacing: 0) {
                                         ForEach(Array(group.children.enumerated()), id: \.element.name) { idx, child in
                                             let rowKey = "\(group.primary.name)::\(child.name)"
@@ -177,7 +177,7 @@ struct CategoriesBudgetView: View {
                                                     }
                                                 }
                                             )
-                                            Divider().padding(.leading, 58)
+                                            ThemeDivider(glassLeading: 58)
                                         }
 
                                         Button {
@@ -244,7 +244,7 @@ struct CategoriesBudgetView: View {
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 12)
                                 if idx < customCategories.count - 1 {
-                                    Divider().padding(.leading, 16)
+                                    ThemeDivider(glassLeading: 16)
                                 }
                             }
                         }
@@ -676,7 +676,7 @@ struct AddCustomCategorySheet: View {
                             syncDefaultPrimary()
                         }
 
-                        Divider().padding(.leading, 16)
+                        ThemeDivider(glassLeading: 16)
 
                         Button {
                             withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
@@ -707,7 +707,7 @@ struct AddCustomCategorySheet: View {
                         .buttonStyle(.plain)
 
                         if showPrimaryPicker {
-                            Divider().padding(.leading, 16)
+                            ThemeDivider(glassLeading: 16)
                             VStack(spacing: 0) {
                                 ForEach(availableGroups, id: \.primary.name) { g in
                                     let isSelected = (selectedPrimaryMeta?.name == g.primary.name)
@@ -739,7 +739,7 @@ struct AddCustomCategorySheet: View {
                                         .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
-                                    Divider().padding(.leading, 52)
+                                    ThemeDivider(glassLeading: 52)
                                 }
 
                                 // "+ 添加大类" pinned at the bottom of the group selector

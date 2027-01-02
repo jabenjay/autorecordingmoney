@@ -1063,7 +1063,7 @@ struct BillEditorSheet: View {
     }
 
     private var editorDivider: some View {
-        Divider().padding(.leading, 16)
+        ThemeDivider(glassLeading: 16)
     }
 
     private var fxRateDisplay: String {
@@ -1737,7 +1737,7 @@ private struct BillAmountCalculatorKeypad: View {
                 topTrailingRadius: 24,
                 style: .continuous
             )
-            .fill(Color(.secondarySystemGroupedBackground))
+            .fill(AppThemeStyle.current == .liquidGlass ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(Color(.secondarySystemGroupedBackground)))
             .overlay(
                 UnevenRoundedRectangle(
                     topLeadingRadius: 24,
@@ -1746,8 +1746,9 @@ private struct BillAmountCalculatorKeypad: View {
                     topTrailingRadius: 24,
                     style: .continuous
                 )
-                .stroke(Color.primary.opacity(0.07), lineWidth: 0.6)
+                .stroke(Color.primary.opacity(AppThemeStyle.current == .liquidGlass ? 0.0 : 0.07), lineWidth: 0.6)
             )
+            .shadow(color: .black.opacity(AppThemeStyle.current == .liquidGlass ? 0.10 : 0.0), radius: AppThemeStyle.current == .liquidGlass ? 14 : 0, y: -4)
             .ignoresSafeArea(edges: .bottom)
         )
     }

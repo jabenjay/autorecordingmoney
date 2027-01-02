@@ -276,8 +276,7 @@ final class UpdateChecker: ObservableObject {
         downloadedFileURL = nil
 
         guard update.downloadURL.lowercased().hasSuffix(".ipa") else {
-            downloadError = "未找到有效的 .ipa 直链，已复制发布页链接"
-            UIPasteboard.general.string = Self.proxiedDownloadURL(for: update.downloadURL)
+            downloadError = "未找到有效的 .ipa 直链，请稍后重试"
             isDownloading = false
             return
         }
@@ -482,9 +481,6 @@ final class UpdateChecker: ObservableObject {
     /// receives a direct local file copy and auto-imports it into its library.
     func openDownloadedIPAInESign() {
         guard let fileURL = downloadedFileURL else { return }
-        if let update = activeDownloadUpdate {
-            UIPasteboard.general.string = Self.proxiedDownloadURL(for: update.downloadURL)
-        }
         guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first,
               let root = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController ?? scene.windows.first?.rootViewController else {
             return

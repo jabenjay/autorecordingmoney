@@ -50,7 +50,7 @@ struct RulesLibraryView: View {
                     }
                     .buttonStyle(.plain)
 
-                    Divider().padding(.leading, 16)
+                    ThemeDivider(glassLeading: 16)
 
                     Button(role: .destructive) {
                         showingClearConfirm = true
@@ -74,7 +74,7 @@ struct RulesLibraryView: View {
                     }
                     .buttonStyle(.plain)
 
-                    Divider().padding(.leading, 16)
+                    ThemeDivider(glassLeading: 16)
 
                     Button {
                         showingSpec = true

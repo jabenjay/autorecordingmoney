@@ -236,7 +236,7 @@ struct AddRuleSheet: View {
     }
 
     private var formDivider: some View {
-        Divider().padding(.leading, 16)
+        ThemeDivider(glassLeading: 16)
     }
 
     private func save() {

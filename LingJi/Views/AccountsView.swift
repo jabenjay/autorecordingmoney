@@ -649,8 +649,7 @@ struct AccountEditorSheet: View {
     }
 
     private var editorDivider: some View {
-        Divider()
-            .padding(.leading, 16)
+        ThemeDivider(glassLeading: 16)
     }
 
     private func save() {
@@ -830,7 +829,7 @@ struct PlatformPickerSheet: View {
                         LazyVStack(spacing: 0) {
                             ForEach(Array(wallets.enumerated()), id: \.element.id) { index, spec in
                                 if index > 0 {
-                                    Divider().padding(.leading, 62)
+                                    ThemeDivider(glassLeading: 62)
                                 }
                                 row(spec)
                                     .padding(.horizontal, 14)
@@ -853,7 +852,7 @@ struct PlatformPickerSheet: View {
                         LazyVStack(spacing: 0) {
                             ForEach(Array(banks.enumerated()), id: \.element.id) { index, spec in
                                 if index > 0 {
-                                    Divider().padding(.leading, 62)
+                                    ThemeDivider(glassLeading: 62)
                                 }
                                 row(spec)
                                     .padding(.horizontal, 14)
