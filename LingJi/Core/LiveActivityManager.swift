@@ -58,18 +58,9 @@ enum LiveActivityManager {
                 var next = baseState
                 next.animStep = step
                 let c = ActivityContent(state: next, staleDate: nil)
-                // Re-send a silent AlertConfiguration every ~2.7s so iOS keeps the expanded
-                // Dynamic Island analyzing card visible without playing a beep or interrupting audio apps.
-                if step % 3 == 0 {
-                    let keepOpenAlert = AlertConfiguration(
-                        title: LocalizedStringResource(stringLiteral: "记账吧 · \(baseState.stage)"),
-                        body: LocalizedStringResource(stringLiteral: baseState.merchant.isEmpty ? "正在识别账单…" : baseState.merchant),
-                        sound: silentAlertSound
-                    )
-                    await activity.update(c, alertConfiguration: keepOpenAlert)
-                } else {
-                    await activity.update(c)
-                }
+                // Only update content state (no repeating AlertConfiguration) to drive the smooth
+                // ping-pong bar & compact spinner without repeated haptics or collapse/re-expand flicker.
+                await activity.update(c)
                 step += 1
                 try? await Task.sleep(nanoseconds: 900_000_000)
             }
@@ -362,8 +353,7 @@ enum LiveActivityManager {
         }
     }
 
-    /// Immediately ends the active Dynamic Island / Lock Screen Live Activity
-    /// (used when Shortcuts AppIntent hands off display to the floating Snippet result card).
+    /// Immediately ends the active Dynamic Island / Lock Screen Live Activity (fire-and-forget).
     static func endImmediately() {
         NotificationManager.removeStatus(id: fallbackNotificationId)
         #if canImport(ActivityKit)
@@ -377,6 +367,23 @@ enum LiveActivityManager {
             for activity in Activity<BookkeepingActivityAttributes>.activities {
                 await activity.end(nil, dismissalPolicy: .immediate)
             }
+        }
+        #endif
+    }
+
+    /// Awaits ending all active Live Activities so the Dynamic Island collapses cleanly
+    /// before the Shortcuts Snippet result card renders.
+    static func endImmediatelyAsync() async {
+        NotificationManager.removeStatus(id: fallbackNotificationId)
+        #if canImport(ActivityKit)
+        stopAnimTicks()
+        let active = currentActivity
+        currentActivity = nil
+        if let active {
+            await active.end(nil, dismissalPolicy: .immediate)
+        }
+        for activity in Activity<BookkeepingActivityAttributes>.activities {
+            await activity.end(nil, dismissalPolicy: .immediate)
         }
         #endif
     }

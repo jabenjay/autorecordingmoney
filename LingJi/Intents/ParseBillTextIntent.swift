@@ -46,12 +46,12 @@ struct ParseBillTextIntent: LiveActivityIntent {
                 suppressResultCard: true,
                 context: context
             )
-            LiveActivityManager.endImmediately()
+            await LiveActivityManager.endImmediatelyAsync()
             let bills = BookkeepingCoordinator.lastBatchBills.isEmpty ? [result.bill] : BookkeepingCoordinator.lastBatchBills
             let items = bills.map { BillSnippetItem(from: $0) }
             return .result(view: BillResultSnippetView(items: items, errorMessage: nil))
         } catch {
-            LiveActivityManager.endImmediately()
+            await LiveActivityManager.endImmediatelyAsync()
             return .result(view: BillResultSnippetView(items: [], errorMessage: error.localizedDescription))
         }
     }

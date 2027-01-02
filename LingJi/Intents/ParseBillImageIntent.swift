@@ -63,12 +63,12 @@ private func executeImageIntent(payload: String, sourceLabel: String, preferFast
         )
         PendingBGImageStore.clear()
         NotificationManager.removeStatus(id: "lingji_err_pending")
-        LiveActivityManager.endImmediately()
+        await LiveActivityManager.endImmediatelyAsync()
         let bills = BookkeepingCoordinator.lastBatchBills.isEmpty ? [result.bill] : BookkeepingCoordinator.lastBatchBills
         let items = bills.map { BillSnippetItem(from: $0) }
         return BillResultSnippetView(items: items, errorMessage: nil)
     } catch {
-        LiveActivityManager.endImmediately()
+        await LiveActivityManager.endImmediatelyAsync()
         let isTransientNetwork: Bool
         if let urlErr = error as? URLError {
             switch urlErr.code {

@@ -1,3 +1,10 @@
+## v1.199（2027-01-02）
+- 修复：灵动岛每 `2.7s` 重复震动并循环收起/展开的问题——移除 `startAnimTicks` 中重复发送的 `AlertConfiguration`，仅在启动识别首次弹出灵动岛时播放一次 **5 秒纯静音音频** `silence.wav`（不循环、不接管 `AVAudioSession`、不打断其他 App 音频播放），自然收起后安静等待结果。
+- 优化：Shortcut 结果卡片弹出前改为 `await LiveActivityManager.endImmediatelyAsync()`，确保顶部灵动岛胶囊在悬浮结果大卡片出现前干净收起，不再残留小图标。
+
+## v1.198（2027-01-02）
+- 修复：切换回「统计」Tab 时周期时间每次自动往前退一个月的问题——`StatsView.onAppear` 原先每次显示都会用 `selectedMonth` 再执行一次 `BillingPeriod.anchorMonth(...)`，当今天日期早于每月开始日（如 `2日 < 12日`）时会导致每次切换都减 1 个月；现改为仅首次进入时按当前日期 `Date()` 初始化一次，后续切换保留用户当前选择的周期。
+
 ## v1.197（2027-01-02）
 - 新增：内置 50ms 纯静音音频 `LingJi/Resources/silence.wav`（`AlertConfiguration.AlertSound.named("silence.wav")`），灵动岛识别中启动与每 `2.7s` 心跳保活展开均使用该静音提示（不接管 `AVAudioSession`、不暂停其他 App 音乐播放），让黑色「分析中…」灵动岛大卡片持续保持展开直至识别完成并切换为悬浮结果大卡片。
 

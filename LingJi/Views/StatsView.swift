@@ -20,6 +20,7 @@ struct StatsView: View {
     @State private var selectedScope: StatsScope = .month
     @State private var selectedDirection: BillDirection = .expense
     @State private var selectedMonth: Date = Date()
+    @State private var didInitPeriod = false
     @State private var customStartDate: Date? = nil
     @State private var customEndDate: Date? = nil
     @State private var showDateRangeSheet: Bool = false
@@ -243,7 +244,10 @@ struct StatsView: View {
                 .padding(.bottom, 108)
             }
             .onAppear {
-                selectedMonth = BillingPeriod.anchorMonth(containing: selectedMonth, startDay: billingMonthStartDay)
+                if !didInitPeriod {
+                    didInitPeriod = true
+                    selectedMonth = BillingPeriod.anchorMonth(containing: Date(), startDay: billingMonthStartDay)
+                }
             }
             .onChange(of: billingMonthStartDay) { _, newDay in
                 selectedMonth = BillingPeriod.anchorMonth(containing: Date(), startDay: newDay)
