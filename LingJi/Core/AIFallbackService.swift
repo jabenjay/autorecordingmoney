@@ -442,6 +442,7 @@ enum AIFallbackService {
             throw AIFallbackError.badResponse("未能提取账单 JSON：\(snippet)")
         }
 
+        let source = preferredSource ?? .ai
         let tag = isVision ? "AI 识图" : "AI 识别"
         func makeCandidate(from item: [String: Any]) -> ParsedBillCandidate? {
             guard let amountVal = extractFlexibleDouble(item["amount"]), abs(amountVal) > 0 else {
